@@ -537,7 +537,7 @@ export const properties: Record<string, PropertyData> = {
         pricing: {
             weekday: { price: "3,950", persons: "2 persons" },
             weekend: { price: "4,950", persons: "2 persons" },
-            dateOverrides: { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950 },
+            dateOverrides: { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 12000 },
             extraAdult: "800",
             kidsCharge: "500 (5–12 yrs)",
         },
@@ -639,7 +639,7 @@ export const properties: Record<string, PropertyData> = {
             weekday: { price: "3,000", persons: "2 persons" },
             weekend: { price: "4,000", persons: "2 persons" },
             primeDates: "5,000",
-            dateOverrides: { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000 },
+            dateOverrides: { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 10000 },
             extraAdult: "800",
             kidsCharge: "500 (5–12 yrs)",
             special: [
