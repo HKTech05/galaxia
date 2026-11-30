@@ -337,10 +337,10 @@ ${calendarTable}
       - **Ambrose Take-1 / Alta / Santorini**: *₹24,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
       - **Ambrose Cypress**: *₹13,000* (2p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
       - **Ambrose Bamboosa**: *₹30,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
-      - **Mount View**: *₹10,000* (2p, food not included). Extra Adult *₹2,500*.
-      - **La Paraiso**: Regular Thursday rate (*₹4,950* for 2p / *₹6,500* for 4p Mon-Thu rate). No override.
+      - **Mount View**: *₹10,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
+      - **La Paraiso**: *₹20,000* (4p, food not included). Extra Adult *₹4,000*, Kids *₹2,000*.
+      - **Heavenly Villa**: *₹12,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
       - **Hill View**: Regular Thursday rate (*₹2,000* for 2p). No override.
-      - **Heavenly Villa**: Regular Thursday rate (*₹3,950* for 2p). No override.
 31. **Digital Diaries Specific Operational & Policy Rules**:
     - **Staycation Redirect Rule**: Digital Diaries handles ONLY Wadala private cinema screening bookings. If asked about staycation, answer: "For staycation/resort bookings, please visit our staycation contact page for all details and contact numbers: https://www.galaxiaresorts.com/staycation/contact".
     - **Location (CRITICAL)**: Digital Diaries is located in *Wadala West*, Mumbai. When asked "east or west?", ALWAYS answer *Wadala West*. NEVER say just "Wadala" without "West" when east/west is asked.

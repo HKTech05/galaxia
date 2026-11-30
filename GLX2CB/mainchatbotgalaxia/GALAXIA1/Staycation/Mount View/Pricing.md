@@ -57,7 +57,7 @@ Once the booking is done, it's non-refundable and non-transferable in any condit
 
 ## Christmas & New Year Pricing (Excl. 5% GST)
 - **25 December 2026**: ₹5,000 (2 persons). Extra Adult: ₹800, Kids: ₹500.
-- **31 December 2026 (NYE Premium)**: ₹10,000 (2 persons). Extra Adult: ₹2,500.
+- **31 December 2026 (NYE Premium)**: ₹10,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
 - **1 January 2027**: ₹5,000 (2 persons). Extra Adult: ₹800, Kids: ₹500.
 
 Google Maps: https://maps.app.goo.gl/1v6azy
