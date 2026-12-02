@@ -1,6 +1,6 @@
 # Digital Diaries Screening Packages & Tariff Directory
 
-Digital Diaries features private movie screening spaces in Wadala, Mumbai (No CCTV cameras inside screening spaces).
+Digital Diaries features private movie screening spaces in Wadala, Mumbai (*Love Nest* has no CCTV; *Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV — *Park N Watch* CCTV is only in the room where the car is, not inside the car).
 
 ## Packages & Rates (Standard rates for 2 Persons)
 
@@ -37,5 +37,5 @@ All celebration items (cake, balloons, LED banner, fog effect, pathway, candles)
 - [[Birthday|Birthday Celebration Setups]]
 - [[Anniversary|Anniversary Celebration Setups]]
 - [[Booking|Booking Slots & Guidelines]]
-- [[Policies|Screening & No CCTV Privacy Policy]]
+- [[Policies|Screening, CCTV & Privacy Policy]]
 - [[Digital Diaries Index|Back to Digital Diaries Index]]

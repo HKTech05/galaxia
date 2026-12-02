@@ -94,6 +94,13 @@ function buildPropertyNodes() {
 }
 
 /* ── celebration bot helpers ─────────────────── */
+const getScreenCctvNote = (name) =>
+  name === "Love Nest"
+    ? "🔒 No CCTV"
+    : name === "Park N Watch"
+      ? "📹 CCTV in room (No CCTV inside car)"
+      : "📹 CCTV in room";
+
 const MOVIE_TIME_MSG = (name, theme) => 
   `🎭 *${name}* (${theme})\n\n` +
   `💰 *Movie Time Only (for 2 people):*\n` +
@@ -106,14 +113,14 @@ const MOVIE_TIME_MSG = (name, theme) =>
   `• Balloons Decoration\n` +
   `• LED Message Tag\n\n` +
   `🚻 Extra Person: ₹300\n` +
-  `🔒 No CCTV | 🆔 ID Proof Mandatory.`;
+  `${getScreenCctvNote(name)} | 🆔 ID Proof Mandatory.`;
 
 const CELEBRATION_MSG = (name, theme) =>
   `🎉 *${name}* (${theme})\n` +
   `*Birthday/Anniversary Celebration Package*\n\n` +
   `💰 *Price: ₹2,950* (for 2 people)\n\n` +
   `✨ *Includes:*\n• Private Screening (2 Hours)\n• Cake (250g)\n• LED Message Tag\n• Heart-lit Pathway\n• Fog & Candle Effect\n• Dry Snacks, Popcorn, Juice & Water\n\n` +
-  `🔒 No CCTV | 🆔 ID Proof Mandatory.`;
+  `${getScreenCctvNote(name)} | 🆔 ID Proof Mandatory.`;
 
 /* ── static menu tree ────────────────────────── */
 const staticMenu = {
@@ -334,7 +341,7 @@ const staticMenu = {
   },
 
   faq_cel_privacy: {
-    message: "🔒 *Privacy & Safety*\n\n• Your privacy is our priority.\n• *Strictly No CCTV* inside any screening rooms.\n• You have complete privacy for your event.",
+    message: "🔒 *Privacy & CCTV*\n\n• *Love Nest* does *NOT* have CCTV (recommended if you want a screen without CCTV).\n• *Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV.\n• Note: *Park N Watch* does *NOT* have CCTV inside the car — it is only in the room where the car is.",
     options: [ BACK_TO_MENU ]
   },
 

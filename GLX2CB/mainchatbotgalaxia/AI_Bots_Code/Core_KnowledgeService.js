@@ -258,9 +258,15 @@ class KnowledgeService {
       if (!queryTerms.includes("pricing")) queryTerms.push("pricing");
     }
 
-    const propertyTerms = ["amstel", "ambrose", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "diaries", "wadala"];
+    // Expand synonyms for CCTV / camera / privacy
+    const cctvSynonyms = ["cctv", "camera", "cameras", "cam", "surveillance", "recording", "privacy", "private"];
+    if (queryTerms.some(t => cctvSynonyms.includes(t))) {
+      if (!queryTerms.includes("cctv")) queryTerms.push("cctv");
+    }
+
+    const propertyTerms = ["amstel", "ambrose", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
     const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils"];
-    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "meal", "breakfast", "lunch", "dinner"];
+    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "meal", "breakfast", "lunch", "dinner", "cctv", "privacy", "camera"];
 
     const avgdl = 150;
     const k1 = 1.2;

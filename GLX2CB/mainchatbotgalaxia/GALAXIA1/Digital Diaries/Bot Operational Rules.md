@@ -70,6 +70,17 @@ If a customer says any of the following **WITHOUT using explicit family/child wo
 - Suggest that only one ID is enough for the group
 - Relax the 18+ rule for anyone who is not explicitly identified as a child/kid in a family
 
+## 8. CCTV & Screen Privacy Policy (CRITICAL — ZERO HALLUCINATION)
+- **Cine Love**: Has CCTV in the screening room.
+- **Sandy Screen**: Has CCTV in the screening room.
+- **Park N Watch**: Has CCTV **only in the room where the car is** — there is **NO CCTV inside the car itself**.
+- **Love Nest**: Does **NOT** have CCTV (no CCTV in this screen).
+- **Recommendation Rule**: When a customer asks for a Digital Diaries screen *without CCTV* (or asks which room/screen has no CCTV), suggest **Love Nest**, and also mention that **Park N Watch** does not have CCTV inside the car (its CCTV is only in the room where the car is).
+- **Anti-Hallucination Rule**:
+  - NEVER claim there is "no CCTV" across all screens or rooms.
+  - NEVER refer to Love Nest as "Baywatch" (customer-facing name is strictly *Love Nest*).
+  - NEVER guess or fabricate details about recording retention, monitoring, or camera angles not stated above; if asked for extra operational details, direct them to call **+91 98922 94042** during office hours (10 AM to 12 AM midnight).
+
 ---
 ## Related Notes & Navigation
 - [[Pricing|Screening Packages & Rates]]

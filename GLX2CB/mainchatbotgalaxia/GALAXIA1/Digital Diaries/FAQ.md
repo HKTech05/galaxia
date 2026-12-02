@@ -10,8 +10,11 @@ Digital Diaries is located in Wadala West.
 ### How far is it from the station?
 Wadala station is 10 minutes walking distance. Dadar station is 10 minutes by road.
 
-### Is there CCTV?
-No, we have a strict no CCTV policy inside the private screening rooms.
+### Is there CCTV? / Which screens have CCTV?
+*Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV, while *Love Nest* does NOT have CCTV. Note that in *Park N Watch*, there is NO CCTV inside the car — the CCTV is only in the room where the car is.
+
+### Which screen has no CCTV?
+*Love Nest* does not have CCTV, so we recommend choosing *Love Nest* if you want a screen without CCTV. Also note that *Park N Watch* does not have CCTV inside the car itself — its CCTV is only in the room where the car is. (*Cine Love* and *Sandy Screen* have CCTV.)
 
 ### Can we bring outside food?
 No, outside food is strictly not allowed. We provide a complimentary snack hamper and have an in-house food menu.

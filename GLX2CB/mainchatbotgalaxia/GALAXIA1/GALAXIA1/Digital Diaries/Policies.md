@@ -1,6 +1,9 @@
 # Digital Diaries Screening & Privacy Policies
 
-- **Privacy / No CCTV Policy:** There are STRICTLY NO CCTV cameras inside the private screening rooms. 100% privacy guaranteed.
+- **CCTV & Privacy Policy:**
+  - **Cine Love**, **Sandy Screen**, and **Park N Watch** have CCTV. Note that **Park N Watch** does **NOT** have CCTV inside the car — the CCTV is only in the room where the car is.
+  - **Love Nest** does **NOT** have CCTV.
+  - Guests asking for a screen without CCTV should be recommended **Love Nest**, and also informed that **Park N Watch** does not have CCTV inside the car (its CCTV is only in the room where the car is).
 - **Location:** Wadala, Mumbai.
 - **Outside Food:** Outside food is **STRICTLY NOT ALLOWED**. We provide a complimentary snack hamper and have an in-house food menu.
 - **Outside Cake:** Bringing your own cake from outside is **STRICTLY NOT ALLOWED**. The Celebration Package includes a 250g cake with custom message. For Movie Time, a 250g cake add-on is available for ₹400.

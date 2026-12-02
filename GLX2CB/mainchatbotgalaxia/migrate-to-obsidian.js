@@ -129,7 +129,7 @@ Special romantic setups for anniversaries including heart-lit pathways, candles,
 writeFile(`${ddPath}/Policies.md`, `
 # Digital Diaries General Policies
 
-- **Privacy:** Strict **NO CCTV** policy inside the screening rooms to ensure complete privacy for guests.
+- **CCTV & Privacy:** *Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV (*Park N Watch* does NOT have CCTV inside the car — CCTV is only in the room where the car is). *Love Nest* does NOT have CCTV (recommended if looking for a screen without CCTV).
 - **Age limit:** Guests must be 18+ (valid government ID required).
 - **Outside Food:** Strictly prohibited. In-house menu is available.
 - **Booking Policy:** All bookings are non-refundable and non-transferable.
@@ -143,7 +143,7 @@ We are located in Wadala, Mumbai.
 Google Maps location link: https://maps.app.goo.gl/ghU28kHARPrpa4a89
 
 ### Is there CCTV?
-No, we have a strict no CCTV policy inside the private screening rooms.
+*Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV, while *Love Nest* does NOT have CCTV. Note that *Park N Watch* does NOT have CCTV inside the car — it is only in the room where the car is. Guests looking for a screen without CCTV should choose *Love Nest*.
 
 ### Can we bring outside food?
 No, outside food is not allowed. We provide a complimentary hamper and have an in-house food menu.

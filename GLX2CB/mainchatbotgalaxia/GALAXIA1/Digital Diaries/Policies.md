@@ -1,6 +1,9 @@
 # Digital Diaries Screening & Privacy Policies
 
-- **Privacy / No CCTV Policy:** There are STRICTLY NO CCTV cameras inside the private screening rooms. 100% privacy guaranteed.
+- **CCTV & Privacy Policy:**
+  - **Cine Love**, **Sandy Screen**, and **Park N Watch** have CCTV. Note that **Park N Watch** does **NOT** have CCTV inside the car — the CCTV is only in the room where the car is.
+  - **Love Nest** does **NOT** have CCTV.
+  - Guests asking for a screen without CCTV should be recommended **Love Nest**, and also informed that **Park N Watch** does not have CCTV inside the car (its CCTV is only in the room where the car is).
 - **Location:** Wadala West, Mumbai. (When asked east or west, it is Wadala WEST.)
 - **Google Maps Location:** https://maps.app.goo.gl/ghU28kHARPrpa4a89 — Always share this link when asked for location/address/directions.
 - **Distance from Stations:** Wadala station: 10 minutes walking distance. Dadar station: 10 minutes by road.

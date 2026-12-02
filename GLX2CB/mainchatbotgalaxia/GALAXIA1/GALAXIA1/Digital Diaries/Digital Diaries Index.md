@@ -15,7 +15,7 @@ Welcome to the central hub for Digital Diaries Private Movie Screenings in Wadal
 - [[Screens Overview|Screen Capacities & Dimensions]]
 - [[Cancellation|Cancellation Policy]]
 - [[Refund|Refund Policy]]
-- [[Policies|Screening Space, No CCTV Privacy & Kids Policy]]
+- [[Policies|Screening Space, CCTV, Privacy & Kids Policy]]
 - [[FAQ|Frequently Asked Questions]]
 - [[Contact & Support|Contact, Phone Call & Human Mode Rules]]
 - [[Bot Operational Rules|Bot Operational Rules for Wadala Screening]]
