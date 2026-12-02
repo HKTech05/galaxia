@@ -28,6 +28,7 @@ export interface ScreenData {
     gallery: string[];
     capacity: string;
     size?: string;
+    hasCctv: boolean;
 }
 
 // Time slots from 10:00 AM to 12:00 AM (Midnight)
@@ -63,7 +64,7 @@ export const packages: Record<string, CelebrationPackage> = {
             { icon: "popcorn", label: "Popcorn & Dry Snacks" },
             { icon: "drink", label: "Juice & Mineral Water" },
             { icon: "chocolate", label: "Chocolates" },
-            { icon: "privacy", label: "No CCTV — Complete Privacy" },
+            { icon: "privacy", label: "No CCTV in Love Nest (CCTV in Other Rooms)" },
         ],
         pricing: [
             { hours: 1, label: "1 Hour", weekday: 999, weekend: 999 },
@@ -87,7 +88,7 @@ export const packages: Record<string, CelebrationPackage> = {
             { icon: "fog", label: "Walking on Cloud (Fog Effect)" },
             { icon: "heart", label: "Heart-Lit Pathway" },
             { icon: "candle", label: "Candle Setup" },
-            { icon: "privacy", label: "No CCTV — Complete Privacy" },
+            { icon: "privacy", label: "No CCTV in Love Nest (CCTV in Other Rooms)" },
         ],
         pricing: [
             { hours: 2, label: "2 Hours", weekday: 2950, weekend: 2950 },
@@ -116,6 +117,7 @@ export const screens: Record<string, ScreenData> = {
         ],
         capacity: "3 Guests",
         size: "15 x 8 sq foot",
+        hasCctv: true,
     },
     "cine-love": {
         id: "cine-love",
@@ -133,6 +135,7 @@ export const screens: Record<string, ScreenData> = {
         ],
         capacity: "8 Guests",
         size: "15 x 8 sq foot",
+        hasCctv: true,
     },
     "park-n-watch": {
         id: "park-n-watch",
@@ -150,6 +153,7 @@ export const screens: Record<string, ScreenData> = {
         ],
         capacity: "3 Guests",
         size: "15 x 8 sq foot",
+        hasCctv: true,
     },
     baywatch: {
         id: "baywatch",
@@ -167,6 +171,7 @@ export const screens: Record<string, ScreenData> = {
         ],
         capacity: "3 Guests",
         size: "15 x 8 sq foot",
+        hasCctv: false,
     },
 };
 
