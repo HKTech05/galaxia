@@ -6,7 +6,7 @@ import { encrypt, decrypt } from "../lib/encryption";
 import { auditLog } from "../lib/logger";
 import { sendBookingConfirmation, sendOwnerBookingNotification, sendBookingEditNotification, sendStaycationCancellationEmails } from "../lib/emailService";
 import { generateStaycationBookingPDF } from "../lib/pdfService";
-import { sendStaycationBookingConfirmation, sendWhatsAppTemplateMessage } from "../lib/whatsappService";
+import { sendStaycationWhatsAppForBooking, sendWhatsAppTemplateMessage } from "../lib/whatsappService";
 import { deductItemStock } from "./hospitality";
 
 const router = Router();
@@ -411,13 +411,9 @@ router.post("/", async (req, res) => {
         // Send confirmation email (fire-and-forget)
         sendBookingConfirmation({ ...booking, customerPhone, customerEmail }).catch(() => { });
 
-        // Send WhatsApp confirmation with voucher link (fire-and-forget)
-        // DISABLED: Do not send staycation confirmations until staycation WhatsApp numbers are provided.
-        // if (customerPhone) {
-        //     const baseUrl = process.env.FRONTEND_URL || "https://galaxiaresorts.com";
-        //     const voucherUrl = `${baseUrl}/api/bookings/staycation/voucher/${booking.bookingRef}`;
-        //     sendStaycationBookingConfirmation("stay1", customerPhone, booking.bookingRef, voucherUrl).catch(() => { });
-        // }
+        // Send WhatsApp confirmation with voucher link via property-specific number (fire-and-forget)
+        sendStaycationWhatsAppForBooking(booking, customerPhone)
+            .catch((err) => console.error("[WhatsApp:Stay] Booking confirmation failed:", err));
 
         // Send owner notification with PDF attachment (fire-and-forget)
         const prop = booking.property || {};
@@ -816,6 +812,10 @@ router.patch("/:id", authMiddleware, requireRole("owner", "developer", "staycati
             const plainPhone = decrypt(updated.customerPhone);
             const plainEmail = updated.customerEmail ? decrypt(updated.customerEmail) : null;
             sendBookingConfirmation({ ...updated, customerPhone: plainPhone, customerEmail: plainEmail }).catch(() => {});
+            if (!["cancelled", "no_show", "transferred"].includes(updated.status)) {
+                sendStaycationWhatsAppForBooking(updated, plainPhone)
+                    .catch((err) => console.error("[WhatsApp:Stay] Master edit resend failed:", err));
+            }
 
             const prop = updated.property || {};
             const sub = updated.subProperty;
@@ -1556,7 +1556,7 @@ router.get("/voucher/:ref", async (req, res) => {
         });
 
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", `attachment; filename="Galaxia-${booking.bookingRef}.pdf"`);
+        res.setHeader("Content-Disposition", `inline; filename="Galaxia-${booking.bookingRef}.pdf"`);
         return res.send(pdfBuffer);
     } catch (error) {
         console.error("Voucher PDF error:", error);
@@ -2041,8 +2041,10 @@ router.post("/:id/transfer", authMiddleware, async (req: AuthRequest, res) => {
             const plainPhone = populatedNewBooking.customerPhone ? decrypt(populatedNewBooking.customerPhone) : null;
             const plainEmail = populatedNewBooking.customerEmail ? decrypt(populatedNewBooking.customerEmail) : null;
             
-            // Send confirmation email (fire-and-forget)
+            // Send confirmation email & WhatsApp (fire-and-forget)
             sendBookingConfirmation({ ...populatedNewBooking, customerPhone: plainPhone, customerEmail: plainEmail }).catch(() => {});
+            sendStaycationWhatsAppForBooking(populatedNewBooking, plainPhone)
+                .catch((err) => console.error("[WhatsApp:Stay] Transfer confirmation failed:", err));
             
             // Generate and send PDF (fire-and-forget)
             const prop = populatedNewBooking.property || {};

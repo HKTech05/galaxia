@@ -128,7 +128,7 @@ import prisma from "../lib/prisma";
 import { sendTestEmail, sendBookingConfirmation as sendStayEmail, sendDDBookingConfirmation as sendDDEmail, sendOwnerBookingNotification } from "../lib/emailService";
 import { encrypt } from "../lib/encryption";
 import { generateDDBookingPDF, generateStaycationBookingPDF } from "../lib/pdfService";
-import { sendDDBookingConfirmation as sendDDWhatsApp } from "../lib/whatsappService";
+import { sendDDBookingConfirmation as sendDDWhatsApp, sendStaycationWhatsAppForBooking } from "../lib/whatsappService";
 import { checkAvailability, generateStayRef } from "./stayBookings";
 
 async function generateStayRefTest(): Promise<string> {
@@ -612,6 +612,8 @@ async function processPendingStayBooking(pendingRecord: any, razorpayPaymentId: 
 
     // Fire-and-forget notifications
     sendStayEmail({ ...booking, customerPhone: p.customerPhone, customerEmail: p.customerEmail }).catch(() => {});
+    sendStaycationWhatsAppForBooking(booking, p.customerPhone)
+        .catch((err) => console.error("[Webhook Stay] WhatsApp confirmation failed:", err));
 
     const prop = booking.property || {} as any;
     const sub = booking.subProperty;
