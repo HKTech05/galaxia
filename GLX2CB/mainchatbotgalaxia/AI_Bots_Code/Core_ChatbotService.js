@@ -106,8 +106,8 @@ Current Date Today: ${today} (Calendar Year is 2026).
 
 - If the user provides a name (e.g. "Raj Shah", "Raj Shah 96531 76436") or a phone number (e.g. "96531 76436", "+919653176436"), extract them into "customerName" and "customerPhone" respectively.
 
-Allowed Property Slugs: "amstel-nest", "ambrose", "la-paraiso", "heavenly-villa", "hill-view", "mount-view".
-Sub-properties: "take-1", "alta", "santorini", "cypress", "bamboosa", "standard-cottage", "family-cottage".
+Allowed Property Slugs: "amstel-nest", "ambrose", "amara-farms", "la-paraiso", "heavenly-villa", "hill-view", "mount-view".
+Sub-properties: "take-1", "alta", "santorini", "cypress", "bamboosa", "standard-cottage", "family-cottage", "amaracouple", "amarafamily".
 Allowed Screen Slugs: "park-n-watch", "cine-love", "sandy-screen", "baywatch".
 
 Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) with the following structure:
@@ -153,7 +153,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     const textLower = textTrimmed.toLowerCase();
     
     if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1") {
-      const stayKeywords = ["stay", "resort", "hotel", "cottage", "villa", "karjat", "amstel", "ambrose", "paraiso", "heavenly", "mount view", "hill view"];
+      const stayKeywords = ["stay", "resort", "hotel", "cottage", "villa", "karjat", "amstel", "ambrose", "amara", "amara farms", "amaracouple", "amarafamily", "paraiso", "heavenly", "mount view", "hill view"];
       for (const kw of stayKeywords) {
         if (textLower.includes(kw)) {
           const refusalMsg = "I am the Digital Diaries Assistant and only handle Wadala movie screening bookings. For staycation bookings, please contact our staycation department.";
@@ -244,6 +244,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       allowedCategories = [
         "Staycation/Amstel Nest",
+        "Staycation/Amara Farms",
         "Staycation/Hill View",
         "Staycation/Mount View",
         "Staycation/Heavenly Villa",
@@ -255,6 +256,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     } else {
       allowedCategories = [
         "Staycation/Amstel Nest",
+        "Staycation/Amara Farms",
         "Staycation/Hill View",
         "Staycation/Mount View",
         "Staycation/Heavenly Villa",
@@ -358,6 +360,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           const propMap = {
             "amstel-nest": "Amstel Nest",
             "ambrose": "Ambrose Villas",
+            "amara-farms": "Amara Farms",
             "la-paraiso": "La Paraiso",
             "heavenly-villa": "Heavenly Villa",
             "hill-view": "Hill View",

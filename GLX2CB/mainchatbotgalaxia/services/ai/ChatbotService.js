@@ -19,6 +19,7 @@ const PROPERTY_BOT_CONFIG = {
 const PROPERTY_SLUG_TO_NAME = {
   "amstel-nest": "Amstel Nest",
   "ambrose": "Ambrose Villas",
+  "amara-farms": "Amara Farms",
   "la-paraiso": "La Paraiso",
   "heavenly-villa": "Heavenly Villa",
   "hill-view": "Hill View",
@@ -99,6 +100,7 @@ function toPropertySlug(str) {
   if (!str) return null;
   const s = str.toLowerCase();
   if (s.includes("amstel")) return "amstel-nest";
+  if (s.includes("amara")) return "amara-farms";
   if (s.includes("ambrose")) return "ambrose";
   if (s.includes("paraiso")) return "la-paraiso";
   if (s.includes("heavenly")) return "heavenly-villa";
@@ -108,8 +110,21 @@ function toPropertySlug(str) {
 }
 
 function resolveEffectiveProperty(textLower, cleanType, state, intent = null) {
-  let propSlug = intent?.propertySlug || toPropertySlug(state?.activeProperty) || null;
+  const statePropSlug = toPropertySlug(state?.activeProperty);
+  let propSlug = intent?.propertySlug || statePropSlug || null;
   let subPropSlug = intent?.subPropertySlug || state?.subProperty || null;
+
+  // Guard: if session is already on Amara Farms and intent extractor mapped "family/couple room" to Amstel Nest without Amstel/Cottage mentioned
+  if (
+    statePropSlug === "amara-farms" &&
+    propSlug === "amstel-nest" &&
+    !textLower.includes("amstel") &&
+    !textLower.includes("cottage")
+  ) {
+    propSlug = "amara-farms";
+    if (subPropSlug === "family-cottage") subPropSlug = "amarafamily";
+    else if (subPropSlug === "standard-cottage") subPropSlug = "amaracouple";
+  }
 
   if (textLower.includes("santorini")) { propSlug = "ambrose"; subPropSlug = "santorini"; }
   else if (/\balta\b/.test(textLower)) { propSlug = "ambrose"; subPropSlug = "alta"; }
@@ -117,17 +132,39 @@ function resolveEffectiveProperty(textLower, cleanType, state, intent = null) {
   else if (textLower.includes("bamboosa")) { propSlug = "ambrose"; subPropSlug = "bamboosa"; }
   else if (textLower.includes("cypress") || textLower.includes("machan")) { propSlug = "ambrose"; subPropSlug = "cypress"; }
   else if (textLower.includes("ambrose")) { propSlug = "ambrose"; }
+  else if (textLower.includes("amaracouple")) { propSlug = "amara-farms"; subPropSlug = "amaracouple"; }
+  else if (textLower.includes("amarafamily")) { propSlug = "amara-farms"; subPropSlug = "amarafamily"; }
+  else if (textLower.includes("amara")) {
+    if (propSlug !== "amara-farms") subPropSlug = null;
+    propSlug = "amara-farms";
+  }
   else if (textLower.includes("la paraiso") || textLower.includes("paraiso")) { propSlug = "la-paraiso"; subPropSlug = null; }
   else if (textLower.includes("heavenly")) { propSlug = "heavenly-villa"; subPropSlug = null; }
   else if (textLower.includes("mount view")) { propSlug = "mount-view"; subPropSlug = null; }
   else if (textLower.includes("hill view")) { propSlug = "hill-view"; subPropSlug = null; }
-  else if (textLower.includes("amstel")) { propSlug = "amstel-nest"; }
-  else if (textLower.includes("family cottage") || /\bfamily\b/.test(textLower)) { propSlug = "amstel-nest"; subPropSlug = "family-cottage"; }
-  else if (textLower.includes("standard cottage") || /\bstandard\b/.test(textLower)) { propSlug = "amstel-nest"; subPropSlug = "standard-cottage"; }
+  else if (textLower.includes("amstel")) {
+    if (propSlug !== "amstel-nest") subPropSlug = null;
+    propSlug = "amstel-nest";
+  }
+  else if (textLower.includes("family cottage") || (propSlug !== "amara-farms" && /\bfamily\b/.test(textLower))) { propSlug = "amstel-nest"; subPropSlug = "family-cottage"; }
+  else if (textLower.includes("standard cottage") || (propSlug !== "amara-farms" && /\bstandard\b/.test(textLower))) { propSlug = "amstel-nest"; subPropSlug = "standard-cottage"; }
 
-  if (propSlug === "amstel-nest") {
+  if (propSlug === "amara-farms") {
+    const wantsCouple = textLower.includes("amaracouple") || textLower.includes("couple room") || /\bcouple\b/.test(textLower);
+    const wantsFamily = textLower.includes("amarafamily") || textLower.includes("family room") || /\bfamily\b/.test(textLower);
+    if (wantsCouple && wantsFamily) {
+      subPropSlug = null;
+    } else if (wantsCouple) {
+      subPropSlug = "amaracouple";
+    } else if (wantsFamily) {
+      subPropSlug = "amarafamily";
+    } else if (subPropSlug !== "amaracouple" && subPropSlug !== "amarafamily") {
+      subPropSlug = null;
+    }
+  } else if (propSlug === "amstel-nest") {
     if (textLower.includes("family cottage") || /\bfamily\b/.test(textLower)) subPropSlug = "family-cottage";
     else if (textLower.includes("standard cottage") || /\bstandard\b/.test(textLower)) subPropSlug = "standard-cottage";
+    else if (subPropSlug !== "family-cottage" && subPropSlug !== "standard-cottage") subPropSlug = null;
   }
 
   if (!propSlug && (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2")) {
@@ -243,6 +280,7 @@ ${calendarTable}
 - IMPORTANT: Hinglish slang/typos like "vol", "bol", "bta", "btao", "batana", "vol re", "bol re" mean "TELL ME / EXPLAIN / PROVIDE DETAILS" (e.g. "amstel ka vol re" means "tell me about Amstel Nest prices/details!"). DO NOT set checkInDate to TODAY unless the user explicitly wrote "today", "aaj", or "ajj"!
 - IMPORTANT: In Hinglish, "free hai kya", "khali hai kya", "available hai kya" means AVAILABILITY/VACANCY QUERY for dates. It does NOT mean zero cost / complimentary!
 - "friday pe free hai kya alta" -> Querying if Alta (Ambrose Villa) is available/vacant on the coming Friday.
+- "couple room" at Amara Farms -> propertySlug: "amara-farms", subPropertySlug: "amaracouple"; "family room" at Amara Farms -> propertySlug: "amara-farms", subPropertySlug: "amarafamily".
 - "uske baad wala friday" -> Querying availability for the Friday of the following week.
 - If the user enters a standalone number like "25" or "25th" after being asked for a date, parse checkInDate using the CURRENT month and year from the calendar table above. For example, if today is 13 August 2026, "25" means 2026-08-25.
 - "Agle month" or "next month" means the month AFTER the current month shown in the calendar table above.
@@ -250,8 +288,8 @@ ${calendarTable}
 
 - If the user provides a name (e.g. "Raj Shah", "Raj Shah 96531 76436") or a phone number (e.g. "96531 76436", "+919653176436"), extract them into "customerName" and "customerPhone" respectively.
 
-Allowed Property Slugs: "amstel-nest", "ambrose", "la-paraiso", "heavenly-villa", "hill-view", "mount-view".
-Sub-properties: "take-1", "alta", "santorini", "cypress", "bamboosa", "standard-cottage", "family-cottage".
+Allowed Property Slugs: "amstel-nest", "ambrose", "amara-farms", "la-paraiso", "heavenly-villa", "hill-view", "mount-view".
+Sub-properties: "take-1", "alta", "santorini", "cypress", "bamboosa", "standard-cottage", "family-cottage", "amaracouple", "amarafamily".
 Allowed Screen Slugs: "park-n-watch", "cine-love", "sandy-screen", "baywatch".
 
 Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) with the following structure:
@@ -370,7 +408,21 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     // Check Auto / Rickshaw Transport Contact Query Across Bot 2 & Bot 3
     const rickshawRegex = /\b(auto|rickshaw|auto\s*number|rickshaw\s*number|auto\s*contact|rickshaw\s*contact|auto\s*mil\s*jayega|station\s*se\s*auto|cab\s*number|driver\s*number)\b/i;
     if (isStaycation && rickshawRegex.test(textTrimmed)) {
-      const rickshawMsg = "Yes, autos and rickshaws are readily available at Karjat station (approx 30-40 minutes distance to the property). You can contact local rickshaw driver Mahesh: +91 92847 96472 (tel:+919284796472).";
+      const rickState = await conversationService.getSessionState(cleanSessionId);
+      const { effectivePropSlug: rickPropSlug } = resolveEffectiveProperty(textLower, cleanType, rickState);
+      let isAmaraRickshaw = rickPropSlug === "amara-farms" || /\b(amara|amaracouple|amarafamily|kothimbe|anand\s*wadi)\b/i.test(textLower);
+      if (!isAmaraRickshaw && !rickPropSlug) {
+        try {
+          const histObj = await conversationService.getMessagesForPrompt(cleanSessionId);
+          const recentText = (histObj?.history || []).slice(-4).map(h => h.content || "").join(" ").toLowerCase();
+          if (/\b(amara|amaracouple|amarafamily|kothimbe|anand\s*wadi)\b/i.test(recentText)) {
+            isAmaraRickshaw = true;
+          }
+        } catch (e) {}
+      }
+      const rickshawMsg = isAmaraRickshaw
+        ? "Yes, autos and rickshaws are readily available at Karjat station (approx 30-40 minutes distance to *Amara Farms*, Anand Wadi, next to Kothimbe Village). You can contact local auto driver Ashok: +91 89837 36999 (tel:+918983736999), approx fare ₹450 – ₹500."
+        : "Yes, autos and rickshaws are readily available at Karjat station (approx 30-40 minutes distance to the property). You can contact local rickshaw driver Mahesh: +91 92847 96472 (tel:+919284796472).";
       await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
       const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, rickshawMsg);
       return { reply: rickshawMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
@@ -443,7 +495,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     }
 
     // Strict Regex Scoping with Word Boundaries
-    const staycationRegex = /\b(stay|vacation|staycations?|resorts?|hotels?|cottages?|villas?|karjat|amstel|ambrose|paraiso|la\s*paraiso|heavenly|mount\s*view|hill\s*view|santorini|alta|take-?1|bamboosa|cypress)\b/i;
+    const staycationRegex = /\b(stay|vacation|staycations?|resorts?|hotels?|cottages?|villas?|karjat|amstel|ambrose|amara|amara\s*farms|amaracouple|amarafamily|paraiso|la\s*paraiso|heavenly|mount\s*view|hill\s*view|santorini|alta|take-?1|bamboosa|cypress)\b/i;
     const diariesRegex = /\b(sandy|cine\s*love|park\s*n\s*watch|baywatch|love\s*nest|wadala|movie\s*time|celebration|screen|screens|digital\s*diaries)\b/i;
 
     if (isDigitalDiariesBot(cleanType)) {
@@ -487,7 +539,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     const dateWordRegex = /\b(kal|kall|aaj|ajj|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/i;
     const isDateQuery = dateIndicators.some(ind => textLower.includes(ind)) || dateWordRegex.test(textLower);
     const preState = isStaycation ? await conversationService.getSessionState(cleanSessionId) : null;
-    const bypassCache = isDateQuery || isDiscountOrCoupon || Boolean(preState?.awaitingDateForDiscount);
+    const bypassCache = isDateQuery || isDiscountOrCoupon || Boolean(preState?.awaitingDateForDiscount) || Boolean(preState?.activeProperty);
 
     const cacheKey = this.getCacheKey(botType, textTrimmed);
     if (!bypassCache && configManager.get("CACHE_ENABLED") && this.cache[cacheKey]) {
@@ -546,6 +598,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       allowedCategories = [
         "Staycation/Amstel Nest",
+        "Staycation/Amara Farms",
         "Staycation/Hill View",
         "Staycation/Mount View",
         "Staycation/Heavenly Villa",
@@ -557,6 +610,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     } else if (cleanType === "staycation" || cleanType === "bot3" || isPropertyBot(cleanType)) {
       allowedCategories = [
         "Staycation/Amstel Nest",
+        "Staycation/Amara Farms",
         "Staycation/Hill View",
         "Staycation/Mount View",
         "Staycation/Heavenly Villa",
@@ -707,6 +761,17 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         // Determine effective property & sub-property from intent, user query, or entity state
         const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState, intent);
 
+        if (effectivePropSlug) {
+          const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
+          const resolvedSub = effectiveSubPropSlug || "";
+          if (resolvedPropName !== updatedState.activeProperty || resolvedSub !== (updatedState.subProperty || "")) {
+            await conversationService.updateSessionState(cleanSessionId, {
+              activeProperty: resolvedPropName,
+              subProperty: resolvedSub
+            });
+          }
+        }
+
         const effectiveCheckIn = intent.checkInDate || updatedState.checkInDate;
         let effectiveCheckOut = intent.checkOutDate || (intent.checkInDate ? null : updatedState.checkOutDate);
 
@@ -764,11 +829,37 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
             dynamicContext += `### REAL-TIME LIVE DATABASE CALENDAR AVAILABILITY (ALL DIGITAL DIARIES SCREENS FOR ${effectiveDDDate}):\n${JSON.stringify(allAvail, null, 2)}\n*CRITICAL INSTRUCTION FOR AI*: Use the above live database availability check to answer slot availability for today/date. List exact available slots for the screens!\n\n`;
           }
         }
+      } else if (isStaycation) {
+        const updatedState = await conversationService.getSessionState(cleanSessionId);
+        const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState);
+        if (effectivePropSlug) {
+          const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
+          const resolvedSub = effectiveSubPropSlug || "";
+          if (resolvedPropName !== updatedState.activeProperty || resolvedSub !== (updatedState.subProperty || "")) {
+            await conversationService.updateSessionState(cleanSessionId, {
+              activeProperty: resolvedPropName,
+              subProperty: resolvedSub
+            });
+          }
+        }
       }
 
     } else {
-      // Intent extraction skipped — still try DD availability from saved entity state
+      // Intent extraction skipped — still track Staycation property state & try DD availability from saved entity state
       const updatedState = await conversationService.getSessionState(cleanSessionId);
+      if (isStaycation) {
+        const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState);
+        if (effectivePropSlug) {
+          const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
+          const resolvedSub = effectiveSubPropSlug || "";
+          if (resolvedPropName !== updatedState.activeProperty || resolvedSub !== (updatedState.subProperty || "")) {
+            await conversationService.updateSessionState(cleanSessionId, {
+              activeProperty: resolvedPropName,
+              subProperty: resolvedSub
+            });
+          }
+        }
+      }
       const isDDBot = isDigitalDiariesBot(cleanType);
       const savedDDDate = updatedState.checkInDate;
 

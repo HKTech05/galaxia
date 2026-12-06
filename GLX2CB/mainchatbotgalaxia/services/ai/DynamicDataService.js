@@ -92,8 +92,8 @@ class DynamicDataService {
       if (propRes.rows.length === 0) return { error: `Property '${propertySlug}' not found` };
       const property = propRes.rows[0];
 
-      // If checking for Ambrose or Amstel Nest with no subProperty specified, check all sub-properties individually!
-      if (!subPropertySlug && (property.slug === "ambrose" || property.slug === "amstel-nest")) {
+      // If checking for Ambrose, Amstel Nest, or Amara Farms with no subProperty specified, check all sub-properties individually!
+      if (!subPropertySlug && (property.slug === "ambrose" || property.slug === "amstel-nest" || property.slug === "amara-farms")) {
         const allSubs = await pool.query(
           "SELECT id, name, slug, unit_count FROM sub_properties WHERE property_id = $1 AND is_active = true ORDER BY id ASC",
           [property.id]

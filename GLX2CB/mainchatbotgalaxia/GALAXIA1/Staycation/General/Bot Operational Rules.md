@@ -17,7 +17,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
       - **3 Sharing**: 1 Standard Cottage = 3 Adults (*max 3 adults per unit!*)
     - Display BOTH options with their respective total pricing and ask the customer which option they prefer.
   - **IF SOLD OUT / NOT AVAILABLE at Amstel Nest**:
-    - Automatically check availability API for all other Galaxia Karjat properties (Ambrose Villas: Santorini, Take-1, Alta, Cypress, Bamboosa; Heavenly Villa, La Paraiso, Mount View, Hill View).
+    - Automatically check availability API for all other Galaxia Karjat properties (Ambrose Villas: Santorini, Take-1, Alta, Cypress, Bamboosa; Amara Farms: Couple Room, Family Room; Heavenly Villa, La Paraiso, Mount View, Hill View).
     - Reply stating Amstel Nest is sold out/unavailable for their requirement, but present the available Galaxia alternatives with rates.
 - **Phone Number for Amstel Nest**: `tel:+919987734458` (`+91 99877 34458`).
 - **Generalized Pricing Inquiry (When user asks for price/rates without date input, e.g. "price", "no just say price")**:
@@ -63,6 +63,10 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - Cypress: https://www.galaxiaresorts.com/staycation/ambrose/cypress
     - Bamboosa: https://www.galaxiaresorts.com/staycation/ambrose/bamboosa
   - **Other Properties**:
+    - Amara Farms (General): https://www.galaxiaresorts.com/staycation/amara-farms
+    - Amara Farms Couple Room: https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple
+    - Amara Farms Family Room: https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily
+    - Amara Farms Mixed Couple + Family Cart: https://www.galaxiaresorts.com/staycation/ambrose/book-multi
     - La Paraiso: https://www.galaxiaresorts.com/staycation/la-paraiso
     - Heavenly Villa: https://www.galaxiaresorts.com/staycation/heavenly-villa
     - Mount View: https://www.galaxiaresorts.com/staycation/mount-view
@@ -73,7 +77,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
 ---
 
 ## 2. Staycation Weekday Discount Rule (Staycation ONLY - CONDITIONAL RULE)
-- **Scope**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — **NEVER Digital Diaries**.
+- **Scope**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — **NEVER Digital Diaries**.
 - **Eligibility**:
   - Applies ONLY to **full-day / overnight stays** (explicitly does **NOT** apply to half-day stays).
   - Applies ONLY on **Monday to Thursday (Mon–Thu)** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
@@ -108,6 +112,9 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - **Option 2**: **1 Family Cottage + 1 Standard Cottage** (Family Cottage max 6 adults + 1 Standard Cottage max 3 adults = 9 adults max).
     - **Option 3**: **Ambrose Bamboosa** (Max 10 adults).
 - **No Mid-Sentence Cutoffs**: Always complete calculations clearly with full pricing breakdowns! Never stop mid-sentence.
+- **Amara Farms Unit Counts & Occupancy Limits (4 Rooms Total)**:
+  - **Couple Room** (*amaracouple*, 2 units: Couple Room 1 & Couple Room 2): Adults min `1`, max `3`; Kids (5–12 yrs) max `3`; Total max `4` guests (`1A+0K`..`3A+1K`). 2 Couple Rooms combined: `1–6` adults, max `6` kids, max `8` total.
+  - **Family Room** (*amarafamily*, 2 units: Family Room 1 & Family Room 2): Adults min `1`, max `6`; Kids (5–12 yrs) max `4`; Total max `7` guests (`1<=A<=6`, `0<=K<=4`, `A+K<=7`, e.g., `6A+1K`, `5A+2K`, `4A+3K`, `3A+4K`, or `1A–4A`). 2 Family Rooms combined: `1–12` adults, max `8` kids, max `14` total.
 
 ---
 
@@ -123,10 +130,13 @@ This document outlines the strict business logic, booking protocols, occupancy r
   - *Heavenly Villa*: 1 bedroom, 1 washroom, 1 TV, 1 AC, private pool
   - *Amstel Nest Standard Room / Cottage*: 1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV
   - *Amstel Nest Family Room / Cottage*: 2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs
+  - *Amara Farms Couple Room* (2 units): 1 Double Bed, Mirror, Attached Washroom, Common Swimming Pool, Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, Rain Dance, Inverter power backup
+  - *Amara Farms Family Room* (2 units): 2 Double Beds, Washrooms, Mirror, Common Swimming Pool, Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, Rain Dance, Inverter power backup
 - **Accuracy Guardrails**:
   - NEVER describe *Ambrose Alta* or *Ambrose Santorini* as having a living room or sofa cum bed (*Alta* and *Santorini* have 2 bedrooms and NO living room).
   - NEVER list a sofa cum bed for *Heavenly Villa* (it has 1 bedroom, 1 washroom, 1 TV, 1 AC, and a private pool only).
   - Always specify *1 private pool beside the bed* for *Amstel Nest Standard Room / Cottage* and *Amstel Nest Family Room / Cottage*.
+  - NEVER mention a diesel generator, Mud Bath add-on, or included meal package for *Amara Farms* (Inverter power backup ONLY; rates are WITHOUT food with Pure Veg à la carte at venue).
 
 ---
 
@@ -158,6 +168,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
 5. **Karjat Station Travel Distance & Auto Rickshaw Contact**:
    - **Station Distance**: ALL Galaxia Karjat properties are approximately **30-40 minutes** from Karjat station by auto-rickshaw or cab.
    - **Rickshaw Driver Contact**: When asked about auto/rickshaw availability or contact numbers for station transport, confirm autos/rickshaws are available and provide local driver contact: **Mahesh: +91 92847 96472** (`tel:+919284796472`).
+   - **Amara Farms Auto Contact Exception**: Specifically for *Amara Farms* (Anand Wadi, Next to Kothimbe Village, Karjat), trusted local auto contact is **Ashok — +91 89837 36999** (`tel:+918983736999`), approx fare **₹450 – ₹500** (~30–40 mins from Karjat station).
 6. **Swimming Pool Cleanliness**:
    - If asked *"are swimming pools clean?"*: Reply YES, pools are cleaned and maintained regularly with filtration.
 7. **Google Reviews Disclaimer**:
@@ -166,6 +177,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
    - **Amstel Nest & Ambrose (Meals INCLUDED):** Pure veg ONLY. Non-veg prohibited. Non-veg restaurant 5 mins away. Outside food allowed ONLY if pure veg.
    - **La Paraiso, Mount View & Hill View (Meals NOT included):** Restaurant 5 steps away (inside Holiday Maiyaan society) serves veg and non-veg. Veg food can be ordered in property. Non-veg must be eaten at restaurant only.
    - **Heavenly Villa (Meals NOT included):** Nearby restaurants available.
+   - **Amara Farms (100% Pure Veg — Meals NOT included):** Rates are **WITHOUT food** (accommodation + amenities only). 100% Pure Veg property (non-veg strictly not allowed). Guests can order **Pure Veg à la carte** food directly at venue during stay (bills settled at venue via food billing). **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu (Food Menu PDF placeholder in place; final link pending — do NOT invent any menu URL), and **NO** Mud Bath add-on.
    - Jain food: Guests can select the Jain food option while booking on the website at Ambrose & Amstel Nest. No need to call. If group has mix of Jain and regular food preferences, they MUST call booking number to confirm the split.
 8. **Monsoon Waterfalls**:
    - Waterfall 5 mins walking distance during rainy season. IG Reel link: `https://www.instagram.com/reel/DaaoIYxz9S6/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==`
@@ -178,6 +190,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - MUST carry own: Toothbrush and toothpaste.
 11. **Security Deposit**:
     - Paid at check-in via Cash or UPI; refunded at checkout (Cash immediately at checkout, UPI within 24 hours). Not included in booking amount.
+    - *Amara Farms*: **₹2,000 per room** (`₹4,000` for 2 rooms), refunded at check-out.
 12. **Cancellation Policy**:
     - 21+ days before check-in: 10% deduction.
     - 11–20 days before check-in: 50% retained.
@@ -186,6 +199,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - For emergency/hospitalization cancellation claims: Direct customer to call booking number.
 13. **Unpredictable Electricity & Generator Backup**:
     - State: *"Due to local area conditions, occasional unpredictable power interruptions may occur, but we have a heavy-duty generator backup on site."*
+    - **Amara Farms Exception (Inverter-Only Power Backup)**: *Amara Farms* has **Inverter power backup ONLY — NO noisy diesel generators** (eco-quiet environment). NEVER state that Amara Farms has a diesel generator.
 14. **Booking Confirmation Email Verification**:
     - If guest says booking is confirmed or sends screenshot: Reply that if booked on website, an automated email confirmation is sent. If received, booking is 100% confirmed.
 15. **Caretaker Contact Numbers**:
@@ -202,6 +216,10 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - If asked for a coupon/promo code: *"We do not have any active coupon or promo codes available at the moment."*
     - If asked for a general discount: Follow the **Staycation Weekday Discount Rule (Section 2)** — on the 1st ask, reply *"Our listed prices are already our best available rates."* without mentioning the ₹500 offer; only on the 2nd+ ask with confirmed non-prime Mon–Thu full-day dates, share the ₹500 weekday discount booking number (or ask for travel dates first if not provided).
     - **NEVER** output coupon names, discount amounts, or validity dates from the database.
+20. **Pet Policy & Amara Farms ₹500/Trip Exception**:
+    - *Amstel Nest & Heavenly Villa*: Pets strictly NOT allowed.
+    - *Ambrose, La Paraiso, Mount View & Hill View*: Pets allowed at **₹600/pet/night**.
+    - **Amara Farms Exception**: Pets ARE allowed at *Amara Farms* at **₹500 per pet per trip** (flat fee per stay, NOT per night; subject to 5% GST). Up to 2 pets/room online; extra pets at reception for `₹500/pet`.
 
 ---
 
@@ -252,6 +270,45 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - Hill View: https://www.galaxiaresorts.com/staycation/hill-view
     - Heavenly Villa: https://www.galaxiaresorts.com/staycation/heavenly-villa
     - Amstel Nest: https://www.galaxiaresorts.com/staycation/amstel-nest
+    - Amara Farms: https://www.galaxiaresorts.com/staycation/amara-farms
+    - Amara Farms Couple Room: https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple
+    - Amara Farms Family Room: https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily
+
+---
+
+## 6D. Amara Farms Specific Rules
+1. **Identity, Location & Timings**:
+   - *Amara Farms* (`https://www.galaxiaresorts.com/staycation/amara-farms`), 100% Pure Veg Farmhouse Retreat in Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra, India.
+   - Contact: **+91 81695 19564** (`tel:+918169519564`).
+   - Check-in: **1:00 PM** | Check-out: **10:00 AM** | Min Stay: **1 night**.
+   - Google Maps embed link is displayed on property & room pages; exact updated link pending from owner if replaced later (do NOT invent any Maps URL).
+2. **Station & Auto Contact**:
+   - Karjat station ~30–40 mins. Trusted local auto contact specifically for Amara Farms: **Ashok — +91 89837 36999** (`tel:+918983736999`), approx fare **₹450 – ₹500**.
+3. **Food Policy (CRITICAL)**:
+   - 100% Pure Veg property (non-veg strictly prohibited).
+   - Rates are **WITHOUT food** (accommodation + amenities only).
+   - Guests can order **Pure Veg à la carte** food directly at venue during stay (bills settled at venue via food billing).
+   - **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu (Food Menu PDF placeholder in place; final link pending — do NOT invent any menu URL), **NO** Mud Bath add-on (available only at Ambrose / Amstel Nest).
+4. **Amenities & Inverter-Only Power Backup**:
+   - Amenities: Common Swimming Pool (shared across 4 rooms), Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, Rain Dance.
+   - Power Backup: **Inverter power backup ONLY — NO noisy diesel generators** (eco-quiet environment).
+5. **Inventory, Room Layouts & Occupancy (4 Rooms Total)**:
+   - **Couple Room** (2 units: Couple Room 1 & Couple Room 2; slug `amaracouple`; URL: `https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple`): `1 Double Bed, Mirror, Attached Washroom`. Adults min `1`, max `3`; Kids (5–12 yrs) max `3`; Total max `4` guests (`1A+0K`..`3A+1K`). 2 Couple Rooms combined: `1–6` adults, max `6` kids, max `8` total.
+   - **Family Room** (2 units: Family Room 1 & Family Room 2; slug `amarafamily`; URL: `https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily`): `2 Double Beds, Washrooms, Mirror`. Adults min `1`, max `6`; Kids (5–12 yrs) max `4`; Total max `7` guests (`1<=A<=6`, `0<=K<=4`, `A+K<=7`, e.g., `6A+1K`, `5A+2K`, `4A+3K`, `3A+4K`, or `1A–4A`). 2 Family Rooms combined: `1–12` adults, max `8` kids, max `14` total.
+6. **Pricing & Min Billing Base + Unused-Slot Kid Filling Rule (Excl. 5% GST)**:
+   - Pure per-person rate identical across Couple & Family Rooms; **no separate Saturday tier**; **without food**.
+   - **Weekdays (Mon–Thu)**: `₹1,200` per adult/night.
+   - **Weekends (Fri–Sun flat)**: `₹1,800` per adult/night.
+   - **Kids (5–12 yrs)**: `₹800` per child/night (same flat rate on both Weekdays & Weekends). Under 5 free.
+   - **Min Billing Base**: Couple Room min base = `2` persons (`₹2,400/night` Mon–Thu, `₹3,600/night` Fri–Sun); Family Room min base = `4` persons (`₹4,800/night` Mon–Thu, `₹7,200/night` Fri–Sun).
+   - **Unused-Slot Kid Filling**: Unused min-base slots cover accompanying kids before the `₹800/kid` charge applies (e.g., Couple Weekday: `1A+1K = ₹2,400`, `1A+2K = ₹3,200`, `2A+2K = ₹4,000`, `3A+1K = ₹4,400`; Family Weekday: `1–4A = ₹4,800`, `1A+3K = ₹4,800`, `2A+2K = ₹4,800`, `3A+4K = ₹7,200`, `4A+3K = ₹7,200`, `5A+2K = ₹7,600`, `6A+1K = ₹8,000`; Weekend Couple `1–2A = ₹3,600 + 5% GST = ₹3,780`, Family `1–4A = ₹7,200 + 5% GST = ₹7,560`).
+7. **Pets, Celebration Add-on, GST, Payment, Deposit, ID & Booking Flow**:
+   - **Pets**: Allowed — **₹500 per pet per trip** (flat fee per stay, NOT per night; subject to 5% GST). Up to 2/room online; extra at reception for `₹500/pet`.
+   - **Celebration Add-on**: **₹2,000** flat (Cake, balloons, banner; select Birthday/Anniversary & cake message).
+   - **GST & Payment**: **5% GST** on stay + pets (celebration ₹2,000 flat; total rounded to nearest ₹10). **80% online** (Razorpay) + **20% at venue**.
+   - **Security Deposit & ID**: **₹2,000 per room** (`₹4,000` for 2 rooms) refunded at check-out. Valid Gov ID (e.g., Aadhaar max 2 MB) mandatory during Step 2.
+   - **Cancellation**: Standard cancellation (21+ days 10%, 11–20 days 50%, <10 days / peak/festive non-refundable).
+   - **Booking & Multi-Room Cart**: Direct Couple `/staycation/amara-farms/amaracouple` (`/book`), Direct Family `/staycation/amara-farms/amarafamily` (`/book`), Mixed Couple + Family Cart `/staycation/ambrose/book-multi`; coupons & quotations supported (never expose internal coupon codes).
 
 ---
 

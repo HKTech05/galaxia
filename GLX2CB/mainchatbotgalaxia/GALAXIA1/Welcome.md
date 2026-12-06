@@ -11,6 +11,7 @@ This vault contains the authoritative knowledge base and operational guidelines 
   - [[Heavenly Villa/Pricing|Heavenly Villa (Indoor Pool Studio Villa)]]
   - [[Hill View/Pricing|Hill View (Mountain View Apartment)]]
   - [[Mount View/Pricing|Mount View (Balcony Bathtub Apartment)]]
+  - [[Amara Farms/Overview & Location|Amara Farms (100% Pure Veg Farmhouse Retreat)]] — [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Couple Room|Couple Room]] | [[Amara Farms/Family Room|Family Room]]
 - [[Digital Diaries/Digital Diaries Index|🎬 Digital Diaries Hub (Wadala Cinema Screening)]]
   - [[Digital Diaries/Pricing|Screening Packages & Pricing]]
   - [[Digital Diaries/Decorations|Celebration & Decor Options]]

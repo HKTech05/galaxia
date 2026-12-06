@@ -291,8 +291,8 @@ class KnowledgeService {
       if (!queryTerms.includes("cctv")) queryTerms.push("cctv");
     }
 
-    const propertyTerms = ["amstel", "ambrose", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
-    const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils"];
+    const propertyTerms = ["amstel", "ambrose", "amara", "amaracouple", "amarafamily", "anand", "kothimbe", "farmhouse", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
+    const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils", "badminton", "volleyball", "cricket", "rain", "lawn", "inverter"];
     const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "meal", "breakfast", "lunch", "dinner", "cctv", "privacy", "camera"];
 
     const avgdl = 150;

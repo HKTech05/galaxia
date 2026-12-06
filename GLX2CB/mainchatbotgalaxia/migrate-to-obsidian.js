@@ -545,7 +545,124 @@ writeFile(`${stayPath}/Ambrose/Policies.md`, `
 `);
 
 
-// 2.7 General Policies
+// 2.7 Amara Farms (100% Pure Veg Farmhouse Retreat)
+writeFile(`${stayPath}/Amara Farms/Overview & Location.md`, `
+# Amara Farms — Overview & Location
+
+- **Official Property Page:** https://www.galaxiaresorts.com/staycation/amara-farms
+- **Property Type:** 100% Pure Veg Farmhouse Retreat with private rooms and shared farm amenities (rates WITHOUT food)
+- **Total Inventory:** 4 Rooms total — Couple Room 1, Couple Room 2 (2 Couple Rooms) + Family Room 1, Family Room 2 (2 Family Rooms)
+- **Property Contact:** +91 81695 19564 (tel:+918169519564)
+- **Check-in:** 1:00 PM | **Check-out:** 10:00 AM | **Minimum Stay:** 1 night
+- **Address:** Amara Farms, Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra, India
+- **Nearest Station:** Karjat Railway Station (~30–40 minutes by auto-rickshaw or cab)
+- **Trusted Local Auto-Rickshaw Contact:** Ashok — +91 89837 36999 (tel:+918983736999) | Approx. Fare: ₹450 – ₹500
+- **Google Maps / Embedded Location:** Displayed on the Amara Farms property & room pages (exact updated embed link pending from owner if replaced later).
+- **Booking Links:**
+  - Couple Room: https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple -> /book (1 or 2 Couple Rooms)
+  - Family Room: https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily -> /book (1 or 2 Family Rooms)
+  - Mixed Couple + Family Cart: https://www.galaxiaresorts.com/staycation/ambrose/book-multi
+  - Coupons & WhatsApp/PDF quotations supported for single, multi-room, and mixed combinations.
+
+Related: [[Couple Room]] | [[Family Room]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]] | [[../Staycation Index|Staycation Index]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Couple Room.md`, `
+# Amara Farms — Couple Room (Couple Room 1 & Couple Room 2)
+
+- **Units:** 2 rooms (Couple Room 1, Couple Room 2) | **Slug:** amaracouple
+- **Booking URL:** https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple -> /book (1 or 2 Couple Rooms)
+- **Mixed Cart:** https://www.galaxiaresorts.com/staycation/ambrose/book-multi
+- **Furnishings:** 1 Double Bed, Mirror, Attached Washroom
+- **Capacity per Room:** Adults min 1, max 3 (2–3 standard; 1 can book); Kids (5–12 yrs) up to 3; Total max 4 guests
+- **Exact Allowed Combos per Room:** 1A+0K, 1A+1K, 1A+2K, 1A+3K, 2A+0K, 2A+1K, 2A+2K, 3A+0K, 3A+1K
+- **2 Couple Rooms Combined:** 1–6 adults, max 6 kids, max 8 total guests
+- **Minimum Billing Base:** 2 persons/room (Weekday ₹2,400/night + 5% GST = ₹2,520; Weekend ₹3,600/night + 5% GST = ₹3,780)
+
+Related: [[Overview & Location]] | [[Family Room]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Family Room.md`, `
+# Amara Farms — Family Room (Family Room 1 & Family Room 2)
+
+- **Units:** 2 rooms (Family Room 1, Family Room 2) | **Slug:** amarafamily
+- **Booking URL:** https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily -> /book (1 or 2 Family Rooms)
+- **Mixed Cart:** https://www.galaxiaresorts.com/staycation/ambrose/book-multi
+- **Furnishings:** 2 Double Beds, Washrooms, Mirror
+- **Capacity per Room:** Adults min 1, max 6 (4–6 standard; 1–3 can book); Kids (5–12 yrs) up to 4; Total max 7 guests (1 <= Adults <= 6, 0 <= Kids <= 4, Adults + Kids <= 7, e.g., 6A+1K, 5A+2K, 4A+3K, 3A+4K, or 1A–4A)
+- **2 Family Rooms Combined:** 1–12 adults, max 8 kids, max 14 total guests
+- **Minimum Billing Base:** 4 persons/room (Weekday ₹4,800/night + 5% GST = ₹5,040; Weekend ₹7,200/night + 5% GST = ₹7,560)
+
+Related: [[Overview & Location]] | [[Couple Room]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Pricing.md`, `
+# Amara Farms Pricing (Excl. 5% GST, Without Food)
+
+Pure per-person rate identical across [[Couple Room]] and [[Family Room]]; no separate Saturday tier; no food included.
+
+- **Weekdays (Mon, Tue, Wed, Thu):** ₹1,200 per adult per night
+- **Weekends (Fri, Sat, Sun):** ₹1,800 per adult per night
+- **Kids (Ages 5–12 yrs):** ₹800 per child per night (same flat rate on Weekdays & Weekends)
+- **Children below 5 years:** Complimentary
+- **Minimum Billing & Slot-Filling Logic:**
+  - Couple Room minimum billing base: 2 persons/room (₹2,400/night weekday + 5% GST = ₹2,520; ₹3,600/night weekend + 5% GST = ₹3,780)
+  - Family Room minimum billing base: 4 persons/room (₹4,800/night weekday + 5% GST = ₹5,040; ₹7,200/night weekend + 5% GST = ₹7,560)
+  - When Adults < min base and kids accompany them, unused slots in the minimum base cover accompanying kids before the ₹800/kid charge applies!
+  - Couple Weekday examples: 1A+0K=₹2,400, 1A+1K=₹2,400, 1A+2K=₹3,200, 2A+2K=₹4,000, 3A+1K=₹4,400
+  - Family Weekday examples: 1–4A+0K=₹4,800, 1A+3K=₹4,800, 2A+2K=₹4,800, 3A+4K=₹7,200, 4A+3K=₹7,200, 5A+2K=₹7,600, 6A+1K=₹8,000
+  - Weekend examples: Couple 1–2A=₹3,600 + GST ₹180 = ₹3,780; Family 1–4A=₹7,200 + GST ₹360 = ₹7,560
+- **Pet Fee:** ₹500 per pet per trip (flat fee per stay, NOT per night; subject to 5% GST as part of subtotal; up to 2 pets/room online, extra at reception for ₹500/pet).
+- **Celebration Add-on:** ₹2,000 flat (Cake, balloons, banner; select Birthday/Anniversary & enter cake message).
+- **GST & Rounding:** 5% GST on stay subtotal + pet charges (celebration add-on ₹2,000 flat; final booking total rounded to nearest ₹10).
+- **Payment & Deposit:** 80% payable online (Razorpay + server webhook) + 20% balance at venue on arrival. Security deposit ₹2,000 per room (₹4,000 for 2 rooms) collected at check-in, refunded at check-out.
+
+Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Amenities.md`, `
+# Amara Farms Amenities
+
+- **Shared Across All 4 Rooms (Couple Room 1 & 2, Family Room 1 & 2):**
+  - Common Swimming Pool
+  - Badminton Court, Volleyball Court, Cricket Pitch
+  - Swings & Open Farmhouse Lawns
+  - Sound System, Rain Dance
+- **Power Backup:** Inverter power backup ONLY — NO noisy diesel generators (eco-quiet environment).
+- **Room Furnishings:** Couple Room (1 Double Bed, Mirror, Attached Washroom); Family Room (2 Double Beds, Washrooms, Mirror).
+- **Exclusions:** NO Mud Bath add-on (available only at Ambrose / Amstel Nest); Celebration Add-on ₹2,000 flat available.
+
+Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Food.md`, `
+# Amara Farms Food & Dining Policy (100% Pure Veg)
+
+- **100% Pure Veg Property:** Only pure vegetarian food allowed/served on premises.
+- **Rates WITHOUT Food:** Quoted room rates cover accommodation and amenities only.
+- **Pure Veg À La Carte at Venue:** Guests can order Pure Veg à la carte food directly at the venue during stay.
+- **Exclusions:** NO fixed meal package, NO Regular/Jain meal preference customization UI at booking, NO online hospitality e-menu (bills settled at venue via food billing), NO Mud Bath add-on.
+- **Food Menu PDF:** Placeholder currently in place; final food menu PDF/link will be updated when provided.
+
+Related: [[Overview & Location]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Policies|Policies]]
+`);
+
+writeFile(`${stayPath}/Amara Farms/Policies.md`, `
+# Amara Farms Policies
+
+- **Check-in:** 1:00 PM | **Check-out:** 10:00 AM | **Minimum Stay:** 1 night
+- **Property Contact:** +91 81695 19564 (tel:+918169519564)
+- **Pets:** Allowed — ₹500 per pet per trip (flat fee per stay, NOT per night; subject to 5% GST). Up to 2 pets/room online; extra at reception for ₹500/pet.
+- **Payment & Taxes:** 5% GST on stay subtotal + pet charges; Celebration Add-on ₹2,000 flat; final booking total rounded to nearest ₹10; 80% payable online (Razorpay + server webhook) + 20% balance at venue on arrival.
+- **Security Deposit:** ₹2,000 per room (₹4,000 for 2 rooms) collected at check-in, refunded at check-out.
+- **Mandatory ID:** Upload valid Government ID (e.g., Aadhaar Card, max 2 MB) during Step 2.
+- **Cancellation:** 21+ days: 10% deduction | 11–20 days: 50% retained | Within 10 days: No refund | Festival dates, long weekends & peak season: strictly non-refundable.
+
+Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]]
+`);
+
+
+// 2.8 General Policies
 const genPath = `${stayPath}/General`;
 
 writeFile(`${genPath}/Refund Policy.md`, `
@@ -568,7 +685,10 @@ writeFile(`${genPath}/Payment Policy.md`, `
 
 - **Official Booking:** All reservations and payments must be processed directly on the official website: https://galaxiaresorts.com
 - **Booking Notice:** Payments can only be made securely through our website. We do not accept direct transfers to unverified accounts.
-- **Security Deposit:** A refundable security deposit is mandatory at check-in (₹2,000 for Hill View and Amstel Nest, ₹3,000 for Mount View, Heavenly Villa, La Paraiso, and Ambrose).
+- **Payment Split & Gateway (including Amara Farms):** 80% payable online (via Razorpay + server webhook) + 20% balance at venue on arrival.
+- **Taxes, Add-ons & Rounding (Amara Farms):** 5% GST applies on stay subtotal + pet charges (₹500/pet/trip); optional Celebration Add-on is ₹2,000 flat; final booking total is rounded to nearest ₹10.
+- **Mandatory ID Upload (Step 2):** Guests must upload a valid Government ID (e.g., Aadhaar Card, max 2 MB) during Step 2 of booking.
+- **Security Deposit:** A refundable security deposit is mandatory at check-in (₹2,000 for Hill View and Amstel Nest; ₹2,000 per room / ₹4,000 for 2 rooms at Amara Farms; ₹3,000 for Mount View, Heavenly Villa, La Paraiso, and Ambrose), refunded at check-out.
 `);
 
 writeFile(`${genPath}/Resort Rules.md`, `
