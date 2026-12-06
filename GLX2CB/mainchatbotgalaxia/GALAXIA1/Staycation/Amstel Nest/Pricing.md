@@ -2,6 +2,10 @@
 
 Amstel Nest features 14 Standard Cottages and 1 Family Cottage with private indoor pools in Karjat. All rates include all meals (Breakfast, Lunch, Dinner - Pure Veg).
 
+## Cottage Specifications
+- **Standard Cottage / Standard Room:** 1 Bedroom, 1 private pool beside the bed, 2 Washrooms, 1 AC, 1 TV.
+- **Family Cottage / Family Room:** 2 Bedrooms, 1 private pool beside the bed, 2 Washrooms, 1 TV, 2 ACs.
+
 ## Base Rates Schedule (Excl. 5% GST)
 
 - **Standard Cottage** (Base price includes 2 Adults + meals):

@@ -1,8 +1,10 @@
 # Heavenly Villa Amenities & Features
 
-- **Pool:** Private indoor swimming pool inside studio villa.
-- **Max Capacity:** 4 Persons total.
-- **Cooling & Tech:** AC, Smart TV, romantic setup.
+- **Layout:** 1 Bedroom, 1 Washroom.
+- **Pool:** Private indoor swimming pool with swing near the pool.
+- **Max Capacity:** 4 Persons total (Max 3 Adults).
+- **Kitchen:** Small kitchen with basic utensils and induction cooktop.
+- **Cooling & Tech:** 1 Air Conditioner (AC), 1 Smart TV, music player, battery backup inverter, free WiFi, free parking.
 
 ---
 ## Related Notes & Navigation

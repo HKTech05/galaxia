@@ -1,10 +1,11 @@
 # Hill View Amenities & Features
 
+- **Layout:** 1 Living room, 1 Bedroom, 2 Washrooms.
 - **Common Swimming Pool:** Access to common society swimming pool (shared with Holiday Maiyaan society).
 - **Location:** Located inside Holiday Maiyaan society, Karjat.
-- **View:** Mountain balcony view.
+- **View:** Huge open mountain balcony view.
 - **Kitchen:** Small kitchen available with basic utensils, induction cooktop, and fridge for basic cooking.
-- **Cooling & Tech:** AC, Smart TV, 2 Air Conditioners, WiFi, power backup/inverter, free parking.
+- **Cooling & Tech:** 2 Air Conditioners, 1 Smart TV, WiFi, power backup/inverter, free parking.
 
 ---
 ## Related Notes & Navigation

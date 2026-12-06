@@ -1,8 +1,12 @@
 # Amstel Nest Amenities & Features
 
-- **Private Indoor Pool:** Each cottage includes a private indoor swimming pool.
-- **Cooling:** AC in bedroom area.
-- **Entertainment:** Smart TV in cottage.
+## Cottage / Room Breakdown
+- **Standard Cottage / Standard Room:** 1 Bedroom, 1 private pool beside the bed, 2 Washrooms, 1 AC, 1 TV.
+- **Family Cottage / Family Room:** 2 Bedrooms, 1 private pool beside the bed, 2 Washrooms, 1 TV, 2 ACs.
+
+## Resort Amenities
+- **Private Indoor Pool:** Each cottage includes 1 private indoor pool right beside the bed.
+- **Common Swimming Pool:** Access to common swimming pool / boating canal on the resort grounds.
 - **Garden:** Garden sitting area outside cottage.
 - **Gaming Zone:** Access to resort gaming zone (pool table, table tennis, foosball).
 - **Boating:** Boating available on resort grounds.

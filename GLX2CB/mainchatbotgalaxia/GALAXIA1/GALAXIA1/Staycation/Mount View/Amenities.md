@@ -1,8 +1,10 @@
 # Mount View Amenities & Features
 
-- **Balcony Bathtub:** Private bathtub situated in mountain view balcony.
-- **Cooling & Bedding:** 1 Queen Bed + 1 Sofa Cum Bed, 2 ACs, 2 washrooms, small kitchen.
-- **Tech:** Smart TV, Music Player, WiFi, power backup/inverter, free parking.
+- **Layout:** 1 Living room with sofa cum bed, 1 Bedroom, 2 Washrooms.
+- **Balcony Bathtub:** 1 private 4-seater bathtub situated in mountain view balcony.
+- **Common Swimming Pool:** Access to common society swimming pool.
+- **Kitchen:** Small kitchen available with basic utensils, induction cooktop, and fridge for basic cooking.
+- **Cooling & Tech:** 2 ACs, 1 Smart TV, Music Player, WiFi, power backup/inverter, free parking.
 
 ---
 ## Related Notes & Navigation

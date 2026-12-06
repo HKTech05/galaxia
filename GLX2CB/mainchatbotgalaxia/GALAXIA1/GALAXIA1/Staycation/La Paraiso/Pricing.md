@@ -3,16 +3,16 @@
 *LA PARAISO*
 
 Villa includes:
-- 1 Bedroom with queen size bed
-- 1 room with sofa cum bed
+- 1 Living room with sofa cum bed
+- 1 Bedroom
 - 2 washrooms
 - 1 Small size kitchen with basic utensils
 - 1 Smart TV
 - 1 Sony Music player
 - 1 Induction
-- 2 Air conditioner
-- 1 Private swimming pool (25*10ft)
-- 1 Pvt Garden area (600 sq ft)
+- 2 Air conditioners
+- 1 Private swimming pool (25x10 ft)
+- 1 Private lawn (600 sq ft)
 - 1 Pvt Gazebo
 - 1 Self Checkin Lock
 - 1 Battery backup Invertor

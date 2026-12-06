@@ -167,6 +167,10 @@ Amstel Nest features 13 Standard Cottages and 1 Family Cottage with private indo
 
 ## Rates (Excl. 5% GST)
 
+### Cottage Specifications
+- **Standard Cottage / Standard Room:** 1 Bedroom, 1 private pool beside the bed, 2 Washrooms, 1 AC, 1 TV.
+- **Family Cottage / Family Room:** 2 Bedrooms, 1 private pool beside the bed, 2 Washrooms, 1 TV, 2 ACs.
+
 ### Standard Unit (2 persons with meals)
 - **Mon–Thu:** ₹4,950
 - **Fri & Sun:** ₹5,950
@@ -189,12 +193,12 @@ Amstel Nest features 13 Standard Cottages and 1 Family Cottage with private indo
 writeFile(`${stayPath}/Amstel Nest/Amenities.md`, `
 # Amstel Nest Amenities
 
-Each cottage at Amstel Nest is equipped with:
-- Double Bed (Family Cottage has 2 Double Beds)
-- Private Indoor Pool
-- Smart TV
-- Air Conditioner (AC)
-- Private Washroom
+## Cottage Specifications
+- **Standard Cottage / Standard Room:** 1 Bedroom, 1 private pool beside the bed, 2 Washrooms, 1 AC, 1 TV.
+- **Family Cottage / Family Room:** 2 Bedrooms, 1 private pool beside the bed, 2 Washrooms, 1 TV, 2 ACs.
+
+## Resort Features
+- Common Swimming Pool / Boating Canal
 - Garden Sitting Area
 - Gaming Zone (includes Pool Table, Table Tennis, Table Soccer, Foosball)
 - High-speed WiFi
@@ -252,12 +256,12 @@ Hill View is a budget-friendly Mountain View Apartment.
 writeFile(`${stayPath}/Hill View/Amenities.md`, `
 # Hill View Apartment Amenities
 
-- 1 Bedroom with Queen Size Bed
-- 1 Living Room with 3-Seater Sofa
+- 1 Living Room
+- 1 Bedroom
 - Huge Open Balcony with Mountain View
 - Small Kitchen with basic utensils
 - 2 Washrooms
-- Smart TV
+- 1 Smart TV
 - Induction cooktop
 - 2 Air Conditioners
 - Battery Backup Inverter
@@ -290,7 +294,7 @@ writeFile(`${stayPath}/Hill View/Policies.md`, `
 writeFile(`${stayPath}/Mount View/Pricing.md`, `
 # Mount View Apartment Pricing
 
-Mount View is a mountain apartment featuring a private bathtub in the balcony.
+Mount View is a mountain apartment featuring a private 4-seater bathtub in the balcony.
 
 ## Rates (Excl. 5% GST)
 - **Mon–Thu:** ₹3,000 (or ₹3,500) for 2 persons
@@ -305,13 +309,14 @@ Mount View is a mountain apartment featuring a private bathtub in the balcony.
 writeFile(`${stayPath}/Mount View/Amenities.md`, `
 # Mount View Apartment Amenities
 
-- 1 Bedroom with Queen Size Bed
-- 1 Sofa Cum Bed
-- Private Bathtub in Balcony
+- 1 Living Room with Sofa Cum Bed
+- 1 Bedroom
+- 1 Private 4-Seater Bathtub in Balcony
 - Huge Mountain View Balcony
+- Access to Society Swimming Pool
 - Small Kitchen with basic utensils
 - 2 Washrooms
-- Smart TV
+- 1 Smart TV
 - Music Player
 - 2 Air Conditioners (AC)
 - Battery Backup Inverter
@@ -355,12 +360,12 @@ Heavenly Villa is a private indoor swimming pool villa.
 writeFile(`${stayPath}/Heavenly Villa/Amenities.md`, `
 # Heavenly Villa Amenities
 
-- Studio Room with Queen Bed
-- Sofa Cum Bed
+- 1 Bedroom
+- 1 Washroom
 - Private Indoor Swimming Pool
 - Swing near the Pool
 - Kitchen with basic utensils
-- Smart TV
+- 1 Smart TV
 - Music Player
 - 1 Air Conditioner (AC)
 - Inverter Backup
@@ -407,15 +412,15 @@ La Paraiso is a premium private pool villa.
 writeFile(`${stayPath}/La Paraiso/Amenities.md`, `
 # La Paraiso Amenities
 
-- 1 Bedroom with Queen Size Bed
-- 1 Sofa Cum Bed Room
+- 1 Living Room with Sofa Cum Bed
+- 1 Bedroom
 - 2 Washrooms
 - Kitchen
-- Smart TV
+- 1 Smart TV
 - Sony Music Player
 - 2 Air Conditioners (AC)
 - Private Swimming Pool (25x10 ft)
-- 600 sq ft Private Garden
+- 600 sq ft Private Lawn
 - Private Gazebo
 - Self Check-in Lock
 - Inverter Backup
@@ -469,7 +474,7 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 - **Extra Person:** ₹2,000
 - **Child (5-12 yrs):** ₹1,000
 
-## Bamboosa Rates (Premium Bali 2 BHK)
+## Bamboosa Rates (Premium Bali 2 Bedrooms)
 - **Mon–Thu:** ₹10,500 (4 persons with meals)
 - **Fri & Sun:** ₹11,500 (4 persons with meals)
 - **Saturday:** ₹13,000 (4 persons with meals)
@@ -485,8 +490,8 @@ writeFile(`${stayPath}/Ambrose/Amenities.md`, `
 # Ambrose Villas Amenities
 
 ## *TAKE-1* (Bollywood Theme) Configuration
-- 1 room with sofa cum bed
-- 1 room with king size bed
+- 1 Living Room with Sofa Cum Bed
+- 1 Bedroom (with King Size Bed)
 - 1 SMART TV
 - 2 Air Conditioners
 - 2 Washrooms
@@ -502,19 +507,21 @@ writeFile(`${stayPath}/Ambrose/Amenities.md`, `
 - 1 Garden sitting area
 
 ## Bamboosa (Bali Theme) Configuration
-- 2 King Bedrooms
-- Spacious Living Room
-- 4 Bathrooms
+- 1 Big Living Room
+- 2 Bedrooms
+- 1 SMART TV
 - 4 Air Conditioners (AC)
-- Private Pool
-- Garden Seating
+- 3 Washrooms
+- 1 Private Pool
+- 1 Garden Sitting Area
 
 ## Cypress (Machan Theme) Configuration
-- 1 Queen Bedroom
-- Glass Bottom Pool View
-- Private Pool
-- Kids Sleeping Area
-- Mountain Deck
+- 1 Bedroom
+- Balcony
+- 1 SMART TV
+- 2 Air Conditioners (AC)
+- 1 Washroom
+- 1 Private Swimming Pool
 `);
 
 writeFile(`${stayPath}/Ambrose/Food.md`, `

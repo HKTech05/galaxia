@@ -2,6 +2,10 @@
 
 Amstel Nest features 14 Standard Cottages and 1 Family Cottage with private indoor pools. All meals (Lunch, Dinner, Breakfast - Veg Only) are included in the tariff.
 
+## Cottage Specifications
+- **Standard Cottage / Standard Room:** 1 Bedroom, 1 private pool beside the bed, 2 Washrooms, 1 AC, 1 TV.
+- **Family Cottage / Family Room:** 2 Bedrooms, 1 private pool beside the bed, 2 Washrooms, 1 TV, 2 ACs.
+
 ## Rates Schedule (Excl. 5% GST)
 
 - *Standard Cottage* (2 Persons + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*

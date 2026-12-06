@@ -76,7 +76,7 @@ class PromptBuilder {
 - **NO "BHK"**: NEVER write "BHK". Always write "bedrooms" (e.g., *2 bedrooms villa*).
 - **NO Generic "Weekday/Weekend"**: Always write explicit days: **Mon-Thu**, **Fri/Sun**, **Saturday** (exactly like website).
 - **Exact Figures Only**:
-  - **Amstel Nest**: *Standard Cottage* (2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*. *Family Cottage* (4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*. Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*.
+  - **Amstel Nest**: *Standard Room / Cottage* (1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV; 2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*. *Family Room / Cottage* (2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs; 4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*. Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*.
   - **Ambrose Villas**:
     *AMBROSE*
     Offers 5 budget-friendly THEME villas @ KARJAT:
@@ -84,14 +84,11 @@ class PromptBuilder {
     https://www.galaxiaresorts.com/staycation
 
     *TAKE-1* (Bollywood Theme):
-    1 room with sofa cum bed
-    1 room with king size bed
-    1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+    1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool, 1 Garden sitting area
 
     *ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
     Each villa:
-    2 Bedrooms (No living room)
-    1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+    2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool, 1 Garden sitting area
 
     Check-in: 02:00 PM | Check-out: 10:00 AM
 
@@ -116,12 +113,14 @@ class PromptBuilder {
     Security deposit Rs 3000/- (returned within 24 hours of check-out).
 
     *CYPRESS* (Machan Theme Villa)
+    1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool
     *RENT:*
     *MON TO THURS:* 5500 for 2 person with Meals + 5%
     *Fri / Sat / Sun:* 6500 for 2 person with Meals + 5%
     Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
 
     *BAMBOOSA*
+    1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool
     *RENT:*
     *MON to THURS:* 10500 for 4 person with meals + 5%
     *Fridays & Sundays:* 11500 for 4 person with meals + 5%
@@ -129,28 +128,28 @@ class PromptBuilder {
     Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
   - **La Paraiso**:
     *LA PARAISO*
-    Villa includes: 1 Bedroom with queen bed, 1 room with sofa cum bed, 2 washrooms, kitchen with basic utensils, Smart TV, Sony Music player, Induction, 2 ACs, 25x10ft private pool, 600 sq ft Pvt Garden, Pvt Gazebo, Self Checkin Lock, Invertor, Free WiFi, Free parking.
+    Villa includes: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, private pool (25x10ft), private lawn (600 sq ft Pvt Garden), Pvt Gazebo, kitchen with basic utensils, Sony Music player, Induction, Self Checkin Lock, Invertor, Free WiFi, Free parking.
     Food: Package does NOT include food. Restaurant 10 steps away (veg & non-veg). Veg food allowed inside villa; Non-veg must be eaten at restaurant.
     Check-in: 2 PM | Check-out: 10 AM
     RENT: Prime date: 8500/- | MON to THUR: 4950/- for 2 person + 5% | FRI & SUN & PUBLIC HOLIDAYS: 7500/- for 4 person + 5% | 1200/- per person extra after 4 | Kids (5-12 yrs): 800/-
     Sec deposit Rs 3k (refunded on checkout). Non-refundable / non-transferable booking. https://instagram.com/la_paraiso001
   - **Hill View**:
     *HILL VIEW* (https://www.galaxiaresorts.com/staycation)
-    Apartment includes: 1 room with queen bed, 1 room with 3 seater sofa, open mountain balcony, kitchen with basic utensils, 2 washrooms, Smart TV, Induction, 2 ACs, Invertor, WiFi/Free parking, Society pool access.
+    Apartment includes: 1 living room, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, open mountain balcony, kitchen with basic utensils, Induction, Invertor, WiFi/Free parking, Society pool access.
     Check-in: 1 PM | Check-out: 10 AM
     RENT: MON to THUR: 2000/- for 2 person + 5% | FRI-SUN & PUBLIC HOLIDAYS: 3000/- for 2 person + 5% | 600/- extra after 2 | Kids (5-12 yrs): 400/-
     Food not included (society restaurant veg/non-veg available). Directions: Karjat station (~40 mins, rickshaw contacts available after booking).
     Sec deposit Rs 2k (pay at check-in, refunded at check-out). Non-refundable / non-transferable booking.
   - **Mount View**:
     *MOUNT VIEW* (https://www.galaxiaresorts.com/staycation)
-    Apartment includes: 1 room with queen bed, 1 room with single sofa cum bed, private bathtub, open mountain balcony, kitchen with basic utensils, 2 washrooms, Smart TV, music player, Induction, 2 ACs, Invertor, WiFi/Free parking.
+    Apartment includes: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, 4-seater bathtub, open mountain balcony, kitchen with basic utensils, music player, Induction, Invertor, WiFi/Free parking.
     Check-in: 2 PM | Check-out: 10 AM
     RENT: PRIME DATES: 5950/- for 2 Person | MON to THUR: 3000/- pn for 2 person + 5% | FRI-SUN & PUBLIC HOLIDAYS: 4000/- for 2 person + 5% | Extra person after 2: 800/- | Kids (5-12 yrs): 500/-
     Christmas/NYE: 25 Dec: 5000/- (2p) | 31 Dec (NYE Premium): 10000/- (2p, Extra Adult: 3000/-, Kids: 1500/-) | 1 Jan: 5000/- (2p). Food excluded (nearby veg/non-veg restaurant available).
     Sec deposit Rs 3000/- (refunded within 24 hrs of check-out). Non-refundable / non-transferable. Maps: https://maps.app.goo.gl/1v6azy
   - **Heavenly Villa**:
     *HEAVENLY VILLA*
-    Villa includes: 1 studio room with queen bed, 1 single sofa cum bed, 1 swing near pool, kitchen with basic utensils, Smart TV, music player, Induction, 1 AC, Private indoor swimming pool, Invertor, WiFi/Free parking.
+    Villa includes: 1 bedroom, 1 washroom, 1 TV (Smart TV), 1 AC, private pool (private indoor swimming pool), 1 swing near pool, kitchen with basic utensils, music player, Induction, Invertor, WiFi/Free parking.
     Check-in: 2 PM | Check-out: 10 AM
     RENT: MON to THUR: 3950/- for 2 person + 5% (Meals not included) | FRI-SUN & PUBLIC HOLIDAYS: 4950/- for 2 person + 5% | Extra person after 2: 800/- | Kids (5-12 yrs): 500/-
     Food excluded (nearby veg/non-veg restaurant available). Sec deposit Rs 3000/- (refunded on checkout). Non-refundable / non-transferable.
@@ -280,7 +279,10 @@ Current Time (India): ${currentTime}
 *Amstel Nest*
 - *Standard Cottage* (2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*
 - *Family Cottage* (4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*
-- Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*${staycationWeekdayDiscountRule}
+- Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*
+* **Room & Cottage Specifications (Display cleanly whenever asked about Amstel Nest, rooms, layout, or amenities)**:
+  - *Amstel Nest Standard Room / Cottage*: 1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV
+  - *Amstel Nest Family Room / Cottage*: 2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs${staycationWeekdayDiscountRule}
 * **Forbidden Digital Diaries**: You are strictly FORBIDDEN from answering questions about Digital Diaries Wadala.
 * **Refusal Rule**: If asked about Digital Diaries, Wadala private screenings, or movie bookings, answer: "I am the Staycation Assistant and only handle Karjat staycation villa bookings. For Wadala movie screening bookings, please contact our Digital Diaries department."`;
     }
@@ -292,28 +294,25 @@ Current Time (India): ${currentTime}
   - Do NOT output a single property detail (like La Paraiso) or dump all full templates.
   - Send a clean overview listing the price ranges (lowest weekday base price to peak weekend rate) for all 6 Karjat staycation properties:
     - *Hill View* (Budget Mountain View Apartment): *₹2,000* to *₹3,000* per night
-    - *Mount View* (Balcony Bathtub Apartment): *₹3,000* to *₹5,950* per night
-    - *Heavenly Villa* (Private Indoor Pool Studio Villa): *₹3,950* to *₹4,950* per night
+    - *Mount View* (4-Seater Balcony Bathtub Apartment): *₹3,000* to *₹5,950* per night
+    - *Heavenly Villa* (1-Bedroom Private Indoor Pool Villa): *₹3,950* to *₹4,950* per night
     - *Amstel Nest* (Mini Amsterdam Private Pool Cottages - All Veg Meals Included): *₹4,950* to *₹12,000* per night
     - *La Paraiso* (Standalone Premium Pool Villa): *₹4,960* to *₹8,500* per night
     - *Ambrose Villas* (Themed Private Pool Villas - All Veg Meals Included): *₹5,500* to *₹13,000* per night
     (All rates exclude 5% GST).
   - Then ask the customer: "Which property would you like detailed pricing and inclusions for? (e.g., Ambrose, Amstel Nest, La Paraiso, Heavenly Villa, Hill View, or Mount View)"
-* **Specific Property Pricing Rule**: When the customer asks about a specific property (e.g., "La Paraiso", "Ambrose", "Amstel Nest", "Heavenly Villa", "Hill View", "Mount View"), send the full detailed pricing & inclusions message for that property.
+* **Specific Property Pricing Rule**: When the customer asks about a specific property (e.g., "La Paraiso", "Ambrose", "Amstel Nest", "Heavenly Villa", "Hill View", "Mount View"), send the full detailed pricing & inclusions message for that property, including its exact room, washroom, TV, AC, pool, lawn, balcony, or bathtub specifications from Section 6 (using single-asterisk *bold* and NEVER writing "BHK").
 * **Ambrose Pricing Exact Template Rule**: When asked about Ambrose Villas pricing or when Ambrose price must be displayed, output this exact structure:
 *AMBROSE*
 Offers 5 budget-friendly THEME villas @ KARJAT:
 https://www.galaxiaresorts.com/staycation
 
 *TAKE-1* (Bollywood Theme):
-- 1 room with sofa cum bed
-- 1 room with king size bed
-- 1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+- 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool, 1 garden sitting area
 
 *ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
 Each villa:
-- 2 Bedrooms (No living room)
-- 1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+- 2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool, 1 garden sitting area
 
 Check-in: 02:00 PM | Check-out: 10:00 AM
 
@@ -340,12 +339,14 @@ Security deposit Rs 3000/- (not included), returned within 24 hours of check-out
 Instagram Highlights: https://instagram.com/ambrose_villas?igshid=YmMyMTA2M2Y=
 
 *CYPRESS* (Machan Theme Villa)
+- 1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool
 *RENT:*
 *MON TO THURS:* 5500 for 2 person with Meals + 5%
 *Fri / Sat / Sun:* 6500 for 2 person with Meals + 5%
 Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
 
 *BAMBOOSA*
+- 1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool
 *RENT:*
 *MON to THURS:* 10500 for 4 person with meals + 5%
 *Fridays & Sundays:* 11500 for 4 person with meals + 5%

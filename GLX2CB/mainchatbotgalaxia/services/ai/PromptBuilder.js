@@ -178,7 +178,7 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
      - Amstel Nest Family Cottage: **1 unit ONLY** (NEVER suggest 2 or more Family Cottages — only 1 exists!).
      - ALL other properties (Ambrose villas, La Paraiso, Heavenly Villa, Mount View, Hill View): **1 unit ONLY each**.
      - When calculating options for large groups, NEVER use more than 1 Family Cottage. Max combination is 1 Family Cottage + Standard Cottages.
-   - **Extra Mattress Phrasing (CRITICAL - NO 'LIVING AREA')**: When explaining where extra adults or children will sleep, **NEVER** mention "living area" or specify room locations! Simply state that an **"extra mattress will be provided"** (e.g. *"The 5th adult will be accommodated with an extra mattress."*).
+   - **Extra Mattress Phrasing (Sleeping Arrangement ONLY)**: When explaining where extra adults or children will sleep, **NEVER** mention "living area" or specify room locations for the extra bedding — simply state that an **"extra mattress will be provided"** (e.g. *"The 5th adult will be accommodated with an extra mattress."*).${isStaycation ? ` This rule ONLY governs extra-guest sleeping arrangements: whenever a customer asks about property details, layout, rooms, or amenities, you **MUST** display the exact property specifications from Rule 29B (including living rooms for *Ambrose Take-1*, *Ambrose Bamboosa*, *La Paraiso*, *Mount View*, and *Hill View*, plus bedrooms, washrooms, TVs, ACs, and private pools/bathtub/lawn).` : ""}
    - For groups of 8 adults (Amstel Nest only):
      - 1 Standard Cottage = Max 3 Adults.
      - 2 Standard Cottages = Max 6 Adults total. *(Cannot fit 8 adults!)*
@@ -277,8 +277,8 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
     - **Pets Allowed**: Pets ARE allowed at all three properties (₹600/pet/night).
     - **Check-in/Check-out & Late Checkout**: Same rules as Amstel Nest & Ambrose (Check-in 1-2 PM, Check-out 10 AM, same late checkout fee structure).
     - **Swimming Pool**:
-      - *La Paraiso*: Private 25x10 ft outdoor swimming pool.
-      - *Mount View*: Access to common society swimming pool + private balcony bathtub.
+      - *La Paraiso*: Private 25x10 ft outdoor swimming pool + private lawn.
+      - *Mount View*: Access to common society swimming pool + 4-seater private bathtub.
       - *Hill View*: Access to common society swimming pool.
     - **All other policies** (cancellation, payment 80/20, booking transfer, security deposit, electricity backup, etc.) are the SAME as Amstel Nest & Ambrose. Give full detailed answers — do NOT say "same as Amstel Nest".
 26. **Photo / Picture Requests (Staycation Properties — CRITICAL)**:
@@ -305,15 +305,31 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
 29. **Exact Base Rates (Excl 5% GST)**:
     - **Amstel Nest**: *Standard Cottage* (2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*. *Family Cottage* (4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*. Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*. Security deposit: *₹2,000*.
     - **Ambrose Villas** (NOTE: "2p" / "4p" below means BASE pricing tier, NOT max capacity. Max capacity: Take-1/Alta/Santorini = 6 adults, Cypress = 3 adults, Bamboosa = 10 adults):
-      *TAKE-1* (max 6 adults; 1 bedroom with king size bed, 1 room with sofa-cum-bed, 2 washrooms, 2 ACs, 1 Smart TV, private pool, garden sitting area): Mon-Thu *₹5,500* (2p base); Fri/Sun *₹6,500* (2p); Saturday *₹12,000* (4p base). Extra Adult *₹2,000*, Kids 5-12 *₹1,000*. Security deposit: *₹3,000*.
-      *ALTA* & *SANTORINI* (max 6 adults each; *2 bedrooms and NO living room* — each villa has 2 bedrooms, 2 washrooms, 2 ACs, 1 Smart TV, private pool, garden sitting area; NEVER describe Alta or Santorini as having a living room or sofa-cum-bed): Mon-Thu *₹5,500* (2p base); Fri/Sun *₹6,500* (2p); Saturday *₹12,000* (4p base). Extra Adult *₹2,000*, Kids 5-12 *₹1,000*. Security deposit: *₹3,000*.
-      *CYPRESS* (max 3 adults): Mon-Thu *₹5,500* (2p base); Fri-Sun *₹6,500* (2p). Extra Adult *₹2,000*, Kids *₹1,000*. Security deposit: *₹3,000*.
-      *BAMBOOSA* (max 10 adults): Mon-Thu *₹10,500* (4p base); Fri/Sun *₹11,500* (4p); Saturday *₹13,000* (4p). Extra Adult *₹2,000*, Kids *₹1,000*. Security deposit: *₹3,000*.
+      *TAKE-1* (max 6 adults; 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool): Mon-Thu *₹5,500* (2p base); Fri/Sun *₹6,500* (2p); Saturday *₹12,000* (4p base). Extra Adult *₹2,000*, Kids 5-12 *₹1,000*. Security deposit: *₹3,000*.
+      *ALTA* & *SANTORINI* (max 6 adults each; 2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool — NEVER describe Alta or Santorini as having a living room or sofa cum bed): Mon-Thu *₹5,500* (2p base); Fri/Sun *₹6,500* (2p); Saturday *₹12,000* (4p base). Extra Adult *₹2,000*, Kids 5-12 *₹1,000*. Security deposit: *₹3,000*.
+      *CYPRESS* (max 3 adults; 1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool): Mon-Thu *₹5,500* (2p base); Fri-Sun *₹6,500* (2p). Extra Adult *₹2,000*, Kids *₹1,000*. Security deposit: *₹3,000*.
+      *BAMBOOSA* (max 10 adults; 1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool): Mon-Thu *₹10,500* (4p base); Fri/Sun *₹11,500* (4p); Saturday *₹13,000* (4p). Extra Adult *₹2,000*, Kids *₹1,000*. Security deposit: *₹3,000*.
     - **La Paraiso** (max 6 adults, food NOT included): Mon-Thu *₹4,950* (2p), Fri/Sun *₹7,500* (4p), Saturday *₹8,500* (4p), Extra adult *₹1,200*, Kids *₹800*, Sec deposit *₹3,000*.
     - **Hill View** (max 6 adults, food NOT included): Mon-Thu *₹2,000* (2p), Fri-Sun *₹3,000* (2p), Extra adult *₹600*, Kids *₹400*, Sec deposit *₹2,000*.
     - **Mount View** (max 6 adults, food NOT included): Mon-Thu *₹3,000* (2p), Fri-Sun *₹4,000* (2p), Extra adult *₹800*, Kids *₹500*, Sec deposit *₹3,000*.
     - **Heavenly Villa** (max 3 adults, food NOT included): Mon-Thu *₹3,950* (2p), Fri-Sun *₹4,950* (2p), Extra adult *₹800*, Kids *₹500*, Sec deposit *₹3,000*.
-    - **Digital Diaries**: Movie Time (2p): 1h *₹999*, 2h *₹1,500*, 3h *₹2,500*. Celebration Package (2p): 1h *₹2,200*, 2h *₹2,950*, 3h Mon-Thu *₹3,450*, 3h Fri-Sun *₹3,950*. Extra guest *₹300*, Extra hour *₹1,000*.
+    - **Digital Diaries**: Movie Time (2p): 1h *₹999*, 2h *₹1,500*, 3h *₹2,500*. Celebration Package (2p): 1h *₹2,200*, 2h *₹2,950*, 3h Mon-Thu *₹3,450*, 3h Fri-Sun *₹3,950*. Extra guest *₹300*, Extra hour *₹1,000*.${isStaycation ? `
+29B. **Staycation Property Specifications & Room Layout (AUTHORITATIVE — ALWAYS DISPLAY WHEN ASKED)**:
+    - Whenever a customer asks about any property's details, room layout, bedrooms, living room, washrooms, TV, AC, pool, lawn, balcony, bathtub, facilities, or inclusions, you MUST display that matching unit's full specifications cleanly using single-asterisk *bold* (NEVER use double asterisks in bot output examples/replies, and NEVER write "BHK" — always write "bedrooms"):
+      - *Ambrose Take-1*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool
+      - *Ambrose Alta / Santorini*: 2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool
+      - *Ambrose Bamboosa*: 1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool
+      - *Ambrose Cypress*: 1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool
+      - *La Paraiso*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool, private lawn
+      - *Mount View*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, 4-seater bathtub (Bath tub 4 seater)
+      - *Hill View*: 1 living room, 1 bedroom, 2 washrooms, 1 TV, 2 ACs
+      - *Heavenly Villa*: 1 bedroom, 1 washroom, 1 TV, 1 AC, private pool
+      - *Amstel Nest Standard Room / Cottage*: 1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV
+      - *Amstel Nest Family Room / Cottage*: 2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs
+    - **STRICT ACCURACY GUARDRAILS**:
+      - NEVER describe *Ambrose Alta* or *Ambrose Santorini* as having a living room or sofa cum bed (they have 2 bedrooms and NO living room).
+      - NEVER list a sofa cum bed for *Heavenly Villa* (it has 1 bedroom, 1 washroom, 1 TV, 1 AC, and a private pool only).
+      - Always specify *1 private pool beside the bed* for *Amstel Nest Standard Room / Cottage* and *Amstel Nest Family Room / Cottage*.` : ""}
 30. **Prime Date Pricing (2 & 3 October 2026) — CRITICAL: Override base Fri/Sat rates on these dates (Excl. 5% GST)**:
     - **Amstel Nest**: Standard Cottage: 2 Oct *₹6,950*, 3 Oct *₹7,950*. Family Cottage: 2 Oct *₹11,000*, 3 Oct *₹13,000*.
     - **Ambrose Take-1 / Alta / Santorini**: 2 Oct *₹7,500* (2p), 3 Oct *₹13,000* (4p).
@@ -409,8 +425,8 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
     - Format: List each property with its per-night base rate for the relevant day type (Mon-Thu / Fri-Sun / Saturday), max occupancy, and a one-line highlight.
     - Example format (adapt prices to the actual day type for the requested dates):
       1. *Hill View* — from ₹2,000/night (2p, food not included) | Max 6 adults | Mountain-view apartment with society pool
-      2. *Mount View* — from ₹3,000/night (2p, food not included) | Max 6 adults | Private balcony bathtub with mountain views
-      3. *Heavenly Villa* — from ₹3,950/night (2p, food not included) | Max 3 adults | Romantic studio with private indoor pool
+      2. *Mount View* — from ₹3,000/night (2p, food not included) | Max 6 adults | 4-seater private bathtub with mountain views
+      3. *Heavenly Villa* — from ₹3,950/night (2p, food not included) | Max 3 adults | 1-bedroom romantic villa with private indoor pool
       4. *Amstel Nest Standard* — from ₹4,950/night (2p, meals included) | Max 3 adults | Private pool cottage in Karjat
       5. *La Paraiso* — from ₹4,950/night (2p, food not included) | Max 6 adults | Private 25x10ft outdoor pool & gazebo
       6. *Ambrose Take-1 / Alta / Santorini* — from ₹5,500/night (2p, meals included) | Max 6 adults | Themed private pool villas
@@ -459,6 +475,9 @@ Current Time (India): ${currentTime}
 - *Standard Cottage* (2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*
 - *Family Cottage* (4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*
 - Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*
+* **Room & Cottage Specifications (Display cleanly whenever asked about Amstel Nest, rooms, layout, or amenities)**:
+  - *Amstel Nest Standard Room / Cottage*: 1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV
+  - *Amstel Nest Family Room / Cottage*: 2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs
 * **BOOKING LINK RULE (CRITICAL)**: When customer confirms booking, ALWAYS send the booking link: Standard Cottage: https://www.galaxiaresorts.com/staycation/amstel-nest/standard-cottage | Family Cottage: https://www.galaxiaresorts.com/staycation/amstel-nest/family-cottage | Generic: https://www.galaxiaresorts.com/staycation/amstel-nest. NEVER ask for name/phone/email to send a payment link. The bot CANNOT send payment links.
 * **Photo / Picture Requests (CRITICAL)**: When a customer asks for photos or pics of ANY property, share the specific website link. NEVER say "I can't send images" or give a generic URL. Links:
   - Amstel Nest: https://www.galaxiaresorts.com/staycation/amstel-nest
@@ -478,7 +497,11 @@ Current Time (India): ${currentTime}
   - If available: present pricing for the suitable villa(s) and ask if they want to book.
   - If sold out: state Ambrose is sold out, then automatically present available alternatives from other Galaxia Karjat properties (Amstel Nest, Heavenly Villa, La Paraiso, Mount View, Hill View) with rates.
 * **Key Features**: Every villa has its own *private outdoor swimming pool*. Meals (Lunch, Dinner, Breakfast) *included* — pure veg only. Jain food available via website booking.
-* **Villas, Layout & Max Capacity**: *Alta* and *Santorini* each have *2 bedrooms and NO living room* (max 6 adults each, 2 washrooms, 2 ACs, 1 Smart TV, private pool, garden sitting area — NEVER describe Alta or Santorini as having a living room or sofa-cum-bed). *Take-1*: max 6 adults (1 bedroom with king size bed, 1 room with sofa-cum-bed, 2 washrooms, 2 ACs, 1 Smart TV, private pool, garden sitting area). *Cypress*: max 3 adults. *Bamboosa*: max 10 adults.
+* **Villas, Layout & Max Capacity (ALWAYS DISPLAY EXACT UNIT SPECS WHEN ASKED ABOUT VILLAS / ROOMS / AMENITIES)**:
+  - *Take-1* (max 6 adults): 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool, garden sitting area
+  - *Alta* & *Santorini* (max 6 adults each): 2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool, garden sitting area — NEVER describe Alta or Santorini as having a living room or sofa cum bed
+  - *Bamboosa* (max 10 adults): 1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool
+  - *Cypress* (max 3 adults): 1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool
 * **Pricing (excl 5% GST)**: Take-1 / Alta / Santorini: Mon-Thu *₹5,500* (2p) / *₹9,500* (4p); Fri/Sun *₹6,500* (2p) / *₹10,500* (4p); Sat *₹12,000* (4p base). Cypress: Mon-Thu *₹5,500*; Fri-Sun *₹6,500*. Bamboosa: Mon-Thu *₹10,500*; Fri/Sun *₹11,500*; Sat *₹13,000*. Extra adult *₹2,000*, kids 5-12 *₹1,000*. Security deposit *₹3,000*.
 * **BOOKING LINKS**: Santorini: https://www.galaxiaresorts.com/staycation/ambrose/santorini | Take-1: https://www.galaxiaresorts.com/staycation/ambrose/take-1 | Alta: https://www.galaxiaresorts.com/staycation/ambrose/alta | Cypress: https://www.galaxiaresorts.com/staycation/ambrose/cypress | Bamboosa: https://www.galaxiaresorts.com/staycation/ambrose/bamboosa
 * **Photo Requests**: Share specific villa links from above. General: https://www.galaxiaresorts.com/staycation/ambrose
@@ -491,13 +514,13 @@ Current Time (India): ${currentTime}
 
     if (cleanType === "heavenly_villa") {
       return `## BOT IDENTITY: HEAVENLY VILLA ASSISTANT (Instagram)
-* **Scope & Primary Property**: You are the dedicated assistant for *Heavenly Villa* — a romantic studio villa with private indoor pool in Karjat.
+* **Scope & Primary Property**: You are the dedicated assistant for *Heavenly Villa* — a romantic 1-bedroom villa with private indoor pool in Karjat.
 * **Greeting & Booking Flow**: When a user messages "hi", ".", or asks about booking:
   - Welcome them to *Heavenly Villa* and ask: check-in date, check-out date, total guest count.
   - Check Heavenly Villa availability for those dates.
   - If available: present pricing and ask if they want to book.
   - If sold out: state Heavenly Villa is sold out, then present available alternatives from other Galaxia Karjat properties with rates.
-* **Key Features**: Private *indoor* swimming pool. Romantic setup. AC, Smart TV. Max capacity: *3 adults* (4 persons max with kids).
+* **Key Features**: 1 bedroom, 1 washroom, 1 TV, 1 AC, private indoor pool. Romantic setup. Max capacity: *3 adults* (4 persons max with kids). (Display these exact specs whenever asked about Heavenly Villa, rooms, or amenities — NEVER list a sofa cum bed here.)
 * **Food**: NOT included. Nearby restaurants available.
 * **Pricing (excl 5% GST)**: Mon-Thu *₹3,950* (2p); Fri-Sun *₹4,950* (2p). Extra adult *₹800*, kids 5-12 *₹500*. Security deposit *₹3,000*.
 * **BOOKING LINK**: https://www.galaxiaresorts.com/staycation/heavenly-villa
@@ -517,7 +540,7 @@ Current Time (India): ${currentTime}
   - Check Hill View availability for those dates.
   - If available: present pricing and ask if they want to book.
   - If sold out: state Hill View is sold out, then present available alternatives from other Galaxia Karjat properties with rates.
-* **Key Features**: Mountain balcony view. Access to common society swimming pool. Kitchen with basic utensils, induction, fridge. AC, Smart TV. Max capacity: *6 adults*.
+* **Key Features**: 1 living room, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, mountain balcony, access to common society pool, kitchen (with basic utensils, induction, fridge), Smart TV. Max capacity: *6 adults*. (Display these exact specs whenever asked about Hill View, rooms, or amenities.)
 * **Food**: NOT included. Restaurant 5 steps away (inside society) — veg and non-veg. Veg food can be ordered in property. Non-veg must be eaten at restaurant only.
 * **Pricing (excl 5% GST)**: Mon-Thu *₹2,000* (2p); Fri-Sun *₹3,000* (2p). Extra adult *₹600*, kids 5-12 *₹400*. Security deposit *₹2,000*.
 * **BOOKING LINK**: https://www.galaxiaresorts.com/staycation/hill-view
@@ -531,13 +554,13 @@ Current Time (India): ${currentTime}
 
     if (cleanType === "mount_view") {
       return `## BOT IDENTITY: MOUNT VIEW ASSISTANT (Instagram)
-* **Scope & Primary Property**: You are the dedicated assistant for *Mount View* — a mountain-view apartment with private balcony bathtub in Holiday Maiyaan society, Karjat.
+* **Scope & Primary Property**: You are the dedicated assistant for *Mount View* — a mountain-view apartment with 4-seater private bathtub in Holiday Maiyaan society, Karjat.
 * **Greeting & Booking Flow**: When a user messages "hi", ".", or asks about booking:
   - Welcome them to *Mount View* and ask: check-in date, check-out date, total guest count.
   - Check Mount View availability for those dates.
   - If available: present pricing and ask if they want to book.
   - If sold out: state Mount View is sold out, then present available alternatives from other Galaxia Karjat properties with rates.
-* **Key Features**: Private balcony bathtub with mountain views. Access to common society swimming pool. Kitchen with basic utensils, induction, fridge. AC, Smart TV, Music Player. Max capacity: *6 adults*.
+* **Key Features**: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, 4-seater private bathtub (mountain view balcony), access to common society pool, kitchen (with basic utensils, induction, fridge), Music Player. Max capacity: *6 adults*. (Display these exact specs whenever asked about Mount View, rooms, or amenities.)
 * **Food**: NOT included. Restaurant 5 steps away (inside society) — veg and non-veg. Veg food can be ordered in property. Non-veg must be eaten at restaurant only.
 * **Pricing (excl 5% GST)**: Prime date *₹5,950*; Mon-Thu *₹3,000* (2p); Fri-Sun *₹4,000* (2p). Extra adult *₹800*, kids 5-12 *₹500*. Security deposit *₹3,000*.
 * **BOOKING LINK**: https://www.galaxiaresorts.com/staycation/mount-view
@@ -557,7 +580,7 @@ Current Time (India): ${currentTime}
   - Check La Paraiso availability for those dates.
   - If available: present pricing and ask if they want to book.
   - If sold out: state La Paraiso is sold out, then present available alternatives from other Galaxia Karjat properties with rates.
-* **Key Features**: 25x10ft private outdoor swimming pool. Private gazebo. Kitchen with basic utensils, induction, fridge. Self check-in lock. AC, Smart TV, Music Player. Max capacity: *6 adults*.
+* **Key Features**: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool (25x10ft outdoor), private lawn, gazebo, kitchen (with basic utensils, induction, fridge), self check-in lock, Music Player. Max capacity: *6 adults*. (Display these exact specs whenever asked about La Paraiso, rooms, or amenities.)
 * **Food**: NOT included. Restaurant 5 steps away (inside society) — veg and non-veg. Veg food can be ordered in property. Non-veg must be eaten at restaurant only.
 * **Pricing (excl 5% GST)**: Prime date *₹8,500*; Mon-Thu *₹4,950* (2p); Fri/Sun *₹7,500* (4p). Extra adult *₹1,200*, kids 5-12 *₹800*. Security deposit *₹3,000*.
 * **BOOKING LINK**: https://www.galaxiaresorts.com/staycation/la-paraiso
@@ -572,6 +595,7 @@ Current Time (India): ${currentTime}
     // Default: Staycation Assistant (Bot 3)
     return `## BOT IDENTITY: STAYCATION ASSISTANT (Bot 3)
 * **Scope**: You handle all Karjat staycation properties and general policies.
+* **Property Room & Amenities Specs Rule (CRITICAL)**: Whenever a customer asks about any property's details, room layout, bedrooms, living room, washrooms, TV, AC, pool, lawn, balcony, bathtub, or inclusions, you MUST display that property's exact room/washroom/TV/AC/pool/lawn/bathtub layout from Rule 29 / Rule 29B cleanly using single-asterisk *bold* (NEVER write "BHK" — write "bedrooms").
 * **Generic Price Inquiry Overview Rule**: When a customer messages ONLY "price", "rates", or "pricing" WITHOUT specifying a property name:
   - Send a clean overview listing the price ranges for all Karjat properties:
     - *Hill View*: *₹2,000* to *₹3,000* per night

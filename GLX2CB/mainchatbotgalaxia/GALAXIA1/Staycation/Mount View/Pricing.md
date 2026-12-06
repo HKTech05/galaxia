@@ -5,16 +5,17 @@
 https://www.galaxiaresorts.com/staycation
 
 Apartment includes:
-- 1 room with queen size bed
-- 1 room with single sofa cum bed
-- 1 private bathtub
+- 1 living room with sofa cum bed
+- 1 bedroom
+- 1 private 4-seater bathtub
 - 1 huge open to mountains balcony
+- Access to common society swimming pool
 - 1 Small size kitchen with basic utensils
 - 2 washrooms
 - 1 Smart TV
 - 1 music player
 - 1 Induction
-- 2 Air conditioner
+- 2 Air conditioners
 - 1 Battery backup Invertor
 - WiFi / Free parking
 

@@ -3,8 +3,8 @@
 *HEAVENLY VILLA*
 
 Villa includes:
-- 1 studio room with queen size bed
-- 1 single sofa cum bed
+- 1 Bedroom
+- 1 Washroom
 - 1 swing near pool
 - 1 Small size kitchen with basic utensils
 - 1 Smart TV

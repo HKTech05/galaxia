@@ -6,9 +6,9 @@ Offers 5 budget-friendly THEME villas @ KARJAT:
 https://www.galaxiaresorts.com/staycation
 
 *TAKE-1* (Bollywood Theme):
-1 room with sofa cum bed
-1 room with king size bed
-1 SMART TV,
+1 Living room with sofa cum bed
+1 Bedroom (with king size bed)
+1 SMART TV
 2 Air Conditioners
 2 Washrooms
 1 Private pool
@@ -17,7 +17,7 @@ https://www.galaxiaresorts.com/staycation
 *ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
 Each villa:
 2 Bedrooms (No living room)
-1 SMART TV,
+1 SMART TV
 2 Air Conditioners
 2 Washrooms
 1 Private pool
@@ -70,6 +70,12 @@ Instagram Highlights: https://instagram.com/ambrose_villas?igshid=YmMyMTA2M2Y=
 
 *CYPRESS*
 (Machan Theme Villa)
+1 Bedroom
+Balcony
+1 SMART TV
+2 Air Conditioners
+1 Washroom
+1 Private swimming pool
 
 *RENT:*
 *MON TO THURS*
@@ -84,6 +90,15 @@ Child 5 to 12 yrs: 1000/-
 ---
 
 *BAMBOOSA*
+(Bali Theme Villa)
+1 Big living room
+2 Bedrooms
+1 SMART TV
+4 Air Conditioners
+3 Washrooms
+1 Private pool
+1 Garden sitting area
+
 *RENT:*
 *MON to THURS*
 10500 for 4 person with meals + 5%

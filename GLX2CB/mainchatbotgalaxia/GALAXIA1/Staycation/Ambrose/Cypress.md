@@ -3,9 +3,9 @@
 *CYPRESS* is a machan/treehouse aesthetic private pool villa at Ambrose Villas, Karjat.
 
 ## Villa Inclusions & Specs
-- 1 Bedroom with sofa cum bed
-- 1 Bedroom with king size bed
-- 1 SMART TV, 2 ACs, 2 Washrooms, 1 Private swimming pool, 1 Garden sitting area.
+- 1 Bedroom
+- Balcony
+- 1 SMART TV, 2 ACs, 1 Washroom, 1 Private swimming pool.
 - Check-in: 02:00 PM | Check-out: 10:00 AM
 
 ## Occupancy Limits

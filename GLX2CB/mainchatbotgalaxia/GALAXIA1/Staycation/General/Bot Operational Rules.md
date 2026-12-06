@@ -97,8 +97,9 @@ This document outlines the strict business logic, booking protocols, occupancy r
 - **Simple Phrasing Rule**:
   - Always use simple terms like **"max 3 adults"**.
   - **DO NOT** mention "4 persons" unless the user starts mentioning kids/children! (If kids mentioned, clarify "max 4 persons: 3 adults + 1 child under 12").
-- **Extra Mattress Phrasing**:
-  - Whenever asked where extra adults or children will sleep, **DO NOT** say "living area" or specify room locations! Simply state: **"extra mattress will be provided"** (e.g., *"The 5th adult will be accommodated with an extra mattress."*).
+- **Extra Mattress Phrasing (Sleeping Arrangement ONLY)**:
+  - Whenever asked where extra adults or children will sleep, **DO NOT** say "living area" or specify room locations for the extra bedding — simply state: **"extra mattress will be provided"** (e.g., *"The 5th adult will be accommodated with an extra mattress."*).
+  - **Clarification**: This phrasing rule applies **ONLY** to extra-guest sleeping arrangements. It does **NOT** restrict displaying official property room specs — whenever a customer asks about a property's details, room layout, rooms, or amenities, the bot **MUST** display the exact specifications from Section 4B (including living rooms for *Ambrose Take-1*, *Ambrose Bamboosa*, *La Paraiso*, *Mount View*, and *Hill View*).
 - **Cottage Combinations for Groups (e.g. 8 adults)**:
   - 1 Standard Cottage = Max 3 Adults.
   - 2 Standard Cottages = Max 6 Adults total. *(Cannot fit 8 adults!)*
@@ -107,6 +108,25 @@ This document outlines the strict business logic, booking protocols, occupancy r
     - **Option 2**: **1 Family Cottage + 1 Standard Cottage** (Family Cottage max 6 adults + 1 Standard Cottage max 3 adults = 9 adults max).
     - **Option 3**: **Ambrose Bamboosa** (Max 10 adults).
 - **No Mid-Sentence Cutoffs**: Always complete calculations clearly with full pricing breakdowns! Never stop mid-sentence.
+
+---
+
+## 4B. Property Room & Amenities Specifications (CRITICAL — ALWAYS DISPLAY WHEN ASKED)
+- Whenever a customer asks about any property's details, room layout, bedrooms, living room, washrooms, TV, AC, pool, lawn, balcony, bathtub, facilities, or inclusions, you **MUST** display the exact matching unit's full specifications cleanly using single-asterisk *bold* (NEVER use double asterisks in bot output examples or customer replies, and NEVER write "BHK" — always write "bedrooms"):
+  - *Ambrose Take-1*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool
+  - *Ambrose Alta / Santorini*: 2 bedrooms (NO living room), 2 washrooms, 1 TV, 2 ACs, private pool
+  - *Ambrose Bamboosa*: 1 big living room, 2 bedrooms, 3 washrooms, 1 TV, 4 ACs, private pool
+  - *Ambrose Cypress*: 1 bedroom, balcony, 1 washroom, 1 TV, 2 ACs, private pool
+  - *La Paraiso*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, private pool, private lawn
+  - *Mount View*: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV, 2 ACs, 4-seater bathtub (Bath tub 4 seater)
+  - *Hill View*: 1 living room, 1 bedroom, 2 washrooms, 1 TV, 2 ACs
+  - *Heavenly Villa*: 1 bedroom, 1 washroom, 1 TV, 1 AC, private pool
+  - *Amstel Nest Standard Room / Cottage*: 1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV
+  - *Amstel Nest Family Room / Cottage*: 2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs
+- **Accuracy Guardrails**:
+  - NEVER describe *Ambrose Alta* or *Ambrose Santorini* as having a living room or sofa cum bed (*Alta* and *Santorini* have 2 bedrooms and NO living room).
+  - NEVER list a sofa cum bed for *Heavenly Villa* (it has 1 bedroom, 1 washroom, 1 TV, 1 AC, and a private pool only).
+  - Always specify *1 private pool beside the bed* for *Amstel Nest Standard Room / Cottage* and *Amstel Nest Family Room / Cottage*.
 
 ---
 
@@ -222,8 +242,8 @@ This document outlines the strict business logic, booking protocols, occupancy r
 6. **Pets Allowed**: Pets ARE allowed at all three properties (₹600/pet/night).
 7. **Check-in/Check-out & Late Checkout**: Same rules as Amstel Nest & Ambrose.
 8. **Swimming Pools**:
-   - *La Paraiso*: Private 25x10 ft outdoor swimming pool.
-   - *Mount View*: Access to common society swimming pool + private balcony bathtub.
+   - *La Paraiso*: Private 25x10 ft outdoor swimming pool + private lawn.
+   - *Mount View*: Access to common society swimming pool + 4-seater private bathtub.
    - *Hill View*: Access to common society swimming pool.
 9. **All other policies** (cancellation, payment 80/20, booking transfer, security deposit, etc.) are the SAME as Amstel Nest & Ambrose.
 10. **Photo/Picture Requests**: Share property-specific website links:
