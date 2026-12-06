@@ -692,6 +692,10 @@ export default function BookingClient({ property }: BookingClientProps) {
     const amaraStayPricing = (() => {
         if (!isAmaraFarms) return null;
         const n = Math.max(1, nights || 1);
+        const minBase = (isAmaraFamily ? 4 : 2) * unitCount;
+        const billableAdults = Math.max(minBase, adults);
+        const freeKidSlots = Math.max(0, minBase - adults);
+        const billableKids = Math.max(0, kids - freeKidSlots);
         let adultTotal = 0;
         let kidsTotal = 0;
         let firstNightAdultRate = amaraRates.wdAdult;
@@ -708,10 +712,10 @@ export default function BookingClient({ property }: BookingClientProps) {
                 : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
             const dayKidRate = ovDet?.kidsPrice > 0 ? ovDet.kidsPrice : amaraRates.kidRate;
             if (i === 0) firstNightAdultRate = dayAdultRate;
-            adultTotal += adults * dayAdultRate;
-            kidsTotal += kids * dayKidRate;
+            adultTotal += billableAdults * dayAdultRate;
+            kidsTotal += billableKids * dayKidRate;
         }
-        return { adultTotal, kidsTotal, firstNightAdultRate };
+        return { adultTotal, kidsTotal, firstNightAdultRate, minBase, billableAdults, billableKids, freeKidSlots };
     })();
 
     // Taxes and Fees calculated on base price (before coupon)
@@ -1247,16 +1251,13 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 })();
                                                 const switchRooms = (cnt: 1 | 2) => {
                                                     setUnitCount(cnt);
-                                                    const minPerRoom = isAmaraFamily ? 4 : 2;
                                                     const maxAPerRoom = isAmaraFamily ? 6 : 3;
                                                     const maxKPerRoom = isAmaraFamily ? 4 : 3;
                                                     const maxTPerRoom = isAmaraFamily ? 7 : 4;
-                                                    const nextMin = minPerRoom * cnt;
                                                     const nextMaxT = maxTPerRoom * cnt;
                                                     let nextK = Math.min(maxKPerRoom * cnt, kids);
                                                     let nextA = Math.min(maxAPerRoom * cnt, Math.max(1, adults));
                                                     if (nextA + nextK > nextMaxT) nextA = Math.max(1, nextMaxT - nextK);
-                                                    if (nextA + nextK < nextMin) nextA = Math.min(maxAPerRoom * cnt, nextMin - nextK);
                                                     setAdults(nextA);
                                                     setKids(nextK);
                                                     if (checkInDate && checkOutDate) {
@@ -1336,7 +1337,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                         if (!checkInDate || nights <= 0) return (
                                                             <div className="flex justify-between items-center">
                                                                 <span className="font-inter text-xl text-text-primary">{isAmaraFarms ? `₹${(amaraRates.wdAdult * amaraMinGuests).toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
-                                                                <span className="font-inter text-[10px] text-text-muted">{isAmaraFarms ? `/ Night (${amaraMinGuests} guests)` : '/ Night'}</span>
+                                                                <span className="font-inter text-[10px] text-text-muted">{isAmaraFarms ? `/ Night (min ${amaraMinGuests} guests)` : '/ Night'}</span>
                                                             </div>
                                                         );
                                                         const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1345,6 +1346,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                         const saP = parseInt((room.saturdayPrice || room.weekendPrice || '0').toString().replace(/,/g, ''));
                                                         const perNight: {day: string; price: number}[] = [];
                                                         const roomOverrides = (room as any)?.dateOverrides || (property as any)?.pricing?.dateOverrides || {};
+                                                        const bAdults = Math.max(amaraMinGuests, adults);
                                                         for (let i = 0; i < nights; i++) {
                                                             const d = new Date(checkInDate); d.setDate(d.getDate() + i);
                                                             const dw = d.getDay();
@@ -1354,7 +1356,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                                 const ovDet = amaraRates.ovDetails?.[dateStr];
                                                                 const minR = isAmaraFamily ? 4 : 2;
                                                                 const dAdult = ovDet ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minR) / minR)) : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
-                                                                perNight.push({ day: `${DAY_NAMES[dw]} (${adults} × ₹${dAdult.toLocaleString('en-IN')})`, price: adults * dAdult });
+                                                                perNight.push({ day: `${DAY_NAMES[dw]} (${bAdults} × ₹${dAdult.toLocaleString('en-IN')}${adults < amaraMinGuests ? ` · min ${amaraMinGuests} base` : ''})`, price: bAdults * dAdult });
                                                             } else {
                                                                 const p = roomOverrides[dateStr] ? roomOverrides[dateStr] : (dw === 6 ? saP : (dw === 0 || dw === 5) ? weP : wdP);
                                                                 perNight.push({ day: DAY_NAMES[dw], price: p });
@@ -1633,14 +1635,12 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                             type="button"
                                                             onClick={() => {
                                                                 setUnitCount(cnt);
-                                                                const minPerR = isAmaraFamily ? 4 : 2;
                                                                 const maxAPerR = isAmaraFamily ? 6 : 3;
                                                                 const maxKPerR = isAmaraFamily ? 4 : 3;
                                                                 const maxTPerR = isAmaraFamily ? 7 : 4;
                                                                 let nextK = Math.min(maxKPerR * cnt, kids);
                                                                 let nextA = Math.min(maxAPerR * cnt, Math.max(1, adults));
                                                                 if (nextA + nextK > maxTPerR * cnt) nextA = Math.max(1, maxTPerR * cnt - nextK);
-                                                                if (nextA + nextK < minPerR * cnt) nextA = Math.min(maxAPerR * cnt, minPerR * cnt - nextK);
                                                                 setAdults(nextA);
                                                                 setKids(nextK);
                                                             }}
@@ -1659,7 +1659,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         <h4 className="font-inter text-xs font-semibold text-text-primary uppercase tracking-wider mb-3">Total Number of Guests</h4>
                                         <p className="font-inter text-[10px] text-text-muted mb-4">
                                             {isAmaraFarms
-                                                ? `Minimum ${amaraMinGuests} guests · Max ${maxGuests} guests (up to ${maxAdultsCap} adults, ${maxKidsCap} kids) · Pure Per-Person Rates`
+                                                ? `Select 1–${maxAdultsCap} adults · Max ${maxGuests} guests (up to ${maxKidsCap} kids) · Billing minimum ${amaraMinGuests} person${amaraMinGuests > 1 ? 's' : ''}`
                                                 : `Base price includes up to ${baseIncludedPersons} persons. Max ${maxGuests} guests total (up to ${maxAdultsCap} adults, ${maxKidsCap} kids).`}
                                         </p>
                                         <div className="flex flex-wrap gap-6">
@@ -1667,8 +1667,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 <label className="font-inter text-xs text-text-secondary w-12">Adults</label>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setAdults(Math.max(isAmaraFarms ? Math.max(1, amaraMinGuests - kids) : 1, adults - 1))}
-                                                    disabled={isAmaraFarms ? (adults <= 1 || adults + kids <= amaraMinGuests) : adults <= 1}
+                                                    onClick={() => setAdults(Math.max(1, adults - 1))}
+                                                    disabled={adults <= 1}
                                                     className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed"
                                                 >−</button>
                                                 <span className="font-inter text-sm text-text-primary w-4 text-center">{adults}</span>
@@ -1678,8 +1678,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 <label className="font-inter text-xs text-text-secondary w-16">Kids (5-12)</label>
                                                 <button
                                                     type="button"
-                                                    onClick={() => setKids(Math.max(isAmaraFarms ? Math.max(0, amaraMinGuests - adults) : 0, kids - 1))}
-                                                    disabled={isAmaraFarms ? (kids <= 0 || adults + kids <= amaraMinGuests) : kids <= 0}
+                                                    onClick={() => setKids(Math.max(0, kids - 1))}
+                                                    disabled={kids <= 0}
                                                     className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed"
                                                 >−</button>
                                                 <span className="font-inter text-sm text-text-primary w-4 text-center">{kids}</span>
@@ -1691,8 +1691,18 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         )}
                                         {isAmaraFarms && amaraStayPricing && (
                                             <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
-                                                <p>Adults ({adults} × ₹{amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}{nights > 1 ? ` avg` : `/night`}): ₹{amaraStayPricing.adultTotal.toLocaleString("en-IN")}</p>
-                                                {kids > 0 && <p>Kids ({kids} × ₹{amaraRates.kidRate.toLocaleString("en-IN")}/night): ₹{amaraStayPricing.kidsTotal.toLocaleString("en-IN")}</p>}
+                                                <p>
+                                                    {adults < amaraMinGuests
+                                                        ? `Minimum base (${amaraStayPricing.billableAdults} person rate for ${adults} adult${adults > 1 ? 's' : ''} × ₹${amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${nights > 1 ? ` avg` : `/night`})`
+                                                        : `Adults (${amaraStayPricing.billableAdults} × ₹${amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${nights > 1 ? ` avg` : `/night`})`}: ₹{amaraStayPricing.adultTotal.toLocaleString("en-IN")}
+                                                </p>
+                                                {kids > 0 && (
+                                                    <p>
+                                                        Kids ({amaraStayPricing.billableKids > 0
+                                                            ? `${amaraStayPricing.billableKids} × ₹${amaraRates.kidRate.toLocaleString("en-IN")}/night`
+                                                            : `Included within min ${amaraMinGuests} base`}): ₹{amaraStayPricing.kidsTotal.toLocaleString("en-IN")}
+                                                    </p>
+                                                )}
                                             </div>
                                         )}
                                         {!isAmaraFarms && (extraAdults > 0 || extraKids > 0) && (

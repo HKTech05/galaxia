@@ -393,6 +393,21 @@ function CustomerQuoteInner() {
         const isAmaraQuote = resolvedPropSlug === "amara-farms";
 
         if (isAmaraQuote) {
+            let coupleCnt = 0;
+            let familyCnt = 0;
+            for (const [k, q] of Object.entries(villaQuantities)) {
+                if (q <= 0) continue;
+                if (k.toLowerCase().includes("family")) familyCnt += q;
+                else coupleCnt += q;
+            }
+            if (coupleCnt === 0 && familyCnt === 0) {
+                if ((propertyName || "").toLowerCase().includes("family")) familyCnt = 1;
+                else coupleCnt = 1;
+            }
+            const minBase = coupleCnt * 2 + familyCnt * 4;
+            const billableAdults = Math.max(minBase, adults);
+            const freeKidSlots = Math.max(0, minBase - adults);
+            const billableKids = Math.max(0, kids - freeKidSlots);
             const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
             for (let i = 0; i < nights; i++) {
                 const d = new Date(checkIn); d.setDate(checkIn.getDate() + i);
@@ -402,7 +417,8 @@ function CustomerQuoteInner() {
                 const ov = lp?.dateOverrides?.[dateStr];
                 const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
                 const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
-                roomTotal += (adults * adultRate) + (kids * kidRate);
+                roomTotal += billableAdults * adultRate;
+                extraKidsTotal += billableKids * kidRate;
             }
             const qtySum = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || 1;
             totalUnits = qtySum;
@@ -601,12 +617,12 @@ function CustomerQuoteInner() {
                     if ((propertyName || "").toLowerCase().includes("family")) familyCnt = 1;
                     else coupleCnt = 1;
                 }
-                const minA = coupleCnt * 2 + familyCnt * 4;
+                const minBase = coupleCnt * 2 + familyCnt * 4;
                 const maxA = coupleCnt * 3 + familyCnt * 6;
                 const maxK = coupleCnt * 3 + familyCnt * 4;
                 const maxT = coupleCnt * 4 + familyCnt * 7;
-                if (adults < minA || adults > maxA) {
-                    throw new Error(`Amara Farms selected room(s) allow ${minA} to ${maxA} adults.`);
+                if (adults < 1 || adults > maxA) {
+                    throw new Error(`Amara Farms selected room(s) allow 1 to ${maxA} adults (min billing for ${minBase} applies).`);
                 }
                 if (kids > maxK || adults + kids > maxT) {
                     throw new Error(`Selected Amara Farms room(s) allow up to ${maxK} kids and ${maxT} total guests.`);

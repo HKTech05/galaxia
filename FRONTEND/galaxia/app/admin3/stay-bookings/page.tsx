@@ -151,6 +151,8 @@ export default function StayBookingsPage() {
 
         if (newPartialFields.numGuests !== undefined || 
             newPartialFields.numKids !== undefined ||
+            newPartialFields.numCottages !== undefined ||
+            newPartialFields.subPropertyId !== undefined ||
             newPartialFields.checkInDate !== undefined || 
             newPartialFields.checkOutDate !== undefined) {
             
@@ -159,13 +161,23 @@ export default function StayBookingsPage() {
             const numKids = Number(merged.numKids) || 0;
 
             if (propertyName.includes("Amara")) {
+                const subId = Number(merged.subPropertyId || editBooking?.subPropertyId || 0);
+                const amaraProp = transferProperties.find((p: any) => p.name.includes("Amara") || p.slug === "amara-farms");
+                const matchedSub = amaraProp?.subProperties?.find((sp: any) => sp.id === subId);
+                const subLabel = (matchedSub?.slug || matchedSub?.name || editBooking?.subPropertyName || "").toLowerCase();
+                const isFamilyRoom = subLabel.includes("family") || subLabel.includes("amarafamily");
+                const rooms = Number(merged.numCottages) || 1;
+                const minBase = (isFamilyRoom ? 4 : 2) * rooms;
+                const billableAdults = Math.max(minBase, numGuests);
+                const freeKidSlots = Math.max(0, minBase - numGuests);
+                const billableKids = Math.max(0, numKids - freeKidSlots);
                 let amaraTotal = 0;
                 for (let i = 0; i < nights; i++) {
                     const d = new Date(checkIn);
                     d.setDate(checkIn.getDate() + i);
                     const day = d.getDay();
                     const isWeekend = day === 0 || day === 5 || day === 6;
-                    amaraTotal += (numGuests * (isWeekend ? 1800 : 1200)) + (numKids * 800);
+                    amaraTotal += (billableAdults * (isWeekend ? 1800 : 1200)) + (billableKids * 800);
                 }
                 basePrice = Math.round(amaraTotal);
                 extraAdultCharge = 0;
@@ -1767,7 +1779,11 @@ export default function StayBookingsPage() {
                                             value={editForm.subPropertyId || ''}
                                             onChange={e => {
                                                 const val = e.target.value ? parseInt(e.target.value) : '';
-                                                setEditForm({ ...editForm, subPropertyId: val });
+                                                if (editBooking?.propertyName?.includes('Amara')) {
+                                                    updateStayFormAndRecalculate({ subPropertyId: val });
+                                                } else {
+                                                    setEditForm({ ...editForm, subPropertyId: val });
+                                                }
                                             }}
                                             className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                                         >

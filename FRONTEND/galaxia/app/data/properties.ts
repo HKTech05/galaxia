@@ -948,7 +948,7 @@ export const properties: Record<string, PropertyData> = {
                 maxPersons: 4,
                 maxAdults: 3,
                 maxKids: 3,
-                configuration: ["1 Double Bed in Room", "Mirror", "Attached Washroom", "Capacity: 2–3 Adults (max 4 w/ kids)", "Common Pool & All Farm Amenities"],
+                configuration: ["1 Double Bed in Room", "Mirror", "Attached Washroom", "1–3 Adults (max 4 w/ kids; min 2 billing)", "Common Pool & All Farm Amenities"],
                 pricing: {
                     weekday: { price: "2,400", persons: "min 2 guests (₹1,200 pp)" },
                     weekend: { price: "3,600", persons: "min 2 guests (₹1,800 pp)" },
@@ -963,7 +963,7 @@ export const properties: Record<string, PropertyData> = {
                 maxPersons: 7,
                 maxAdults: 6,
                 maxKids: 4,
-                configuration: ["2 Double Beds", "Washrooms", "Mirror", "Capacity: 4–6 Adults (max 7 w/ kids)", "Common Pool & All Farm Amenities"],
+                configuration: ["2 Double Beds", "Washrooms", "Mirror", "1–6 Adults (max 7 w/ kids; min 4 billing)", "Common Pool & All Farm Amenities"],
                 pricing: {
                     weekday: { price: "4,800", persons: "min 4 guests (₹1,200 pp)" },
                     weekend: { price: "7,200", persons: "min 4 guests (₹1,800 pp)" },

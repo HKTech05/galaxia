@@ -65,6 +65,15 @@ export async function isAmaraProperty(txOrPrisma: any, propertyId?: number | nul
     return prop?.slug === AMARA_PROPERTY_SLUG;
 }
 
+export function getAmaraBillableCounts(adults: number, kids: number, minBaseGuests: number) {
+    const safeAdults = Math.max(0, adults || 0);
+    const safeKids = Math.max(0, kids || 0);
+    const billableAdults = Math.max(minBaseGuests, safeAdults);
+    const freeKidSlots = Math.max(0, minBaseGuests - safeAdults);
+    const billableKids = Math.max(0, safeKids - freeKidSlots);
+    return { billableAdults, freeKidSlots, billableKids };
+}
+
 export function validateAmaraGuestCapacity(
     subSlug: string | null | undefined,
     adults: number,
@@ -83,9 +92,6 @@ export function validateAmaraGuestCapacity(
     }
     if (kids > limits.maxKidsPerRoom * rooms) {
         return { valid: false, error: `Maximum ${limits.maxKidsPerRoom * rooms} kids allowed for ${rooms} ${limits.label}${rooms > 1 ? "s" : ""}.` };
-    }
-    if (totalGuests < limits.minTotalPerRoom * rooms) {
-        return { valid: false, error: `Minimum ${limits.minTotalPerRoom * rooms} guests required for ${rooms} ${limits.label}${rooms > 1 ? "s" : ""}.` };
     }
     if (totalGuests > limits.maxTotalPerRoom * rooms) {
         return { valid: false, error: `Maximum ${limits.maxTotalPerRoom * rooms} total guests allowed for ${rooms} ${limits.label}${rooms > 1 ? "s" : ""}.` };
@@ -143,15 +149,19 @@ export function calculateAmaraSubtotal(params: {
     numGuests: number;
     numKids: number;
     numPets: number;
+    numCottages?: number;
     addonsTotal?: number;
 }) {
     const nights = stepYmdDates(params.checkInYmd, params.checkOutYmd);
+    const limits = getAmaraRoomLimits(params.subSlug);
+    const minBase = limits.minTotalPerRoom * Math.max(1, params.numCottages || 1);
+    const { billableAdults, billableKids } = getAmaraBillableCounts(params.numGuests || 0, params.numKids || 0, minBase);
     let adultTotal = 0;
     let kidsTotal = 0;
     for (const dateStr of nights) {
         const { adultRate, kidRate } = getAmaraNightRates(params.pricingRows, dateStr, params.subPropertyId, params.subSlug);
-        adultTotal += (params.numGuests || 0) * adultRate;
-        kidsTotal += (params.numKids || 0) * kidRate;
+        adultTotal += billableAdults * adultRate;
+        kidsTotal += billableKids * kidRate;
     }
     const petCharges = (params.numPets || 0) * AMARA_PET_CHARGE;
     const addonsTotal = params.addonsTotal || 0;

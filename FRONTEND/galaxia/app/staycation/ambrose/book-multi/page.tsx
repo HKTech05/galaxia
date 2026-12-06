@@ -759,7 +759,10 @@ export default function BookMultiPage() {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
             const wdAdult = item.extraAdultRate ?? 1200;
             const weAdult = item.weekendAdultRate ?? 1800;
+            const units = item.unitCount || 1;
             const minMult = item.villaId === "amarafamily" ? 4 : 2;
+            const minBase = minMult * units;
+            const billableAdults = Math.max(minBase, guests.adults);
             let adultTotal = 0;
             for (let i = 0; i < nights; i++) {
                 const d = new Date(checkInDate);
@@ -771,7 +774,7 @@ export default function BookMultiPage() {
                 const dAdult = ovDet
                     ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? weAdult : wdAdult) * minMult) / minMult))
                     : (isWe ? weAdult : wdAdult);
-                adultTotal += guests.adults * dAdult;
+                adultTotal += billableAdults * dAdult;
             }
             return adultTotal;
         }
@@ -839,6 +842,10 @@ export default function BookMultiPage() {
     const getExtraCharges = (item: CartItem) => {
         if (item.property === "amara-farms") {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
+            const units = item.unitCount || 1;
+            const minBase = (item.villaId === "amarafamily" ? 4 : 2) * units;
+            const freeKidSlots = Math.max(0, minBase - guests.adults);
+            const billableKids = Math.max(0, guests.kids - freeKidSlots);
             const kidRate = item.kidsRate ?? 800;
             let kidsTotal = 0;
             for (let i = 0; i < Math.max(nights, 1); i++) {
@@ -847,7 +854,7 @@ export default function BookMultiPage() {
                 const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                 const ovDet = item.dateOverrideDetails?.[dateStr];
                 const kRate = ovDet?.kidsPrice && ovDet.kidsPrice > 0 ? ovDet.kidsPrice : kidRate;
-                kidsTotal += guests.kids * kRate;
+                kidsTotal += billableKids * kRate;
             }
             return kidsTotal + (petsPerVilla[item.villaId] || 0) * 500;
         }
@@ -892,6 +899,10 @@ export default function BookMultiPage() {
     const getExtraChargeBreakdown = (item: CartItem) => {
         if (item.property === "amara-farms") {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
+            const units = item.unitCount || 1;
+            const minBase = (item.villaId === "amarafamily" ? 4 : 2) * units;
+            const freeKidSlots = Math.max(0, minBase - guests.adults);
+            const billableKids = Math.max(0, guests.kids - freeKidSlots);
             const kidRate = item.kidsRate ?? 800;
             let totalKids = 0;
             for (let i = 0; i < Math.max(nights, 1); i++) {
@@ -900,7 +911,7 @@ export default function BookMultiPage() {
                 const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                 const ovDet = item.dateOverrideDetails?.[dateStr];
                 const kRate = ovDet?.kidsPrice && ovDet.kidsPrice > 0 ? ovDet.kidsPrice : kidRate;
-                totalKids += guests.kids * kRate;
+                totalKids += billableKids * kRate;
             }
             return { adultCharge: 0, kidsCharge: totalKids, petCharge: (petsPerVilla[item.villaId] || 0) * 500 };
         }
@@ -1893,12 +1904,10 @@ export default function BookMultiPage() {
                                         const switchRooms = (cnt: number) => {
                                             const clamped = Math.max(1, Math.min(maxAvail, cnt));
                                             updateUnitCount(item.villaId, clamped);
-                                            const nextMin = minPerR * clamped;
                                             const nextMaxT = maxTPerR * clamped;
                                             let nextK = Math.min(maxKPerR * clamped, guests.kids);
                                             let nextA = Math.min(maxAPerR * clamped, Math.max(1, guests.adults));
                                             if (nextA + nextK > nextMaxT) nextA = Math.max(1, nextMaxT - nextK);
-                                            if (nextA + nextK < nextMin) nextA = Math.min(maxAPerR * clamped, nextMin - nextK);
                                             setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { adults: nextA, kids: nextK } }));
                                         };
                                         return (
@@ -1947,7 +1956,7 @@ export default function BookMultiPage() {
                                                             <div>
                                                                 <label className="text-text-muted text-[10px] font-inter uppercase tracking-wider font-semibold block mb-2">Adults (₹1,200 WD / ₹1,800 WE)</label>
                                                                 <div className="flex items-center gap-3">
-                                                                    <button onClick={() => setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { ...guests, adults: Math.max(Math.max(1, minGuests - guests.kids), guests.adults - 1) } }))} disabled={guests.adults <= 1 || totalG <= minGuests} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">-</button>
+                                                                    <button onClick={() => setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { ...guests, adults: Math.max(1, guests.adults - 1) } }))} disabled={guests.adults <= 1} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">-</button>
                                                                     <span className="font-inter text-lg font-bold text-text-primary w-6 text-center">{guests.adults}</span>
                                                                     <button onClick={() => setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { ...guests, adults: Math.min(effMaxAdults, guests.adults + 1) } }))} disabled={guests.adults >= effMaxAdults} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">+</button>
                                                                 </div>
@@ -1955,13 +1964,13 @@ export default function BookMultiPage() {
                                                             <div>
                                                                 <label className="text-text-muted text-[10px] font-inter uppercase tracking-wider font-semibold block mb-2">Kids 5–12 (₹800)</label>
                                                                 <div className="flex items-center gap-3">
-                                                                    <button onClick={() => setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { ...guests, kids: Math.max(Math.max(0, minGuests - guests.adults), guests.kids - 1) } }))} disabled={guests.kids <= 0 || totalG <= minGuests} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">-</button>
+                                                                    <button onClick={() => setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { ...guests, kids: Math.max(0, guests.kids - 1) } }))} disabled={guests.kids <= 0} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">-</button>
                                                                     <span className="font-inter text-lg font-bold text-text-primary w-6 text-center">{guests.kids}</span>
                                                                     <button onClick={() => { const nk = Math.min(effMaxKids, guests.kids + 1); const na = Math.min(guests.adults, maxTotal - nk); setGuestsPerVilla(prev => ({ ...prev, [item.villaId]: { adults: Math.max(1, na), kids: nk } })); }} disabled={guests.kids >= effMaxKids || totalG >= maxTotal} className="w-8 h-8 rounded-full border border-border-medium flex items-center justify-center text-text-primary hover:border-antique-gold disabled:opacity-30 disabled:cursor-not-allowed">+</button>
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                        <p className="text-[10px] font-inter text-text-muted mt-3">Min {minGuests} guests · Max {maxTotal} guests (up to {maxAdults} adults, {maxKids} kids)</p>
+                                                        <p className="text-[10px] font-inter text-text-muted mt-3">Select 1–{maxAdults} adults · Max {maxTotal} guests (up to {maxKids} kids) · Billing minimum {minGuests} person{minGuests > 1 ? 's' : ''}</p>
                                                     </div>
 
                                                     {/* Pet Selector ₹500 per pet per trip */}
@@ -1979,7 +1988,14 @@ export default function BookMultiPage() {
 
                                                     {itemPrice > 0 && (
                                                         <div className="border-t border-border-light pt-4 space-y-1.5 font-inter text-sm">
-                                                            <div className="flex justify-between"><span className="text-text-secondary">Stay ({guests.adults} adult{guests.adults > 1 ? "s" : ""} × {nights} night{nights > 1 ? "s" : ""})</span><span className="text-text-primary">{formatPrice(itemPrice)}</span></div>
+                                                            <div className="flex justify-between">
+                                                                <span className="text-text-secondary">
+                                                                    {guests.adults < minGuests
+                                                                        ? `Stay (${minGuests} min base for ${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`
+                                                                        : `Stay (${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`}
+                                                                </span>
+                                                                <span className="text-text-primary">{formatPrice(itemPrice)}</span>
+                                                            </div>
                                                             {extraCharges > 0 && <div className="flex justify-between"><span className="text-text-secondary">Kids &amp; Pets</span><span className="text-text-primary">{formatPrice(extraCharges)}</span></div>}
                                                             <div className="flex justify-between font-semibold text-text-primary pt-1"><span>Subtotal</span><span>{formatPrice(itemPrice + extraCharges)}</span></div>
                                                         </div>
@@ -2394,8 +2410,8 @@ export default function BookMultiPage() {
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Total Guests</span>
-                                <span className="font-cinzel text-2xl font-bold text-text-primary block">{cart.reduce((s, item) => { const g = guestsPerVilla[item.villaId] || { adults: 2, kids: 0 }; const isAmstel = item.property === 'amstel-nest'; return s + (g.adults + g.kids) * (isAmstel ? 1 : (item.unitCount || 1)); }, 0)}</span>
-                                <span className="font-inter text-xs text-text-muted">{cart.reduce((s, item) => { const isAmstel = item.property === 'amstel-nest'; return s + (guestsPerVilla[item.villaId]?.adults || 2) * (isAmstel ? 1 : (item.unitCount || 1)); }, 0)} Adults</span>
+                                <span className="font-cinzel text-2xl font-bold text-text-primary block">{cart.reduce((s, item) => { const g = guestsPerVilla[item.villaId] || { adults: 2, kids: 0 }; const isTotalGroup = item.property === 'amstel-nest' || item.property === 'amara-farms'; return s + (g.adults + g.kids) * (isTotalGroup ? 1 : (item.unitCount || 1)); }, 0)}</span>
+                                <span className="font-inter text-xs text-text-muted">{cart.reduce((s, item) => { const isTotalGroup = item.property === 'amstel-nest' || item.property === 'amara-farms'; return s + (guestsPerVilla[item.villaId]?.adults || 2) * (isTotalGroup ? 1 : (item.unitCount || 1)); }, 0)} Adults</span>
                             </div>
                         </div>
 

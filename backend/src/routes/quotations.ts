@@ -254,9 +254,26 @@ function calculateAmaraQuotePrice(data: {
     const end = new Date(data.checkOut + "T00:00:00");
     const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
-    const totalUnits = (data.villaQuantities && Object.keys(data.villaQuantities).length > 0)
-        ? Object.values(data.villaQuantities).reduce((s, q) => s + (q > 0 ? q : 0), 0)
-        : 1;
+    let coupleUnits = 0;
+    let familyUnits = 0;
+    if (data.villaQuantities && Object.keys(data.villaQuantities).length > 0) {
+        for (const [k, q] of Object.entries(data.villaQuantities)) {
+            if ((q || 0) <= 0) continue;
+            if (k.toLowerCase().includes("family")) familyUnits += q;
+            else coupleUnits += q;
+        }
+    }
+    if (coupleUnits === 0 && familyUnits === 0) {
+        if ((data.villaName || data.propertyName || "").toLowerCase().includes("family")) familyUnits = 1;
+        else coupleUnits = 1;
+    }
+    const totalUnits = Math.max(1, coupleUnits + familyUnits);
+    const minBaseGuests = (coupleUnits * 2) + (familyUnits * 4);
+    const safeAdults = Math.max(0, data.adults || 0);
+    const safeKids = Math.max(0, data.kids || 0);
+    const billableAdults = Math.max(minBaseGuests, safeAdults);
+    const freeKidSlots = Math.max(0, minBaseGuests - safeAdults);
+    const billableKids = Math.max(0, safeKids - freeKidSlots);
 
     const firstVilla = (data.villaName || Object.keys(data.villaQuantities || {})[0] || "Couple Room").toUpperCase();
     const lp = livePricing[`Amara Farms/${firstVilla}`] || livePricing["Amara Farms/COUPLE ROOM"] || livePricing["Amara Farms"];
@@ -289,8 +306,8 @@ function calculateAmaraQuotePrice(data: {
             if (lp.kidsCharge > 0) kidRate = lp.kidsCharge;
         }
 
-        totalRoomTotal += (data.adults || 0) * adultRate;
-        totalExtraKids += (data.kids || 0) * kidRate;
+        totalRoomTotal += billableAdults * adultRate;
+        totalExtraKids += billableKids * kidRate;
     }
 
     const DECORATION_PRICE = 2000;

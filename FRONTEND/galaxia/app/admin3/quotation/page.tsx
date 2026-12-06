@@ -211,9 +211,12 @@ export default function QuotationPage() {
             return { roomTotal: unitRoom, extraAdultTotal: unitExA, extraKidsTotal: unitExK, specialDiscount: unitDiscount };
         };
 
-        const calcAmaraPerPerson = () => {
+        const calcAmaraPerPerson = (minBase: number) => {
             const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
-            let total = 0;
+            const billableAdults = Math.max(minBase, adults);
+            const freeKidSlots = Math.max(0, minBase - adults);
+            const billableKids = Math.max(0, kids - freeKidSlots);
+            let adultTotal = 0, kidsTotal = 0;
             for (let i = 0; i < nights; i++) {
                 const d = new Date(start); d.setDate(start.getDate() + i);
                 const day = d.getDay();
@@ -222,21 +225,27 @@ export default function QuotationPage() {
                 const ov = lp?.dateOverrides?.[dateStr];
                 const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
                 const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
-                total += (adults * adultRate) + (kids * kidRate);
+                adultTotal += billableAdults * adultRate;
+                kidsTotal += billableKids * kidRate;
             }
-            return total;
+            return { adultTotal, kidsTotal };
         };
 
         let amaraCountedInMulti = false;
         if (quotationType === "multiple") {
             const hasSelections = Object.values(multiSelections).some(q => q > 0);
             if (!hasSelections) return null;
+            const amaraMinBase = Object.entries(multiSelections)
+                .filter(([k, q]) => q > 0 && k.includes("Amara"))
+                .reduce((sum, [k, q]) => sum + q * (k.toLowerCase().includes("family") ? 4 : 2), 0);
             for (const [key, qty] of Object.entries(multiSelections)) {
                 if (qty <= 0) continue;
                 const parts = key.split("/");
                 if (parts[0].includes("Amara")) {
                     if (!amaraCountedInMulti) {
-                        roomTotal += calcAmaraPerPerson();
+                        const amaraP = calcAmaraPerPerson(amaraMinBase);
+                        roomTotal += amaraP.adultTotal;
+                        extraKidsTotal += amaraP.kidsTotal;
                         amaraCountedInMulti = true;
                     }
                     totalUnits += qty;
@@ -249,9 +258,17 @@ export default function QuotationPage() {
         } else {
             if (!selectedProperty) return null;
             if (selectedProperty.includes("Amara")) {
-                const qtySum = Object.values(villaQuantities).reduce((s, q) => s + (q || 0), 0);
+                let qtySum = 0;
+                let amaraMinBase = 0;
+                for (const [vName, qty] of Object.entries(villaQuantities)) {
+                    if ((qty || 0) <= 0) continue;
+                    qtySum += qty;
+                    amaraMinBase += qty * (vName.toLowerCase().includes("family") ? 4 : 2);
+                }
                 if (qtySum <= 0) return null;
-                roomTotal = calcAmaraPerPerson();
+                const amaraP = calcAmaraPerPerson(amaraMinBase);
+                roomTotal = amaraP.adultTotal;
+                extraKidsTotal = amaraP.kidsTotal;
                 totalUnits = qtySum;
             } else if (isMultiVilla && Object.values(villaQuantities).some(q => q > 0)) {
                 for (const [vName, qty] of Object.entries(villaQuantities)) {

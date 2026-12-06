@@ -329,6 +329,10 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 };
             }
             const totalRooms = Math.max(1, amaraCoupleCount + amaraFamilyCount);
+            const minBase = (amaraCoupleCount * 2) + (amaraFamilyCount * 4);
+            const billableAdults = Math.max(minBase, manualForm.guests);
+            const freeKidSlots = Math.max(0, minBase - manualForm.guests);
+            const billableKids = Math.max(0, manualForm.kids - freeKidSlots);
             const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
             const customRate = parseFloat(customBasePriceInput) || 0;
             const hasCustomRate = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRate);
@@ -344,7 +348,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
                 roomTotal += hasCustomRate
                     ? customRate * totalRooms
-                    : (manualForm.guests * adultRate) + (manualForm.kids * kidRate);
+                    : (billableAdults * adultRate) + (billableKids * kidRate);
             }
             let subtotal = roomTotal + (manualDecoration ? DECORATION_PRICE : 0);
             const baseBeforeCoupon = Math.round(subtotal);
@@ -562,12 +566,12 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             return;
         }
         if (isAmara && !isCollab) {
-            const minA = (amaraCoupleCount * 2) + (amaraFamilyCount * 4);
+            const minBase = (amaraCoupleCount * 2) + (amaraFamilyCount * 4);
             const maxA = (amaraCoupleCount * 3) + (amaraFamilyCount * 6);
             const maxK = (amaraCoupleCount * 3) + (amaraFamilyCount * 4);
             const maxT = (amaraCoupleCount * 4) + (amaraFamilyCount * 7);
-            if (manualForm.guests < minA || manualForm.guests > maxA) {
-                alert(`Selected Amara rooms require ${minA} to ${maxA} adults.`);
+            if (manualForm.guests < 1 || manualForm.guests > maxA) {
+                alert(`Selected Amara rooms allow 1 to ${maxA} adults (min billing for ${minBase} applies).`);
                 return;
             }
             if (manualForm.kids > maxK) {
@@ -1478,7 +1482,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                         <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 border border-slate-200">
                                             <div>
                                                 <span className="text-sm font-bold text-slate-700">Couple Room</span>
-                                                <span className="ml-2 text-xs text-slate-400">(2–3 adults, up to 2 rooms)</span>
+                                                <span className="ml-2 text-xs text-slate-400">(1–3 adults, min 2 billing, up to 2 rooms)</span>
                                             </div>
                                             <div className="flex items-center border-2 border-slate-200 rounded-lg overflow-hidden bg-white">
                                                 <button type="button" onClick={() => setAmaraCoupleCount(prev => Math.max(0, prev - 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">−</button>
@@ -1489,7 +1493,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                         <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 border border-slate-200">
                                             <div>
                                                 <span className="text-sm font-bold text-slate-700">Family Room</span>
-                                                <span className="ml-2 text-xs text-slate-400">(4–6 adults, up to 2 rooms)</span>
+                                                <span className="ml-2 text-xs text-slate-400">(1–6 adults, min 4 billing, up to 2 rooms)</span>
                                             </div>
                                             <div className="flex items-center border-2 border-slate-200 rounded-lg overflow-hidden bg-white">
                                                 <button type="button" onClick={() => setAmaraFamilyCount(prev => Math.max(0, prev - 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">−</button>
@@ -1499,7 +1503,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                         </div>
                                         {(amaraCoupleCount > 0 || amaraFamilyCount > 0) && (
                                             <p className="text-[11px] font-semibold text-purple-700 px-1">
-                                                Capacity: {(amaraCoupleCount * 2) + (amaraFamilyCount * 4)}–{(amaraCoupleCount * 3) + (amaraFamilyCount * 6)} adults · Max {(amaraCoupleCount * 3) + (amaraFamilyCount * 4)} kids · Deposit: ₹{((amaraCoupleCount + amaraFamilyCount) * 2000).toLocaleString('en-IN')}
+                                                Selectable: 1–{(amaraCoupleCount * 3) + (amaraFamilyCount * 6)} adults (min {(amaraCoupleCount * 2) + (amaraFamilyCount * 4)} billing) · Max {(amaraCoupleCount * 3) + (amaraFamilyCount * 4)} kids · Deposit: ₹{((amaraCoupleCount + amaraFamilyCount) * 2000).toLocaleString('en-IN')}
                                             </p>
                                         )}
                                     </div>
