@@ -26,33 +26,40 @@ const pool = new Pool({
  * Returns the session row.
  */
 async function getOrCreateSession(sessionId, customerPhone, phoneNumberId, botType = "celebration", platform = "whatsapp") {
+  const safeSessionId = String(sessionId || "").slice(0, 100);
+  const rawPhone = String(customerPhone || safeSessionId);
+  const safeCustomerPhone = rawPhone.slice(0, 30);
+  const safePhoneNumberId = String(phoneNumberId || "").slice(0, 50);
+  const safeBotType = String(botType || "celebration").slice(0, 30);
+  const safePlatform = String(platform || "whatsapp").slice(0, 20);
+
   // Try to find existing
   const existing = await pool.query(
     `SELECT * FROM chat_sessions WHERE session_id = $1`,
-    [sessionId]
+    [safeSessionId]
   );
 
   if (existing.rows.length > 0) {
     const row = existing.rows[0];
-    if (row.phone_number_id === "1015208551685641" && phoneNumberId && phoneNumberId !== "1015208551685641") {
+    if (row.phone_number_id === "1015208551685641" && safePhoneNumberId && safePhoneNumberId !== "1015208551685641") {
       await pool.query(
         `UPDATE chat_sessions SET phone_number_id = $2, bot_type = $3 WHERE session_id = $1`,
-        [sessionId, phoneNumberId, botType]
+        [safeSessionId, safePhoneNumberId, safeBotType]
       );
-      row.phone_number_id = phoneNumberId;
-      row.bot_type = botType;
+      row.phone_number_id = safePhoneNumberId;
+      row.bot_type = safeBotType;
     }
     return row;
   }
 
   // Create new
-  const displayName = formatPhone(customerPhone);
+  const displayName = formatPhone(rawPhone).slice(0, 200);
   const result = await pool.query(
     `INSERT INTO chat_sessions
        (session_id, customer_phone, display_name, phone_number_id, bot_type, platform)
      VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING *`,
-    [sessionId, customerPhone, displayName, phoneNumberId, botType, platform]
+    [safeSessionId, safeCustomerPhone, displayName, safePhoneNumberId, safeBotType, safePlatform]
   );
 
   return result.rows[0];
