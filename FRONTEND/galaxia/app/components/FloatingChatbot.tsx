@@ -199,18 +199,7 @@ const CELEBRATION_STARTER_OPTIONS = [
     { label: "👤 Talk to a Human", value: "human" },
 ];
 
-const STAYCATION_STARTER_OPTIONS = [
-    { label: "🏡 Properties & Pricing", value: "staycation_properties" },
-    { label: "📅 Check Availability", value: "staycation_availability" },
-    { label: "📍 Location & Rules", value: "staycation_rules" },
-    { label: "👤 Talk to a Human", value: "human" },
-];
-
-const STAYCATION_POST_REPLY_OPTIONS = [
-    { label: "🏡 Properties & Pricing", value: "staycation_properties" },
-    { label: "📅 Check Availability", value: "staycation_availability" },
-    { label: "👤 Talk to a Human", value: "human" },
-];
+const STAYCATION_STARTER_OPTIONS: { label: string; value: string; description?: string }[] = [];
 
 function getVisitorSessionInfo(celebration: boolean) {
     const storageKey = celebration ? "dd_web_chat_session" : "stay_web_chat_session";
@@ -316,10 +305,10 @@ export default function FloatingChatbot() {
                     );
                     const isHumanActive = !!data.session?.is_human_active;
                     setCurrentOptions(
-                        isHumanActive
-                            ? [BACK_TO_MENU]
-                            : celebration
-                            ? CELEBRATION_STARTER_OPTIONS
+                        celebration
+                            ? isHumanActive
+                                ? [BACK_TO_MENU]
+                                : CELEBRATION_STARTER_OPTIONS
                             : STAYCATION_STARTER_OPTIONS
                     );
                     return;
@@ -431,12 +420,14 @@ export default function FloatingChatbot() {
                     lastSyncedCountRef.current += 2;
                     setMessages(prev => [...prev, { role: "bot", text: replyText }]);
 
-                    if (replyText.includes("Human mode") || replyText.includes("connect with you shortly")) {
-                        setCurrentOptions([BACK_TO_MENU]);
-                    } else if (celebration) {
-                        setCurrentOptions(CELEBRATION_STARTER_OPTIONS);
+                    if (celebration) {
+                        if (replyText.includes("Human mode") || replyText.includes("connect with you shortly")) {
+                            setCurrentOptions([BACK_TO_MENU]);
+                        } else {
+                            setCurrentOptions(CELEBRATION_STARTER_OPTIONS);
+                        }
                     } else {
-                        setCurrentOptions(STAYCATION_POST_REPLY_OPTIONS);
+                        setCurrentOptions([]);
                     }
                 }
             } else {
@@ -530,7 +521,7 @@ export default function FloatingChatbot() {
                 setPhoneSubmitting(false);
                 setIsTyping(false);
                 setMessages(prev => [...prev, { role: "bot", text: confirmText }]);
-                setCurrentOptions([BACK_TO_MENU]);
+                setCurrentOptions(celebration ? [BACK_TO_MENU] : []);
             }
         }
     };
@@ -561,7 +552,7 @@ export default function FloatingChatbot() {
                     </div>
 
                     {/* Messages area */}
-                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-[#E5DDD5]" style={{ minHeight: 200, maxHeight: "50dvh" }}>
+                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-[#E5DDD5]" style={{ minHeight: isStaycation ? 260 : 200, maxHeight: isStaycation ? "58dvh" : "50dvh" }}>
                         {messages.map((msg, i) => (
                             <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                                 <div className={`relative max-w-[85%] px-3.5 py-2 text-[13.5px] leading-[1.4] shadow-sm whitespace-pre-wrap
@@ -585,8 +576,8 @@ export default function FloatingChatbot() {
                         <div ref={messagesEndRef} />
                     </div>
 
-                    {/* Options buttons */}
-                    {currentOptions.length > 0 && !waitingForPhone && (
+                    {/* Options buttons (Celebration only — Staycation is pure conversational AI) */}
+                    {isCelebration && currentOptions.length > 0 && !waitingForPhone && (
                         <div className="bg-white border-t border-[#eaeaea] px-4 py-3 flex flex-col gap-2 max-h-[40%] overflow-y-auto shrink-0">
                             {currentOptions.map((opt, i) => (
                                 <button
