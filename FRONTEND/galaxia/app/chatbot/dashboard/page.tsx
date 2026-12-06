@@ -373,6 +373,7 @@ export default function ChatbotDashboard() {
     const [tab, setTab] = useState("all");
     const [search, setSearch] = useState("");
     const [msgFilter, setMsgFilter] = useState<"all" | "human" | "collab">("all");
+    const [tagFilter, setTagFilter] = useState<"all" | "hot" | "followup" | "resolved">("all");
     const [activeChat, setActiveChat] = useState<string | null>(null);
     const [msgInput, setMsgInput] = useState("");
     const [mobileShowChat, setMobileShowChat] = useState(false);
@@ -570,13 +571,16 @@ export default function ChatbotDashboard() {
             if (t === "all" && (s.phoneNumberKey === "dd_instagram" || s.phoneNumberKey.startsWith("ig_") || s.phoneNumberKey === "wa_amstelnest" || s.phoneNumberKey === "wa_staycation")) return false;
             if (t !== "all" && s.phoneNumberKey !== t) return false;
 
-            // For IG staycation tabs: exclusive pill filters (ALL=bot only, HUMAN=human only, COLLAB=collab only)
+            // Lead / status tag filter applies across all tabs & channels
+            if (tagFilter !== "all" && !s.tags.includes(tagFilter)) return false;
+
+            // For IG staycation tabs: exclusive pill filters (ALL=bot only unless filtering by tag, HUMAN=human only, COLLAB=collab only)
             const isIgStaycation = IG_STAYCATION_TABS.has(t);
             if (isIgStaycation) {
                 let passesFilter = true;
                 if (msgFilter === "human") passesFilter = s.mode === "human";
                 else if (msgFilter === "collab") passesFilter = s.tags.includes("collab");
-                else passesFilter = s.mode !== "human" && !s.tags.includes("collab"); // "all" pill → bot-only
+                else passesFilter = tagFilter !== "all" || (s.mode !== "human" && !s.tags.includes("collab")); // "all" pill → bot-only unless lead tag filter is active
                 if (!passesFilter) return false;
                 return matchesSearch(s);
             }
@@ -591,7 +595,7 @@ export default function ChatbotDashboard() {
             if (a.mode !== "human" && b.mode === "human") return 1;
             return b.lastMessageTime.getTime() - a.lastMessageTime.getTime();
         });
-    }, [sessions, allowed, search, msgFilter, canSeeCelebration, canSeeStaycation]);
+    }, [sessions, allowed, search, msgFilter, tagFilter, canSeeCelebration, canSeeStaycation]);
 
     // ─── Open chat — load messages from API ───
     const openChat = async (id: string) => {
@@ -700,11 +704,12 @@ export default function ChatbotDashboard() {
 
         if (chat.dbSessionId) {
             try {
-                await fetch(`${BOT_API_BASE}/api/chats/${chat.dbSessionId}/tags`, {
+                const res = await fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(chat.dbSessionId)}/tags`, {
                     method: "PATCH",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ tags: newTags }),
                 });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
             } catch (err) {
                 console.error("Failed to update tags:", err);
                 setSessions(prev => prev.map(s => s.id === activeChat ? { ...s, tags: chat.tags } : s));
@@ -895,6 +900,37 @@ export default function ChatbotDashboard() {
                             </button>
                         ))}
                     </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, padding: "5px 10px", borderBottom: "1px solid var(--cb-border)", background: "rgba(0,0,0,0.015)" }}>
+                        {(["all", "hot", "followup", "resolved"] as const).map(tf => {
+                            const palette: Record<typeof tf, { bg: string; fg: string }> = {
+                                all:      { bg: "rgba(0,168,132,0.12)", fg: "#00a884" },
+                                hot:      { bg: "rgba(234,0,56,0.12)",  fg: "#ea0038" },
+                                followup: { bg: "rgba(245,158,11,0.12)", fg: "#d97706" },
+                                resolved: { bg: "rgba(0,168,132,0.12)", fg: "#059669" },
+                            };
+                            const isSelected = tagFilter === tf;
+                            return (
+                                <button
+                                    key={tf}
+                                    onClick={() => {
+                                        setTagFilter(tf === tagFilter ? "all" : tf);
+                                        setChatPage(1);
+                                    }}
+                                    style={{
+                                        flex: tf === "all" ? "0 0 auto" : 1,
+                                        padding: tf === "all" ? "5px 10px" : "5px 4px",
+                                        borderRadius: 6, border: "none", cursor: "pointer",
+                                        fontSize: 10, fontWeight: 700, letterSpacing: 0.2, textTransform: "uppercase",
+                                        whiteSpace: "nowrap", transition: "all 0.15s",
+                                        background: isSelected ? palette[tf].bg : "transparent",
+                                        color: isSelected ? palette[tf].fg : "var(--cb-text-dim)",
+                                    }}
+                                >
+                                    {tf === "all" ? "All" : tf === "hot" ? "🔥 Hot Leads" : tf === "followup" ? "📌 Follow-up" : "✅ Resolved"}
+                                </button>
+                            );
+                        })}
+                    </div>
                     {(() => {
                         if (isTestViewer) return null;
                         const unreadBotCount = filteredSessions(tab).filter(s => s.mode === "bot" && s.unread > 0).length;
@@ -931,7 +967,8 @@ export default function ChatbotDashboard() {
                             // When searching, show ALL matching results. When browsing, paginate.
                             const isSearching = search.length > 0;
                             const totalPages = isSearching ? 1 : Math.ceil(list.length / CHATS_PER_PAGE);
-                            const pageItems = isSearching ? list : list.slice((chatPage - 1) * CHATS_PER_PAGE, chatPage * CHATS_PER_PAGE);
+                            const safePage = Math.min(chatPage, Math.max(1, totalPages));
+                            const pageItems = isSearching ? list : list.slice((safePage - 1) * CHATS_PER_PAGE, safePage * CHATS_PER_PAGE);
                             return (<>{pageItems.map(s => {
                             // Deterministic dark hue per phone number (WhatsApp dark mode style)
                             const AVATAR_PAIRS = [
@@ -995,19 +1032,19 @@ export default function ChatbotDashboard() {
                         {!search && totalPages > 1 && (
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px 16px", borderTop: "1px solid var(--cb-border)", background: "var(--cb-sidebar)" }}>
                                 <button
-                                    disabled={chatPage <= 1}
-                                    onClick={() => setChatPage(p => Math.max(1, p - 1))}
-                                    style={{ background: chatPage <= 1 ? "transparent" : "var(--cb-active)", color: chatPage <= 1 ? "var(--cb-text-dim)" : "var(--cb-text)", border: "1px solid var(--cb-border)", borderRadius: 6, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: chatPage <= 1 ? "default" : "pointer", fontFamily: "inherit" }}
+                                    disabled={safePage <= 1}
+                                    onClick={() => setChatPage(Math.max(1, safePage - 1))}
+                                    style={{ background: safePage <= 1 ? "transparent" : "var(--cb-active)", color: safePage <= 1 ? "var(--cb-text-dim)" : "var(--cb-text)", border: "1px solid var(--cb-border)", borderRadius: 6, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: safePage <= 1 ? "default" : "pointer", fontFamily: "inherit" }}
                                 >
                                     ← Newer
                                 </button>
                                 <span style={{ fontSize: 12, color: "var(--cb-text-dim)", fontWeight: 600 }}>
-                                    Page {chatPage} of {totalPages}
+                                    Page {safePage} of {totalPages}
                                 </span>
                                 <button
-                                    disabled={chatPage >= totalPages}
-                                    onClick={() => setChatPage(p => Math.min(totalPages, p + 1))}
-                                    style={{ background: chatPage >= totalPages ? "transparent" : "var(--cb-active)", color: chatPage >= totalPages ? "var(--cb-text-dim)" : "var(--cb-text)", border: "1px solid var(--cb-border)", borderRadius: 6, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: chatPage >= totalPages ? "default" : "pointer", fontFamily: "inherit" }}
+                                    disabled={safePage >= totalPages}
+                                    onClick={() => setChatPage(Math.min(totalPages, safePage + 1))}
+                                    style={{ background: safePage >= totalPages ? "transparent" : "var(--cb-active)", color: safePage >= totalPages ? "var(--cb-text-dim)" : "var(--cb-text)", border: "1px solid var(--cb-border)", borderRadius: 6, padding: "6px 14px", fontSize: 12, fontWeight: 700, cursor: safePage >= totalPages ? "default" : "pointer", fontFamily: "inherit" }}
                                 >
                                     Older →
                                 </button>
@@ -1040,17 +1077,21 @@ export default function ChatbotDashboard() {
                                 </div>
                                 <div className="cb-header-right">
                                     <div className="cb-tag-btns">
-                                        {["hot", "followup", "resolved"].map(t => (
-                                            <button
-                                                key={t}
-                                                className={`cb-tag-btn ${active.tags.includes(t) ? `active-${t}` : ""}`}
-                                                onClick={isTestViewer ? undefined : () => toggleTag(t)}
-                                                style={isTestViewer ? { cursor: "default" } : undefined}
-                                                title={isTestViewer ? "Test account: tags are view-only" : undefined}
-                                            >
-                                                {t === "hot" ? "🔥 Hot" : t === "followup" ? "📌 Follow-up" : "✅ Resolved"}
-                                            </button>
-                                        ))}
+                                        {["hot", "followup", "resolved", "collab"].map(t => {
+                                            const isTagged = active.tags.includes(t);
+                                            const label = t === "hot" ? "🔥 Hot" : t === "followup" ? "📌 Follow-up" : t === "resolved" ? "✅ Resolved" : "🤝 Collab";
+                                            return (
+                                                <button
+                                                    key={t}
+                                                    className={`cb-tag-btn ${isTagged ? `active-${t}` : ""}`}
+                                                    onClick={isTestViewer ? undefined : () => toggleTag(t)}
+                                                    style={isTestViewer ? { cursor: "default" } : undefined}
+                                                    title={isTestViewer ? "Test account: tags are view-only" : isTagged ? `Click to remove ${t} tag` : `Click to add ${t} tag`}
+                                                >
+                                                    {label}{!isTestViewer && isTagged ? " ✕" : ""}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                     <div
                                         className="cb-mode-toggle"

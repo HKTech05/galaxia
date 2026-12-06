@@ -194,12 +194,14 @@
 .cb-chat-bottom { display: flex; align-items: center; justify-content: space-between; }
 .cb-chat-preview { font-size: 12px; color: var(--cb-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .cb-unread { min-width: 20px; height: 20px; padding: 0 6px; background: var(--cb-accent); color: white; border-radius: 10px; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-left: 8px; }
-.cb-chat-tags { display: flex; gap: 4px; margin-top: 4px; }
+.cb-chat-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .cb-tag { font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; letter-spacing: .5px; }
 .cb-tag-hot { background: rgba(234,0,56,0.08); color: var(--cb-red); }
 .cb-tag-followup { background: rgba(245,158,11,0.08); color: var(--cb-amber); }
 .cb-tag-resolved { background: rgba(0,168,132,0.08); color: var(--cb-green); }
 .cb-tag-new { background: rgba(0,123,252,0.08); color: var(--cb-blue); }
+.cb-tag-collab { background: rgba(139,92,246,0.10); color: #7c3aed; }
+.cb-tag-booked { background: rgba(16,185,129,0.10); color: #059669; }
 .cb-mode-icon { font-size: 12px; flex-shrink: 0; margin-left: 4px; }
 
 /* Right Panel — WhatsApp wallpaper */
@@ -214,24 +216,25 @@
 
 /* Chat Header */
 .cb-chat-header {
-  height: 64px; background: #f0f2f5; border-bottom: 1px solid var(--cb-border);
-  display: flex; align-items: center; justify-content: space-between; padding: 0 20px; flex-shrink: 0;
+  min-height: 64px; height: auto; background: #f0f2f5; border-bottom: 1px solid var(--cb-border);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 20px; flex-shrink: 0;
 }
 .cb-header-left { display: flex; align-items: center; gap: 12px; }
 .cb-header-avatar { width: 40px; height: 40px; border-radius: 50%; background: #dfe5e7; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: var(--cb-text2); border: 2px solid var(--cb-border); }
 .cb-header-name { font-size: 14px; font-weight: 700; color: var(--cb-text); }
 .cb-header-sub { font-size: 11px; color: var(--cb-text-muted); font-weight: 500; }
-.cb-header-right { display: flex; align-items: center; gap: 12px; }
-.cb-tag-btns { display: flex; gap: 4px; }
+.cb-header-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.cb-tag-btns { display: flex; flex-wrap: wrap; gap: 4px; }
 .cb-tag-btn {
   background: white; border: 1px solid var(--cb-border); color: var(--cb-text-muted);
-  padding: 4px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: inherit;
-  text-transform: uppercase; letter-spacing: .5px; transition: all .2s;
+  padding: 4px 9px; border-radius: 20px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: inherit;
+  text-transform: uppercase; letter-spacing: .5px; transition: all .2s; white-space: nowrap;
 }
 .cb-tag-btn:hover { border-color: var(--cb-text-muted); color: var(--cb-text2); }
 .cb-tag-btn.active-hot { background: rgba(234,0,56,0.08); border-color: rgba(234,0,56,0.3); color: var(--cb-red); }
 .cb-tag-btn.active-followup { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.3); color: var(--cb-amber); }
 .cb-tag-btn.active-resolved { background: rgba(0,168,132,0.08); border-color: rgba(0,168,132,0.3); color: var(--cb-green); }
+.cb-tag-btn.active-collab { background: rgba(139,92,246,0.10); border-color: rgba(139,92,246,0.35); color: #7c3aed; }
 
 /* Mode Toggle */
 .cb-mode-toggle {
@@ -312,8 +315,9 @@
   .cb-left.hidden { display: none; }
   .cb-right.cb-right-inactive { display: none; }
   .cb-btn-back { display: block; }
-  .cb-tag-btns { display: none; }
-  .cb-chat-header { padding: 0 12px; }
+  .cb-tag-btns { display: flex; gap: 4px; }
+  .cb-tag-btn { font-size: 9px; padding: 3px 7px; }
+  .cb-chat-header { padding: 8px 12px; }
   .cb-mode-toggle { padding: 4px 10px; gap: 6px; }
   .cb-bubble { max-width: 85vw; }
   .cb-topbar { padding: 0 12px; }
