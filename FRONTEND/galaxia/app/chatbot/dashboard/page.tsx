@@ -83,7 +83,7 @@ interface DbChatMessage {
     created_at: string;
 }
 
-// Unified session shape used by the UI (merges WhatsApp + website human requests)
+// Unified session shape used by the UI
 interface ChatSession {
     id: string;
     sessionId: string;
@@ -95,11 +95,14 @@ interface ChatSession {
     lastMessage: string;
     lastMessageTime: Date;
     platform: string;
+    botType?: string;
+    websiteScope?: "digital_diaries" | "staycation";
     // Keep DB session_id for API calls
     dbSessionId?: string;
 }
 
 interface Message {
+    id?: number;
     role: "user" | "assistant";
     message: string;
     time: Date;
@@ -121,11 +124,21 @@ function formatMsg(text: string) {
 
 // Map DB session → UI session
 function dbToUiSession(db: DbChatSession): ChatSession {
-    // Route Instagram sessions to their own tab based on phone_number_id
     const isInstagram = db.platform === "instagram";
+    const isWidget = db.platform === "widget" || db.platform === "website" || db.phone_number_id === "widget_id";
     let phoneNumberKey = "digital_diaries";
+    let websiteScope: "digital_diaries" | "staycation" | undefined;
 
-    if (isInstagram) {
+    if (isWidget) {
+        phoneNumberKey = "website";
+        const isDD =
+            db.bot_type === "digital_diaries" ||
+            db.bot_type === "celebration" ||
+            db.session_id.endsWith("_diaries") ||
+            db.session_id.startsWith("web_dd_") ||
+            (Array.isArray(db.tags) && db.tags.includes("dd"));
+        websiteScope = isDD ? "digital_diaries" : "staycation";
+    } else if (isInstagram) {
         // Map IG bot phone_number_ids to their dashboard tab keys
         const igPhoneMap: Record<string, string> = {
             ig_ambrose: "ig_ambrose",
@@ -140,28 +153,44 @@ function dbToUiSession(db: DbChatSession): ChatSession {
     } else if (db.phone_number_id === "1265812873275552" || db.bot_type === "amstel_nest") {
         // Amstel Nest WhatsApp
         phoneNumberKey = "wa_amstelnest";
-    } else if (db.phone_number_id === "1413924248459417" || (db.bot_type === "staycation" && db.platform !== "instagram")) {
+    } else if (db.phone_number_id === "1413924248459417" || db.bot_type === "staycation") {
         // Staycation WhatsApp (Bot 3 - generalized)
         phoneNumberKey = "wa_staycation";
     }
 
+    let displayName = db.display_name || db.customer_phone || db.session_id;
+    if (isWidget && displayName.startsWith("web_")) {
+        const parts = displayName.split("_");
+        const tokenPart = parts[parts.length - 1] || displayName;
+        const shortSuffix = tokenPart.slice(-6).toUpperCase();
+        displayName = `Web Visitor · ${shortSuffix}`;
+    }
+
+    const baseTags = Array.isArray(db.tags) ? db.tags : [];
+    const tags = isWidget
+        ? Array.from(new Set([...baseTags, "website", websiteScope === "digital_diaries" ? "dd" : "staycation"]))
+        : baseTags;
+
     return {
         id: db.session_id,
         sessionId: db.customer_phone,
-        displayName: db.display_name || db.customer_phone,
+        displayName,
         phoneNumberKey,
         mode: db.is_human_active ? "human" : "bot",
-        tags: db.tags || [],
+        tags,
         unread: db.unread_count || 0,
         lastMessage: db.last_message || "",
         lastMessageTime: db.last_message_at ? new Date(db.last_message_at) : new Date(db.created_at),
         platform: db.platform || "whatsapp",
+        botType: db.bot_type,
+        websiteScope,
         dbSessionId: db.session_id,
     };
 }
 
 function dbToUiMessage(db: DbChatMessage): Message {
     return {
+        id: db.id,
         role: db.role,
         message: db.message,
         time: new Date(db.created_at),
@@ -399,6 +428,10 @@ export default function ChatbotDashboard() {
             });
     }, [router]);
 
+    const locallyReadRef = useRef<Map<string, string | null>>(new Map());
+    const sessionsRef = useRef<ChatSession[]>([]);
+    sessionsRef.current = sessions;
+
     // ─── Load chats from bot server ───
     const loadChats = useCallback(async () => {
         try {
@@ -409,55 +442,31 @@ export default function ChatbotDashboard() {
             }
             const data: DbChatSession[] = await res.json();
             if (!Array.isArray(data)) return;
-            const whatsappSessions = data.map(dbToUiSession);
 
-            setSessions(prev => {
-                const webSessions = prev.filter(s => s.id.startsWith("web_"));
-                return [...whatsappSessions, ...webSessions];
+            const dbSessions = data.map(db => {
+                const ui = dbToUiSession(db);
+                if (locallyReadRef.current.has(ui.id)) {
+                    if (ui.unread === 0) {
+                        locallyReadRef.current.delete(ui.id);
+                    } else {
+                        const readTsStr = locallyReadRef.current.get(ui.id);
+                        const readTs = readTsStr ? new Date(readTsStr).getTime() : 0;
+                        const dbTs = db.last_message_at ? new Date(db.last_message_at).getTime() : 0;
+                        if (dbTs > readTs) {
+                            locallyReadRef.current.delete(ui.id);
+                        } else {
+                            ui.unread = 0;
+                        }
+                    }
+                }
+                return ui;
             });
+
+            setSessions(dbSessions);
         } catch (err) {
             console.error("Failed to load chats from bot server:", err);
         }
     }, []);
-
-    // ─── Load website human requests ───
-    const fetchHumanRequests = useCallback(async () => {
-        if (!session) return;
-        try {
-            const res = await fetch("/api/human-requests");
-            if (!res.ok) return;
-            const data = await res.json();
-
-            const nums = session.assignedNumbers || [];
-            const isOwner = session.role === "owner" || session.role === "developer" || isTestViewer || (nums.includes("staycation_1") && nums.includes("digital_diaries"));
-            const canSeeCelebration = isOwner || nums.includes("digital_diaries");
-            const canSeeStaycation = isOwner || nums.includes("staycation_1") || nums.includes("staycation_2");
-
-            const websiteSessions: ChatSession[] = data
-                .filter((req: any) => {
-                    if (req.source === "celebration") return canSeeCelebration;
-                    if (req.source === "staycation") return canSeeStaycation;
-                    return isOwner;
-                })
-                .map((req: any) => ({
-                    id: `web_${req.id}`,
-                    sessionId: req.phone,
-                    displayName: req.phone,
-                    phoneNumberKey: "website",
-                    mode: "human" as const,
-                    tags: ["website", req.source === "celebration" ? "dd" : "staycation"],
-                    unread: req.status === "pending" ? 1 : 0,
-                    lastMessage: `Talk to Human request from ${req.source} page`,
-                    lastMessageTime: new Date(req.createdAt),
-                    platform: "website",
-                }));
-
-            setSessions(prev => {
-                const nonWeb = prev.filter(s => !s.id.startsWith("web_"));
-                return [...nonWeb, ...websiteSessions];
-            });
-        } catch { /* silently fail */ }
-    }, [session]);
 
     // ─── Real-time updates via fast REST polling ───
     // (Vercel serverless doesn't support WebSocket, so we poll the REST API)
@@ -469,7 +478,6 @@ export default function ChatbotDashboard() {
 
         // Initial load
         loadChats();
-        fetchHumanRequests();
         setConnected(true); // Mark connected once we start polling
 
         // Fast polling for chat list (every 5s)
@@ -480,9 +488,12 @@ export default function ChatbotDashboard() {
         // Refresh active chat messages (every 5s)
         const msgPoll = setInterval(async () => {
             const chatId = activeChatRef.current;
-            if (!chatId || chatId.startsWith("web_")) return;
+            if (!chatId) return;
+            const chat = sessionsRef.current.find(s => s.id === chatId);
+            const dbSessionId = chat?.dbSessionId;
+            if (!dbSessionId) return;
             try {
-                const res = await fetch(`${BOT_API_BASE}/api/chats/${chatId}`);
+                const res = await fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(dbSessionId)}`);
                 if (!res.ok) return;
                 const data = await res.json();
                 const uiMessages = (data.messages || []).map(dbToUiMessage);
@@ -494,15 +505,11 @@ export default function ChatbotDashboard() {
             } catch { /* ignore */ }
         }, 5000);
 
-        // Human requests poll (every 30s)
-        const hrPoll = setInterval(fetchHumanRequests, 30000);
-
         return () => {
             clearInterval(chatPoll);
             clearInterval(msgPoll);
-            clearInterval(hrPoll);
         };
-    }, [session, loadChats, fetchHumanRequests]);
+    }, [session, loadChats]);
 
     // ─── Auto-scroll messages ───
     useEffect(() => { msgEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [activeChat, messages]);
@@ -518,16 +525,47 @@ export default function ChatbotDashboard() {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [dropdownOpen]);
 
-    const allowed = (session?.role === "owner" || session?.role === "developer" || isTestViewer) ? Object.keys(PHONE_NUMBERS) : (session?.assignedNumbers || Object.keys(PHONE_NUMBERS));
+    const nums = session?.assignedNumbers || [];
+    const isOwnerOrGlobal = session?.role === "owner" || session?.role === "developer" || isTestViewer;
+    const baseAllowed = isOwnerOrGlobal ? Object.keys(PHONE_NUMBERS) : (session?.assignedNumbers || Object.keys(PHONE_NUMBERS));
+    const canIncludeWebsite =
+        isOwnerOrGlobal ||
+        baseAllowed.includes("website") ||
+        baseAllowed.includes("digital_diaries") ||
+        baseAllowed.includes("staycation_1") ||
+        baseAllowed.includes("staycation_2");
+    const allowed = canIncludeWebsite && !baseAllowed.includes("website")
+        ? [...baseAllowed, "website"]
+        : baseAllowed;
+
+    const canSeeCelebration = isOwnerOrGlobal || nums.includes("digital_diaries");
+    const canSeeStaycation = isOwnerOrGlobal || nums.includes("staycation_1") || nums.includes("staycation_2") || nums.includes("wa_staycation") || nums.includes("wa_amstelnest");
 
     // Memoize filtered sessions for extreme UI speed & low GPU/CPU usage
     const IG_STAYCATION_TABS = new Set(["ig_ambrose", "ig_amstelnest", "ig_laparaiso", "ig_mountview", "ig_heavenlyvilla", "ig_hillview"]);
     const filteredSessions = useCallback((t: string) => {
+        const matchesSearch = (s: ChatSession) => {
+            if (!search) return true;
+            const q = search.toLowerCase();
+            const qCompact = q.replace(/\s+/g, "");
+            return (
+                s.displayName.toLowerCase().includes(q) ||
+                s.displayName.replace(/\s+/g, "").toLowerCase().includes(qCompact) ||
+                s.sessionId.toLowerCase().includes(q) ||
+                s.lastMessage.toLowerCase().includes(q)
+            );
+        };
+
         return sessions.filter(s => {
             if (s.id.startsWith("1015208551685641")) return false;
             if (["917355630009", "919867677811", "7355630009", "9867677811"].includes(s.sessionId)) return false;
 
             if (!allowed.includes(s.phoneNumberKey)) return false;
+            if (s.phoneNumberKey === "website") {
+                const isDD = s.websiteScope === "digital_diaries";
+                if (isDD && !canSeeCelebration) return false;
+                if (!isDD && !canSeeStaycation) return false;
+            }
             // Hide Instagram/dedicated WA sessions from the "All" tab — they have their own tab
             if (t === "all" && (s.phoneNumberKey === "dd_instagram" || s.phoneNumberKey.startsWith("ig_") || s.phoneNumberKey === "wa_amstelnest" || s.phoneNumberKey === "wa_staycation")) return false;
             if (t !== "all" && s.phoneNumberKey !== t) return false;
@@ -540,28 +578,20 @@ export default function ChatbotDashboard() {
                 else if (msgFilter === "collab") passesFilter = s.tags.includes("collab");
                 else passesFilter = s.mode !== "human" && !s.tags.includes("collab"); // "all" pill → bot-only
                 if (!passesFilter) return false;
-                if (search) {
-                    const q = search.toLowerCase();
-                    return s.displayName.toLowerCase().includes(q) || s.sessionId.includes(q) || s.lastMessage.toLowerCase().includes(q);
-                }
-                return true;
+                return matchesSearch(s);
             }
 
             // Default filter for non-IG tabs
             if (msgFilter === "human" && s.mode !== "human") return false;
             if (msgFilter === "collab" && !s.tags.includes("collab")) return false;
-            if (search) {
-                const q = search.toLowerCase();
-                return s.displayName.toLowerCase().includes(q) || s.sessionId.includes(q) || s.lastMessage.toLowerCase().includes(q);
-            }
-            return true;
+            return matchesSearch(s);
         }).sort((a, b) => {
             // Pin human-mode chats to top
             if (a.mode === "human" && b.mode !== "human") return -1;
             if (a.mode !== "human" && b.mode === "human") return 1;
             return b.lastMessageTime.getTime() - a.lastMessageTime.getTime();
         });
-    }, [sessions, allowed, search, msgFilter]);
+    }, [sessions, allowed, search, msgFilter, canSeeCelebration, canSeeStaycation]);
 
     // ─── Open chat — load messages from API ───
     const openChat = async (id: string) => {
@@ -571,28 +601,28 @@ export default function ChatbotDashboard() {
         const chat = sessions.find(s => s.id === id);
         if (!chat) return;
 
-        // Mark read locally (only for authorized accounts, not test viewer)
+        // Mark read locally immediately (only for authorized accounts, not test viewer)
         if (!isTestViewer) {
+            locallyReadRef.current.set(id, chat.lastMessageTime ? chat.lastMessageTime.toISOString() : null);
             setSessions(prev => prev.map(s => s.id === id ? { ...s, unread: 0 } : s));
         }
 
-        // For WhatsApp chats, load messages from bot server
         if (chat.dbSessionId) {
             try {
-                const res = await fetch(`${BOT_API_BASE}/api/chats/${chat.dbSessionId}`);
+                // Mark read on server in parallel (not sequentially after GET)
+                if (!isTestViewer) {
+                    fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(chat.dbSessionId)}/read`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: "{}",
+                    }).catch(err => console.error("Failed to mark read:", err));
+                }
+
+                const res = await fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(chat.dbSessionId)}`);
                 if (res.ok) {
                     const data = await res.json();
                     const uiMessages = (data.messages || []).map(dbToUiMessage);
                     setMessages(prev => ({ ...prev, [id]: uiMessages }));
-                }
-
-                // Mark read on server (only for authorized accounts, not test viewer)
-                if (!isTestViewer) {
-                    await fetch(`${BOT_API_BASE}/api/chats/${chat.dbSessionId}/read`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: "{}",
-                    });
                 }
             } catch (err) {
                 console.error("Failed to load chat messages:", err);
@@ -607,15 +637,19 @@ export default function ChatbotDashboard() {
         const toMark = visibleSessions.filter(s => s.mode === "bot" && s.unread > 0);
         if (toMark.length === 0) return;
 
-        // Optimistic UI update
-        const idsToMark = new Set(toMark.map(s => s.id));
+        // Optimistic UI update + record locally so 5s chatPoll never reverts it
+        const idsToMark = new Set<string>();
+        for (const s of toMark) {
+            idsToMark.add(s.id);
+            locallyReadRef.current.set(s.id, s.lastMessageTime ? s.lastMessageTime.toISOString() : null);
+        }
         setSessions(prev => prev.map(s => idsToMark.has(s.id) ? { ...s, unread: 0 } : s));
 
         // Background API calls
         await Promise.all(toMark.map(async (chat) => {
             if (chat.dbSessionId) {
                 try {
-                    await fetch(`${BOT_API_BASE}/api/chats/${chat.dbSessionId}/read`, {
+                    await fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(chat.dbSessionId)}/read`, {
                         method: "PATCH",
                         headers: { "Content-Type": "application/json" },
                         body: "{}",
@@ -678,36 +712,50 @@ export default function ChatbotDashboard() {
         }
     };
 
-    // ─── Send message — call bot server API (sends to WhatsApp too) ───
+    // ─── Send message — call bot server API (sends to WA/IG or saves for website widget) ───
     const sendMessage = async () => {
         if (isTestViewer || !msgInput.trim() || !activeChat || sending) return;
         const text = msgInput.trim();
         const chat = sessions.find(s => s.id === activeChat);
         if (!chat) return;
+        const targetSessionId = chat.dbSessionId || chat.id;
 
         setMsgInput("");
         setSending(true);
 
-        if (chat.dbSessionId) {
-            try {
-                await fetch(`${BOT_API_BASE}/api/chats/${chat.dbSessionId}/send`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ message: text }),
-                });
-                // Polling will pick up the new message
-            } catch (err) {
-                console.error("Failed to send message:", err);
-                setMsgInput(text); // Restore on failure
+        try {
+            const res = await fetch(`${BOT_API_BASE}/api/chats/${encodeURIComponent(targetSessionId)}/send`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ message: text }),
+            });
+            if (!res.ok) {
+                throw new Error(`Send failed (${res.status})`);
             }
-        } else {
-            // Website human requests — local only
-            const newMsg: Message = { role: "assistant", message: text, time: new Date(), isHuman: true };
-            setMessages(prev => ({ ...prev, [activeChat]: [...(prev[activeChat] || []), newMsg] }));
-            setSessions(prev => prev.map(s => s.id === activeChat ? { ...s, lastMessage: text, lastMessageTime: new Date() } : s));
+            const saved: DbChatMessage = await res.json();
+            const uiMsg = dbToUiMessage(saved);
+            setMessages(prev => {
+                const existing = prev[activeChat] || [];
+                const duplicate = existing.some(
+                    m => (uiMsg.id && m.id === uiMsg.id) || (m.role === uiMsg.role && m.message === uiMsg.message && Math.abs(m.time.getTime() - uiMsg.time.getTime()) < 5000)
+                );
+                if (duplicate) return prev;
+                return { ...prev, [activeChat]: [...existing, uiMsg] };
+            });
+            setSessions(prev => prev.map(s =>
+                s.id === activeChat
+                    ? { ...s, lastMessage: uiMsg.message, lastMessageTime: uiMsg.time }
+                    : s
+            ));
+            if (locallyReadRef.current.has(activeChat)) {
+                locallyReadRef.current.set(activeChat, uiMsg.time.toISOString());
+            }
+        } catch (err) {
+            console.error("Failed to send message:", err);
+            setMsgInput(text); // Restore on failure
+        } finally {
+            setSending(false);
         }
-
-        setSending(false);
     };
 
     const handleLogout = () => {

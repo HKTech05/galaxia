@@ -618,6 +618,9 @@ app.post("/api/chats/:sessionId/send", async (req, res) => {
       const igToken = igTokenMap[session.bot_type] || process.env.INSTAGRAM_TOKEN;
       console.log(`[Admin Send] Sending to Instagram user ${session.customer_phone} (bot: ${session.bot_type})`);
       await sendInstagramText(session.customer_phone, message.trim(), igToken);
+    } else if (session.platform === "widget" || session.platform === "website" || session.phone_number_id === "widget_id") {
+      // Website widget session — already saved to chat_messages & emitted via io.emit("new_message")
+      console.log(`[Admin Send] Website widget reply saved for ${sessionId}`);
     } else if (WHATSAPP_LIVE) {
       // WhatsApp session — send via WhatsApp Cloud API (unchanged)
       const { sendChatResponse } = require("./utils/whatsapp");

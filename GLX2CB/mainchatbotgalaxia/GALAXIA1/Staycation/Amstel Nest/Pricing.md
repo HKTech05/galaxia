@@ -43,11 +43,15 @@ Amstel Nest features 14 Standard Cottages and 1 Family Cottage with private indo
 - **2 Sharing**: 1 Standard Cottage = 2 Adults
 - **3 Sharing**: 1 Standard Cottage = 3 Adults (Base rate + 1 Extra Adult *₹2,000*)
 
-## Flat ₹1,500 Group Discount (Standard Units Only - CONDITIONAL)
-- **Group Discount Rule**: For group bookings of **6 or more people** booking Standard Cottages, a **flat ₹1,500 discount** applies.
-- **CRITICAL CONDITION FOR BOT**: DO NOT display or mention this discount text by default! Provide this information ONLY if the customer explicitly asks/requests for a discount.
-- **Discount Booking Number**: To claim this discount when booking, guests MUST call **+91 99877 34458** (`tel:+919987734458`).
-- *Note*: No other Galaxia property offers discounts (rates are already fair). For groups larger than 8 people asking for extra discounts, direct them to call the booking number.
+## Staycation Weekday ₹500 Full-Day Discount Rule (Staycation Only - CONDITIONAL)
+- **Scope & Eligibility**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — NEVER Digital Diaries. Applies ONLY to **full-day / overnight stays** (does **NOT** apply to half-day stays) on **Monday to Thursday (Mon–Thu)** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
+- **CRITICAL CONDITION FOR BOT (2nd Ask Trigger ONLY)**: Never mention or offer this discount proactively unless the customer explicitly asks for a discount **2 or more times**.
+  - **1st ask**: Politely decline without mentioning the ₹500 offer (*"Our listed prices are already our best available rates."*).
+  - **2nd+ ask without travel dates**: Pressurize/ask the guest to share their travel/check-in dates first before checking if any offer applies.
+  - **2nd+ ask with confirmed non-prime Mon–Thu full-day stay**: Grant a **flat ₹500 weekday discount** ONLY by giving them the booking phone number to call and avail during office hours (**10 AM to 8 PM**):
+    - **Amstel Nest** (or Amstel Nest specific inquiry): **+91 99877 34458** (`tel:+919987734458`)
+    - **All Other Staycation Properties** / general Staycation inquiry without Amstel Nest selected: **+91 81695 19564** (`tel:+918169519564`)
+  - If dates are Fri–Sun, prime/festive dates, or a half-day stay, the discount does NOT apply.
 
 ---
 ## Related Notes & Navigation

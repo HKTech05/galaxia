@@ -187,22 +187,71 @@ const menuTree: Record<string, MenuNode> = {
    CHATBOT COMPONENT
    ═══════════════════════════════════════════════ */
 
+const CELEBRATION_WELCOME =
+    "🎬 Welcome to Digital Diaries!\n\nPremium private cinema screenings in Wadala. Ask me about packages, screen slots, availability, add-ons, or bookings!";
+const STAYCATION_WELCOME =
+    "👋 Welcome to Galaxia Staycations!\n\nI can help with Villa details, live availability, pricing across all Karjat properties, policies & bookings. Ask me anything!";
+
+const CELEBRATION_STARTER_OPTIONS = [
+    { label: "🎥 Movie Time", value: "movie_time" },
+    { label: "🎉 Celebration Packs", value: "deco_screens" },
+    { label: "❓ FAQs & Support", value: "faqs_celebration" },
+    { label: "👤 Talk to a Human", value: "human" },
+];
+
+const STAYCATION_STARTER_OPTIONS = [
+    { label: "🏡 Properties & Pricing", value: "staycation_properties" },
+    { label: "📅 Check Availability", value: "staycation_availability" },
+    { label: "📍 Location & Rules", value: "staycation_rules" },
+    { label: "👤 Talk to a Human", value: "human" },
+];
+
+const STAYCATION_POST_REPLY_OPTIONS = [
+    { label: "🏡 Properties & Pricing", value: "staycation_properties" },
+    { label: "📅 Check Availability", value: "staycation_availability" },
+    { label: "👤 Talk to a Human", value: "human" },
+];
+
+function getVisitorSessionInfo(celebration: boolean) {
+    const storageKey = celebration ? "dd_web_chat_session" : "stay_web_chat_session";
+    const prefix = celebration ? "web_dd_" : "web_stay_";
+    const suffix = celebration ? "_diaries" : "_staycation";
+    let sid = typeof window !== "undefined" ? sessionStorage.getItem(storageKey) : null;
+    if (!sid) {
+        sid = prefix + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+        if (typeof window !== "undefined") {
+            sessionStorage.setItem(storageKey, sid);
+        }
+    }
+    const serverId = sid.endsWith(suffix) ? sid : `${sid}${suffix}`;
+    return { sid, serverId };
+}
+
 export default function FloatingChatbot() {
     const pathname = usePathname();
     const [isOpen, setIsOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
     const [messages, setMessages] = useState<{ role: "bot" | "user"; text: string; link?: string }[]>([]);
     const [currentOptions, setCurrentOptions] = useState<{ label: string; value: string; description?: string }[]>([]);
-    const [navStack, setNavStack] = useState<string[]>([]);
     const [isTyping, setIsTyping] = useState(false);
     const [hasInit, setHasInit] = useState(false);
     const [waitingForPhone, setWaitingForPhone] = useState(false);
     const [phoneInput, setPhoneInput] = useState("");
     const [phoneSubmitting, setPhoneSubmitting] = useState(false);
+    const [webSessionId, setWebSessionId] = useState<string>("");
+    const [serverSessionId, setServerSessionId] = useState<string>("");
+    const [userInputText, setUserInputText] = useState<string>("");
+
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const lastSyncedCountRef = useRef<number>(0);
+    const inFlightRef = useRef<boolean>(false);
+    const initializingRef = useRef<boolean>(false);
+    const sessionEpochRef = useRef<number>(0);
 
     useEffect(() => setMounted(true), []);
-    useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, currentOptions, isTyping]);
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages, currentOptions, isTyping]);
 
     // Determine botType + visibility from pathname
     const isCelebration = pathname?.startsWith("/celebration");
@@ -210,161 +259,280 @@ export default function FloatingChatbot() {
     const isAdmin = pathname?.startsWith("/admin") || pathname?.startsWith("/login");
     const shouldShow = (isCelebration || isStaycation) && !isAdmin;
     const botType = isCelebration ? "celebration" : "staycation";
-    const rootNode = `${botType}_main`;
+    const aiBotType = isCelebration ? "digital_diaries" : "staycation";
 
-    // Reset chat when switching between celebration/staycation
+    // Reset chat & re-bind sessionStorage key when switching between celebration/staycation
     useEffect(() => {
-        if (shouldShow) {
-            setMessages([]);
-            setCurrentOptions([]);
-            setNavStack([]);
-            setHasInit(false);
-            setIsOpen(false);
+        if (!shouldShow) return;
+        sessionEpochRef.current += 1;
+        setMessages([]);
+        setCurrentOptions([]);
+        setHasInit(false);
+        setIsOpen(false);
+        setWaitingForPhone(false);
+        setPhoneInput("");
+        setUserInputText("");
+        setIsTyping(false);
+        lastSyncedCountRef.current = 0;
+        inFlightRef.current = false;
+        initializingRef.current = false;
+        if (typeof window !== "undefined") {
+            const { sid, serverId } = getVisitorSessionInfo(!!isCelebration);
+            setWebSessionId(sid);
+            setServerSessionId(serverId);
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [botType]);
+    }, [botType, shouldShow]);
 
-    const navigateTo = useCallback((nodeKey: string) => {
-        const node = menuTree[nodeKey];
-        if (!node) {
-            const fallback = menuTree[rootNode];
-            setMessages(prev => [...prev, { role: "bot", text: fallback.message, link: fallback.link }]);
-            setCurrentOptions(fallback.options || []);
-            return;
-        }
+    const showWelcome = useCallback((celebration: boolean) => {
+        setMessages([{ role: "bot", text: celebration ? CELEBRATION_WELCOME : STAYCATION_WELCOME }]);
+        setCurrentOptions(celebration ? CELEBRATION_STARTER_OPTIONS : STAYCATION_STARTER_OPTIONS);
+    }, []);
+
+    const hydrateOrInit = useCallback(async () => {
+        if (initializingRef.current) return;
+        initializingRef.current = true;
+        const epoch = sessionEpochRef.current;
+        const celebration = !!isCelebration;
+        const { sid, serverId } = getVisitorSessionInfo(celebration);
+        setWebSessionId(sid);
+        setServerSessionId(serverId);
         setIsTyping(true);
-        setTimeout(() => {
-            setIsTyping(false);
-            setMessages(prev => [...prev, { role: "bot", text: node.message, link: node.link }]);
-            setCurrentOptions(node.options || []);
-        }, 400);
-    }, [rootNode]);
+
+        try {
+            const res = await fetch(`/bot/api/chats/${encodeURIComponent(serverId)}`);
+            if (epoch !== sessionEpochRef.current) return;
+            if (res.ok) {
+                const data = await res.json();
+                if (epoch !== sessionEpochRef.current) return;
+                const dbMsgs = Array.isArray(data?.messages) ? data.messages : [];
+                if (dbMsgs.length > 0) {
+                    lastSyncedCountRef.current = dbMsgs.length;
+                    setMessages(
+                        dbMsgs.map((m: { role: string; message: string }) => ({
+                            role: m.role === "user" ? "user" : "bot",
+                            text: m.message,
+                        }))
+                    );
+                    const isHumanActive = !!data.session?.is_human_active;
+                    setCurrentOptions(
+                        isHumanActive
+                            ? [BACK_TO_MENU]
+                            : celebration
+                            ? CELEBRATION_STARTER_OPTIONS
+                            : STAYCATION_STARTER_OPTIONS
+                    );
+                    return;
+                }
+            }
+            lastSyncedCountRef.current = 0;
+            showWelcome(celebration);
+        } catch {
+            if (epoch !== sessionEpochRef.current) return;
+            lastSyncedCountRef.current = 0;
+            showWelcome(celebration);
+        } finally {
+            if (epoch === sessionEpochRef.current) {
+                setIsTyping(false);
+                initializingRef.current = false;
+                setHasInit(true);
+            }
+        }
+    }, [isCelebration, showWelcome]);
+
+    // Live 4-second polling while popup is open so human replies from dashboard appear live
+    useEffect(() => {
+        if (!isOpen || !hasInit || !serverSessionId || !shouldShow) return;
+        const epoch = sessionEpochRef.current;
+
+        const pollMessages = async () => {
+            if (initializingRef.current || inFlightRef.current) return;
+            try {
+                const res = await fetch(`/bot/api/chats/${encodeURIComponent(serverSessionId)}`);
+                if (!res.ok || epoch !== sessionEpochRef.current) return;
+                const data = await res.json();
+                if (epoch !== sessionEpochRef.current) return;
+                const dbMsgs = Array.isArray(data?.messages) ? data.messages : [];
+                if (dbMsgs.length > lastSyncedCountRef.current) {
+                    const newMsgs = dbMsgs
+                        .slice(lastSyncedCountRef.current)
+                        .map((m: { role: string; message: string }) => ({
+                            role: (m.role === "user" ? "user" : "bot") as "user" | "bot",
+                            text: m.message,
+                        }));
+                    lastSyncedCountRef.current = dbMsgs.length;
+                    if (newMsgs.length > 0) {
+                        setMessages(prev => [...prev, ...newMsgs]);
+                    }
+                }
+            } catch {
+                /* silently fail on poll */
+            }
+        };
+
+        pollMessages();
+        const interval = setInterval(pollMessages, 4000);
+        return () => clearInterval(interval);
+    }, [isOpen, hasInit, serverSessionId, shouldShow]);
 
     const handleToggle = () => {
         const opening = !isOpen;
         setIsOpen(opening);
         if (opening && !hasInit) {
-            setHasInit(true);
-            navigateTo(rootNode);
+            hydrateOrInit();
         }
     };
-
-    const [webSessionId, setWebSessionId] = useState<string>("");
-    const [userInputText, setUserInputText] = useState<string>("");
-
-    useEffect(() => {
-        if (typeof window !== "undefined") {
-            let sid = sessionStorage.getItem("dd_web_chat_session");
-            if (!sid) {
-                sid = "web_dd_" + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
-                sessionStorage.setItem("dd_web_chat_session", sid);
-            }
-            setWebSessionId(sid);
-        }
-    }, []);
 
     const sendAiMessage = async (text: string) => {
         if (!text.trim() || isTyping) return;
         const userText = text.trim();
+        const epoch = sessionEpochRef.current;
+        const celebration = !!isCelebration;
+        const activeInfo = webSessionId
+            ? { sid: webSessionId, serverId: serverSessionId || `${webSessionId}${celebration ? "_diaries" : "_staycation"}` }
+            : getVisitorSessionInfo(celebration);
+
+        if (!webSessionId) setWebSessionId(activeInfo.sid);
+        if (!serverSessionId) setServerSessionId(activeInfo.serverId);
+
         setUserInputText("");
         setMessages(prev => [...prev, { role: "user", text: userText }]);
         setCurrentOptions([]);
         setIsTyping(true);
+        inFlightRef.current = true;
 
         try {
             const res = await fetch("/bot/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    user: webSessionId || `web_dd_${Date.now()}`,
+                    user: activeInfo.sid,
                     message: userText,
-                    botType: "digital_diaries"
-                })
+                    botType: aiBotType,
+                }),
             });
+
+            if (epoch !== sessionEpochRef.current) return;
 
             if (res.ok) {
                 const data = await res.json();
+                if (epoch !== sessionEpochRef.current) return;
+                if (data.sessionId && data.sessionId !== serverSessionId) {
+                    setServerSessionId(data.sessionId);
+                }
                 setIsTyping(false);
-                setMessages(prev => [...prev, { role: "bot", text: data.message || "Thank you for reaching out!" }]);
-                
-                if (data.message?.includes("Human mode") || data.message?.includes("connect with you shortly")) {
-                    setCurrentOptions([BACK_TO_MENU]);
+
+                if (data.humanModeSkipped) {
+                    // Human mode is active — user message was saved on server; admin will reply live
+                    lastSyncedCountRef.current += 1;
+                    setCurrentOptions([]);
                 } else {
-                    setCurrentOptions([
-                        { label: "🎥 Movie Time", value: "movie_time" },
-                        { label: "🎉 Celebration Packs", value: "deco_screens" },
-                        { label: "❓ FAQs & Support", value: "faqs_celebration" },
-                    ]);
+                    const replyText = data.message || "Thank you for reaching out!";
+                    lastSyncedCountRef.current += 2;
+                    setMessages(prev => [...prev, { role: "bot", text: replyText }]);
+
+                    if (replyText.includes("Human mode") || replyText.includes("connect with you shortly")) {
+                        setCurrentOptions([BACK_TO_MENU]);
+                    } else if (celebration) {
+                        setCurrentOptions(CELEBRATION_STARTER_OPTIONS);
+                    } else {
+                        setCurrentOptions(STAYCATION_POST_REPLY_OPTIONS);
+                    }
                 }
             } else {
                 setIsTyping(false);
                 setMessages(prev => [...prev, { role: "bot", text: "Something went wrong. Please try again." }]);
             }
         } catch (err) {
+            if (epoch !== sessionEpochRef.current) return;
             console.error("Failed to send AI message:", err);
             setIsTyping(false);
             setMessages(prev => [...prev, { role: "bot", text: "Connection error. Please check your internet connection." }]);
+        } finally {
+            if (epoch === sessionEpochRef.current) {
+                inFlightRef.current = false;
+            }
         }
     };
 
     const handleOptionClick = (opt: { label: string; value: string }) => {
-        if (isCelebration) {
-            // Send option click as text query to Digital Diaries AI Chatbot V2
-            if (opt.value === "human") {
-                setWaitingForPhone(true);
-                setMessages(prev => [...prev, { role: "user", text: opt.label }, { role: "bot", text: "👤 Talk to a Human\n\nPlease share your phone number and our team will connect with you shortly." }]);
-                setCurrentOptions([]);
-            } else {
-                sendAiMessage(opt.label);
-            }
+        if (opt.value === "human") {
+            setWaitingForPhone(true);
+            setMessages(prev => [
+                ...prev,
+                { role: "user", text: opt.label },
+                { role: "bot", text: "👤 Talk to a Human\n\nPlease share your phone number and our team will connect with you shortly." },
+            ]);
+            setCurrentOptions([]);
             return;
         }
 
-        // Staycation Menu Bot logic (Unswitched)
-        setMessages(prev => [...prev, { role: "user", text: opt.label }]);
-        setCurrentOptions([]);
-
         if (opt.value === "main") {
-            setNavStack([]);
             setWaitingForPhone(false);
-            navigateTo(rootNode);
-        } else if (opt.value === "back") {
-            const newStack = [...navStack];
-            const prev = newStack.pop() || rootNode;
-            setNavStack(newStack);
-            setWaitingForPhone(false);
-            navigateTo(prev);
-        } else if (opt.value === "human") {
-            setNavStack(prev => [...prev, opt.value]);
-            setWaitingForPhone(true);
-            navigateTo("human");
-        } else {
-            setNavStack(prev => [...prev, opt.value]);
-            navigateTo(opt.value);
+            setMessages(prev => [
+                ...prev,
+                { role: "user", text: opt.label },
+                { role: "bot", text: isCelebration ? CELEBRATION_WELCOME : STAYCATION_WELCOME },
+            ]);
+            setCurrentOptions(isCelebration ? CELEBRATION_STARTER_OPTIONS : STAYCATION_STARTER_OPTIONS);
+            return;
         }
+
+        sendAiMessage(opt.label);
     };
 
     const handlePhoneSubmit = async () => {
         const cleaned = phoneInput.replace(/\s+/g, "");
-        if (cleaned.length < 10) return;
+        if (cleaned.length < 10 || phoneSubmitting) return;
+
+        const epoch = sessionEpochRef.current;
+        const celebration = !!isCelebration;
+        const activeInfo = webSessionId
+            ? { sid: webSessionId, serverId: serverSessionId || `${webSessionId}${celebration ? "_diaries" : "_staycation"}` }
+            : getVisitorSessionInfo(celebration);
+
+        if (!webSessionId) setWebSessionId(activeInfo.sid);
+        if (!serverSessionId) setServerSessionId(activeInfo.serverId);
+
         setPhoneSubmitting(true);
         setMessages(prev => [...prev, { role: "user", text: cleaned }]);
-        try {
-            await fetch("/api/human-requests", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ phone: cleaned, source: botType }),
-            });
-        } catch { /* silently fail */ }
         setWaitingForPhone(false);
         setPhoneInput("");
-        setPhoneSubmitting(false);
         setIsTyping(true);
-        setTimeout(() => {
-            setIsTyping(false);
-            setMessages(prev => [...prev, { role: "bot", text: "✅ Thank you! Our team will connect with you shortly." }]);
-            setCurrentOptions([BACK_TO_MENU]);
-        }, 500);
+        inFlightRef.current = true;
+
+        let confirmText = "✅ Thank you! Our team will connect with you shortly.";
+        try {
+            const res = await fetch("/bot/chat", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    user: activeInfo.sid,
+                    message: cleaned,
+                    botType: aiBotType,
+                    action: "human_escalate",
+                    phone: cleaned,
+                }),
+            });
+            if (res.ok && epoch === sessionEpochRef.current) {
+                const data = await res.json();
+                if (data.sessionId && data.sessionId !== serverSessionId) {
+                    setServerSessionId(data.sessionId);
+                }
+                if (data.message) confirmText = data.message;
+                lastSyncedCountRef.current += 2;
+            }
+        } catch {
+            /* keep optimistic confirmation */
+        } finally {
+            if (epoch === sessionEpochRef.current) {
+                inFlightRef.current = false;
+                setPhoneSubmitting(false);
+                setIsTyping(false);
+                setMessages(prev => [...prev, { role: "bot", text: confirmText }]);
+                setCurrentOptions([BACK_TO_MENU]);
+            }
+        }
     };
 
     if (!shouldShow || !mounted) return null;
@@ -435,8 +603,8 @@ export default function FloatingChatbot() {
                         </div>
                     )}
 
-                    {/* Text input for AI Chat on Digital Diaries */}
-                    {isCelebration && !waitingForPhone && (
+                    {/* Text input for AI Chat on Digital Diaries & Staycation */}
+                    {(isCelebration || isStaycation) && !waitingForPhone && (
                         <div className="bg-white border-t border-[#eaeaea] px-3 py-2.5 shrink-0 flex items-center gap-2">
                             <input
                                 type="text"

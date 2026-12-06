@@ -450,8 +450,8 @@ writeFile(`${stayPath}/Ambrose/Pricing.md`, `
 
 Ambrose is a themed private pool villa resort containing:
 - **Take-1** (Bollywood Theme)
-- **Alta** (Rustic Countryside Theme)
-- **Santorini** (Greek Theme)
+- **Alta** (Rustic Countryside Theme — 2 Bedrooms, No living room)
+- **Santorini** (Greek Theme — 2 Bedrooms, No living room)
 - **Bamboosa** (Bali Premium Theme)
 - **Cypress** (Machan Theme)
 
@@ -484,14 +484,22 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 writeFile(`${stayPath}/Ambrose/Amenities.md`, `
 # Ambrose Villas Amenities
 
-## Standard Theme Villa Configuration (Take-1 / Alta / Santorini)
-- 1 King Bedroom
-- 1 Sofa Cum Bed Room
+## *TAKE-1* (Bollywood Theme) Configuration
+- 1 room with sofa cum bed
+- 1 room with king size bed
+- 1 SMART TV
+- 2 Air Conditioners
 - 2 Washrooms
-- Private Pool
-- Garden Seating
-- 2 Air Conditioners (AC)
-- Smart TV
+- 1 Private pool
+- 1 Garden sitting area
+
+## *ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired) Configuration
+- 2 Bedrooms (No living room)
+- 1 SMART TV
+- 2 Air Conditioners
+- 2 Washrooms
+- 1 Private pool
+- 1 Garden sitting area
 
 ## Bamboosa (Bali Theme) Configuration
 - 2 King Bedrooms

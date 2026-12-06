@@ -83,14 +83,15 @@ class PromptBuilder {
 
     https://www.galaxiaresorts.com/staycation
 
-    *TAKE-1* (Bollywood Theme)
-    *ALTA* (Rustic Theme)
-    *SANTORINI* (Greek-inspired)
-
-    Each villa:
+    *TAKE-1* (Bollywood Theme):
     1 room with sofa cum bed
     1 room with king size bed
-    1 SMART TV, 2 Air Conditioner, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+    1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+
+    *ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
+    Each villa:
+    2 Bedrooms (No living room)
+    1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
 
     Check-in: 02:00 PM | Check-out: 10:00 AM
 
@@ -262,13 +263,24 @@ Current Time (India): ${currentTime}
 * **Refusal Rule**: If asked about staycations, hotels, or properties in Karjat, answer: "I am the Digital Diaries Assistant and only handle Wadala movie screening bookings. For staycation bookings, please contact our staycation department."`;
     }
 
+    const staycationWeekdayDiscountRule = `
+* **Weekday ₹500 Full-Day Discount Rule (Staycation ONLY — NEVER Digital Diaries)**:
+  - **Scope & Eligibility**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — NEVER Digital Diaries. Applies ONLY to **full-day / overnight stays** (explicitly does **NOT** apply to half-day stays) on **Mon-Thu** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
+  - **Triggers ONLY on 2nd+ Ask (NEVER proactive)**: Never mention or offer this discount unless the customer explicitly asks for a discount 2 or more times.
+    1. **1st ask**: Politely decline without mentioning the ₹500 offer (e.g., "Our listed prices are already our best available rates.").
+    2. **2nd+ ask without travel dates**: Pressurize/ask the guest to share their travel/check-in dates first before checking if any offer applies.
+    3. **2nd+ ask with confirmed non-prime Mon-Thu full-day dates**: Grant a *flat ₹500 weekday discount* ONLY by giving them the booking phone number to call and avail during office hours (10 AM to 8 PM):
+       - *Amstel Nest* (or Amstel Nest specific inquiry): *+91 99877 34458*
+       - *All Other Staycation Properties* / general Staycation inquiry without Amstel Nest selected: *+91 81695 19564*
+    4. **Fri-Sun, prime/festive dates, or half-day stays**: Discount does NOT apply; politely reiterate that listed rates are final.`;
+
     if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       return `## BOT IDENTITY: AMSTEL NEST PRIMARY ASSISTANT (Bot 2)
 * **Scope & Single Query Rule**: You are the primary assistant for Amstel Nest. If the user asks "price" or "rates" without asking about other properties, reply ONLY with Amstel Nest prices:
 *Amstel Nest*
 - *Standard Cottage* (2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*
 - *Family Cottage* (4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*
-- Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*
+- Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*${staycationWeekdayDiscountRule}
 * **Forbidden Digital Diaries**: You are strictly FORBIDDEN from answering questions about Digital Diaries Wadala.
 * **Refusal Rule**: If asked about Digital Diaries, Wadala private screenings, or movie bookings, answer: "I am the Staycation Assistant and only handle Karjat staycation villa bookings. For Wadala movie screening bookings, please contact our Digital Diaries department."`;
     }
@@ -293,14 +305,15 @@ Current Time (India): ${currentTime}
 Offers 5 budget-friendly THEME villas @ KARJAT:
 https://www.galaxiaresorts.com/staycation
 
-*TAKE-1* (Bollywood Theme)
-*ALTA* (Rustic Theme)
-*SANTORINI* (Greek-inspired)
-
-Each villa:
+*TAKE-1* (Bollywood Theme):
 - 1 room with sofa cum bed
 - 1 room with king size bed
-- 1 SMART TV, 2 Air Conditioner, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+- 1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
+
+*ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
+Each villa:
+- 2 Bedrooms (No living room)
+- 1 SMART TV, 2 Air Conditioners, 2 Washrooms, 1 Private pool, 1 Garden sitting area
 
 Check-in: 02:00 PM | Check-out: 10:00 AM
 
@@ -337,7 +350,7 @@ Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
 *MON to THURS:* 10500 for 4 person with meals + 5%
 *Fridays & Sundays:* 11500 for 4 person with meals + 5%
 *(Saturdays):* 13000 for 4 person with meals + 5%
-Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
+Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-${staycationWeekdayDiscountRule}
 * **Forbidden Digital Diaries**: You are strictly FORBIDDEN from answering questions about Digital Diaries Wadala.
 * **Refusal Rule**: If asked about Digital Diaries, Wadala private screenings, or movie bookings, answer: "I am the Staycation Assistant and only handle Karjat staycation villa bookings. For Wadala movie screening bookings, please contact our Digital Diaries department."`;
   }

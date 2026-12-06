@@ -88,6 +88,20 @@ async function saveMessage(sessionId, role, message, isHuman = false) {
 
 /* ── Chat List ─────────────────────────────────────────── */
 
+const CHAT_LIST_BASE_WHERE = `
+  COALESCE(phone_number_id, '') NOT IN ('1015208551685641', 'test_phone_id')
+  AND customer_phone NOT IN ('917355630009', '919867677811', '7355630009', '9867677811')
+  AND (
+    platform IN ('widget', 'website')
+    OR phone_number_id = 'widget_id'
+    OR (
+      session_id NOT LIKE '%_diaries'
+      AND session_id NOT LIKE '%_amstel'
+      AND session_id NOT LIKE '%_staycation'
+    )
+  )
+`;
+
 /**
  * Get all chat sessions, sorted by last message time.
  * Optionally filter by phone_number_id.
@@ -99,13 +113,9 @@ async function getChats(phoneNumberId = null) {
   if (phoneNumberId) {
     query = `
       SELECT id, session_id, customer_phone, display_name, phone_number_id, bot_type, platform, is_human_active, tags, unread_count, last_message, last_message_at, created_at, updated_at
-      FROM chat_sessions 
+      FROM chat_sessions
       WHERE phone_number_id = $1
-        AND phone_number_id != '1015208551685641'
-        AND customer_phone NOT IN ('917355630009', '919867677811', '7355630009', '9867677811')
-        AND session_id NOT LIKE '%_diaries'
-        AND session_id NOT LIKE '%_amstel'
-        AND session_id NOT LIKE '%_staycation'
+        AND ${CHAT_LIST_BASE_WHERE}
       ORDER BY last_message_at DESC NULLS LAST
       LIMIT 200`;
     params = [phoneNumberId];
@@ -114,15 +124,11 @@ async function getChats(phoneNumberId = null) {
       WITH ranked_sessions AS (
         SELECT id, session_id, customer_phone, display_name, phone_number_id, bot_type, platform, is_human_active, tags, unread_count, last_message, last_message_at, created_at, updated_at,
                ROW_NUMBER() OVER (
-                 PARTITION BY phone_number_id 
+                 PARTITION BY phone_number_id
                  ORDER BY last_message_at DESC NULLS LAST
                ) as rn
         FROM chat_sessions
-        WHERE phone_number_id != '1015208551685641'
-          AND customer_phone NOT IN ('917355630009', '919867677811', '7355630009', '9867677811')
-          AND session_id NOT LIKE '%_diaries'
-          AND session_id NOT LIKE '%_amstel'
-          AND session_id NOT LIKE '%_staycation'
+        WHERE ${CHAT_LIST_BASE_WHERE}
       )
       SELECT id, session_id, customer_phone, display_name, phone_number_id, bot_type, platform, is_human_active, tags, unread_count, last_message, last_message_at, created_at, updated_at
       FROM ranked_sessions
@@ -190,6 +196,39 @@ async function getSession(sessionId) {
   return result.rows[0] || null;
 }
 
+/**
+ * Escalate a website widget session to human mode with a formatted phone display name.
+ */
+async function escalateWidgetSession(sessionId, phone, extraTags = []) {
+  const rawPhone = String(phone || "").trim();
+  const digits = rawPhone.replace(/\D/g, "");
+  const formattedDisplay =
+    digits.length === 10
+      ? formatPhone(`91${digits}`)
+      : digits.length === 12 && digits.startsWith("91")
+      ? formatPhone(digits)
+      : formatPhone(rawPhone);
+
+  const existing = await getSession(sessionId);
+  if (!existing) return null;
+
+  const existingTags = Array.isArray(existing.tags) ? existing.tags : [];
+  const scopeTag = (existing.bot_type === "digital_diaries" || existing.bot_type === "celebration") ? "dd" : "staycation";
+  const mergedTags = Array.from(new Set([...existingTags, "website", scopeTag, ...extraTags].filter(Boolean)));
+
+  const result = await pool.query(
+    `UPDATE chat_sessions
+     SET display_name = $2,
+         is_human_active = true,
+         tags = $3::jsonb,
+         updated_at = NOW()
+     WHERE session_id = $1
+     RETURNING *`,
+    [sessionId, formattedDisplay || existing.display_name, JSON.stringify(mergedTags)]
+  );
+  return result.rows[0] || null;
+}
+
 /* ── Helpers ───────────────────────────────────────────── */
 
 function formatPhone(phone) {
@@ -210,4 +249,5 @@ module.exports = {
   updateTags,
   markRead,
   getSession,
+  escalateWidgetSession,
 };

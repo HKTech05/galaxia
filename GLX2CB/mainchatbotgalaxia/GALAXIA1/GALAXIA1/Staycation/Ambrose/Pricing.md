@@ -5,15 +5,20 @@ Offers 5 budget-friendly THEME villas @ KARJAT:
 
 https://www.galaxiaresorts.com/staycation
 
-*TAKE-1* (Bollywood Theme)
-*ALTA* (Rustic Theme)
-*SANTORINI* (Greek-inspired)
-
-Each villa:
+*TAKE-1* (Bollywood Theme):
 1 room with sofa cum bed
 1 room with king size bed
 1 SMART TV,
-2 Air Conditioner
+2 Air Conditioners
+2 Washrooms
+1 Private pool
+1 Garden sitting area
+
+*ALTA* (Rustic Theme) & *SANTORINI* (Greek-inspired):
+Each villa:
+2 Bedrooms (No living room)
+1 SMART TV,
+2 Air Conditioners
 2 Washrooms
 1 Private pool
 1 Garden sitting area

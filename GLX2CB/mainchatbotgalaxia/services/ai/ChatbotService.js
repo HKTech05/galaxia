@@ -16,9 +16,128 @@ const PROPERTY_BOT_CONFIG = {
   la_paraiso: { name: "La Paraiso", slug: "la-paraiso", phone: "+91 81695 19564", phoneTel: "tel:+918169519564", greeting: "Hi! \u{1F44B} Welcome to *La Paraiso* Karjat \u2014 a private villa with 25x10ft outdoor pool & gazebo! To check availability and pricing, please share:\n1. Check-in Date\n2. Check-out Date\n3. Total Number of Guests (Adults & Children)" },
 };
 
+const PROPERTY_SLUG_TO_NAME = {
+  "amstel-nest": "Amstel Nest",
+  "ambrose": "Ambrose Villas",
+  "la-paraiso": "La Paraiso",
+  "heavenly-villa": "Heavenly Villa",
+  "hill-view": "Hill View",
+  "mount-view": "Mount View",
+};
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const STATIC_PRIME_MONTH_DAYS = new Set(["08-14", "08-15", "10-02", "10-03", "12-25", "12-31", "01-01"]);
+
 function isPropertyBot(type) { return !!PROPERTY_BOT_CONFIG[type]; }
+function isDigitalDiariesBot(type) {
+  return type === "digital_diaries" || type === "diaries" || type === "bot1" || type === "celebration";
+}
 function isStaycationBot(type) {
   return type === "amstel_nest" || type === "amstel" || type === "bot2" || type === "staycation" || type === "bot3" || isPropertyBot(type);
+}
+
+function addDaysUTC(dateStr, days) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().split("T")[0];
+}
+
+function isPrimeOrFestiveDate(dateStr, dbOverrideDates) {
+  if (dbOverrideDates && dbOverrideDates.has(dateStr)) return true;
+  const mmdd = dateStr.slice(5);
+  if (STATIC_PRIME_MONTH_DAYS.has(mmdd)) return true;
+  if (dateStr >= "2026-11-06" && dateStr <= "2026-11-14") return true;
+  return false;
+}
+
+function evaluateStayNights(checkInDate, checkOutDate, dbOverrideDates) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkInDate || "")) return [];
+  const safeCheckOut = (/^\d{4}-\d{2}-\d{2}$/.test(checkOutDate || "") && checkOutDate > checkInDate)
+    ? checkOutDate
+    : addDaysUTC(checkInDate, 1);
+
+  const nights = [];
+  let cur = checkInDate;
+  let guard = 0;
+  while (cur < safeCheckOut && guard < 30) {
+    const [y, m, d] = cur.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    const dow = dt.getUTCDay();
+    const dayName = WEEKDAY_NAMES[dow];
+    const isMonToThu = dow >= 1 && dow <= 4;
+    const isPrime = isPrimeOrFestiveDate(cur, dbOverrideDates);
+    nights.push({
+      date: cur,
+      dayName,
+      isMonToThu,
+      isPrime,
+      isEligible: isMonToThu && !isPrime,
+    });
+    cur = addDaysUTC(cur, 1);
+    guard++;
+  }
+  return nights;
+}
+
+function detectDiscountIntent(text) {
+  const isCouponCodeAsk = /\b(coupon(\s*code)?|promo(\s*code)?|discount\s*code|voucher(\s*code)?|referral\s*code)\b/i.test(text);
+  const textWithoutCoupon = text
+    .replace(/\b(?:coupon|promo|discount|voucher|referral)\s*codes?\b|\b(?:coupons?|vouchers?)\b/gi, " ")
+    .trim();
+  const isDiscountAsk =
+    /\b(discounts?|bargain(?:ing)?|negotiat(?:e|ing|ion)|best\s+price|final\s+price|best\s+rate|final\s+rate|last\s+price|better\s+price|lower\s+price|less\s+price|best\s+deal|reduce\s+(?:the\s+)?price|price\s+reduction|cheaper|concession|kam\s+kar(?:o|do|oge|na)?|thoda\s+(?:sa\s+)?kam|kuch\s+kam|kam\s+me(?:in)?|thoda\s+less|kuch\s+less|less\s+kar(?:o|do)?|kam\s+ho(?:ga|\s+jayega|\s+sakta)?|discount\s+milega|off\s+milega|price\s+kam|rate\s+kam)\b/i.test(textWithoutCoupon) ||
+    /\b(?:\d+\s*%?\s*off|(?:any|some)\s+off)\b/i.test(textWithoutCoupon) ||
+    /\b(?:any|some|special|best|good|current|active|running|koi|kuch)\s+offers?\b/i.test(textWithoutCoupon) ||
+    /\boffers?\s+(?:available|hai|milega|chahiye|please|pls|on\s+(?:stay|booking|price|rate|rooms?|villas?|cottages?)|for\s+(?:stay|booking|us|group))\b/i.test(textWithoutCoupon) ||
+    /\b(?:give|have|got|get|is\s+there)\s+(?:any\s+|an\s+|some\s+)?offers?\b/i.test(textWithoutCoupon) ||
+    /^(?:any\s+)?offers?\??$/i.test(textWithoutCoupon);
+  const isHalfDayInquiry = /\bhalf[\s-]*days?\b/i.test(text);
+  return { isCouponCodeAsk, isDiscountAsk, isHalfDayInquiry };
+}
+
+function toPropertySlug(str) {
+  if (!str) return null;
+  const s = str.toLowerCase();
+  if (s.includes("amstel")) return "amstel-nest";
+  if (s.includes("ambrose")) return "ambrose";
+  if (s.includes("paraiso")) return "la-paraiso";
+  if (s.includes("heavenly")) return "heavenly-villa";
+  if (s.includes("hill")) return "hill-view";
+  if (s.includes("mount")) return "mount-view";
+  return s.replace(/\s+/g, "-");
+}
+
+function resolveEffectiveProperty(textLower, cleanType, state, intent = null) {
+  let propSlug = intent?.propertySlug || toPropertySlug(state?.activeProperty) || null;
+  let subPropSlug = intent?.subPropertySlug || state?.subProperty || null;
+
+  if (textLower.includes("santorini")) { propSlug = "ambrose"; subPropSlug = "santorini"; }
+  else if (/\balta\b/.test(textLower)) { propSlug = "ambrose"; subPropSlug = "alta"; }
+  else if (/\btake[-\s]?1\b/.test(textLower) || textLower.includes("bollywood")) { propSlug = "ambrose"; subPropSlug = "take-1"; }
+  else if (textLower.includes("bamboosa")) { propSlug = "ambrose"; subPropSlug = "bamboosa"; }
+  else if (textLower.includes("cypress") || textLower.includes("machan")) { propSlug = "ambrose"; subPropSlug = "cypress"; }
+  else if (textLower.includes("ambrose")) { propSlug = "ambrose"; }
+  else if (textLower.includes("la paraiso") || textLower.includes("paraiso")) { propSlug = "la-paraiso"; subPropSlug = null; }
+  else if (textLower.includes("heavenly")) { propSlug = "heavenly-villa"; subPropSlug = null; }
+  else if (textLower.includes("mount view")) { propSlug = "mount-view"; subPropSlug = null; }
+  else if (textLower.includes("hill view")) { propSlug = "hill-view"; subPropSlug = null; }
+  else if (textLower.includes("amstel")) { propSlug = "amstel-nest"; }
+  else if (textLower.includes("family cottage") || /\bfamily\b/.test(textLower)) { propSlug = "amstel-nest"; subPropSlug = "family-cottage"; }
+  else if (textLower.includes("standard cottage") || /\bstandard\b/.test(textLower)) { propSlug = "amstel-nest"; subPropSlug = "standard-cottage"; }
+
+  if (propSlug === "amstel-nest") {
+    if (textLower.includes("family cottage") || /\bfamily\b/.test(textLower)) subPropSlug = "family-cottage";
+    else if (textLower.includes("standard cottage") || /\bstandard\b/.test(textLower)) subPropSlug = "standard-cottage";
+  }
+
+  if (!propSlug && (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2")) {
+    propSlug = "amstel-nest";
+  }
+  if (!propSlug && isPropertyBot(cleanType)) {
+    propSlug = PROPERTY_BOT_CONFIG[cleanType].slug;
+  }
+
+  return { effectivePropSlug: propSlug, effectiveSubPropSlug: subPropSlug };
 }
 
 const CACHE_FILE = path.resolve(__dirname, "../../data/faq_cache.json");
@@ -109,7 +228,7 @@ class ChatbotService {
     
     // Fast exit for simple greetings or non-date messages (0ms latency optimization)
     const isSimpleMsg = ["hi", "hii", "hello", "hey", "namaste", "start", "menu", "human", "collab", "price", "pricing", "rates"].includes(textLower);
-    const containsDateNumber = /\b(\d{1,2}(st|nd|rd|th)?|today|aaj|ajj|tomorrow|kal|kall|monday|tuesday|wednesday|thursday|friday|saturday|sunday|july|august|september|slot|slots|booking|available|free|khali|night|nights|raat|din|days?)\b/i.test(textLower);
+    const containsDateNumber = /\b(\d{1,2}(st|nd|rd|th)?|today|aaj|ajj|tomorrow|kal|kall|parso|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|weekend|weekday|week|check[\s-]?in|check[\s-]?out|slot|slots|booking|available|free|khali|night|nights|raat|din|days?)\b/i.test(textLower);
 
     if (isSimpleMsg || (!containsDateNumber && textLower.length < 20)) {
       return null;
@@ -190,6 +309,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           cost: 0,
           retrievedChunksCount: 0,
           cached: false,
+          sessionId: cleanSessionId,
           humanModeSkipped: true
         };
       }
@@ -213,7 +333,9 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         cost: 0,
         retrievedChunksCount: 0,
         cached: false,
-        messageId: savedMsg.id
+        messageId: savedMsg.id,
+        sessionId: cleanSessionId,
+        humanModeSkipped: false
       };
     }
 
@@ -233,30 +355,35 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         cost: 0,
         retrievedChunksCount: 0,
         cached: false,
-        messageId: savedMsg.id
+        messageId: savedMsg.id,
+        sessionId: cleanSessionId,
+        humanModeSkipped: false
       };
     }
 
     const cleanType = (botType || "").toLowerCase();
     const textLower = textTrimmed.toLowerCase();
+    const isStaycation = isStaycationBot(cleanType);
+    const { isCouponCodeAsk, isDiscountAsk, isHalfDayInquiry } = detectDiscountIntent(textTrimmed);
+    const isDiscountOrCoupon = isDiscountAsk || isCouponCodeAsk;
 
     // Check Auto / Rickshaw Transport Contact Query Across Bot 2 & Bot 3
     const rickshawRegex = /\b(auto|rickshaw|auto\s*number|rickshaw\s*number|auto\s*contact|rickshaw\s*contact|auto\s*mil\s*jayega|station\s*se\s*auto|cab\s*number|driver\s*number)\b/i;
-    if (isStaycationBot(cleanType) && rickshawRegex.test(textTrimmed)) {
+    if (isStaycation && rickshawRegex.test(textTrimmed)) {
       const rickshawMsg = "Yes, autos and rickshaws are readily available at Karjat station (approx 30-40 minutes distance to the property). You can contact local rickshaw driver Mahesh: +91 92847 96472 (tel:+919284796472).";
       await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
       const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, rickshawMsg);
-      return { reply: rickshawMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+      return { reply: rickshawMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
     }
 
     // Check Phone Call Request for Amstel Nest (Bot 2) & Staycation (Bot 3)
     if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       const callRegex = /\b(call|phone|calling|contact\s*number|phone\s*number|call\s*number|call\s*kare|call\s*karu|call\s*par|talk\s*on\s*call|speak\s*on\s*call)\b/i;
-      if (callRegex.test(textTrimmed)) {
+      if (!isDiscountOrCoupon && callRegex.test(textTrimmed)) {
         const callMsg = "For verbal inquiries or booking assistance for Amstel Nest Karjat, you can call us directly on: +91 99877 34458 (tel:+919987734458).";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, callMsg);
-        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
 
       // Check Bot 2 Generalized Price Inquiry (price, rates, no just say price)
@@ -265,7 +392,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         const generalPriceMsg = "Amstel Nest Standard Cottage (per night, 2 adults + meals):\n- Mon-Thu: *₹4,950*\n- Fri/Sun: *₹5,950*\n- Saturday: *₹6,950*\n- 2 Oct (Prime Date): *₹6,950*\n- 3 Oct (Prime Date): *₹7,950*\n\nFamily Cottage (4 adults + meals):\n- Mon-Thu: *₹9,000*\n- Fri/Sun: *₹10,000*\n- Saturday: *₹12,000*\n- 2 Oct (Prime Date): *₹11,000*\n- 3 Oct (Prime Date): *₹13,000*\n\nExtra adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, under 5 free. All prices excl. 5% GST.\n\nSecurity deposit is *₹2,000* (refundable), payable at check-in via Cash or UPI. It is not included in the stay price.";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, generalPriceMsg);
-        return { reply: generalPriceMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: generalPriceMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
 
       // Check Bot 2 Greeting / Dot / Booking Intent Flow (hi, ., hello, booking, book, etc.)
@@ -274,25 +401,25 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         const greetingMsg = "Hi! 👋 Welcome to Amstel Nest! To check cottage availability and rates for your stay, please let me know:\n1. Check-in Date\n2. Check-out Date\n3. Total Number of Guests (Adults & Children)";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, greetingMsg);
-        return { reply: greetingMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: greetingMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
     } else if (cleanType === "staycation" || cleanType === "bot3") {
       const callRegex = /\b(call|phone|calling|contact\s*number|phone\s*number|call\s*number|call\s*kare|call\s*karu|call\s*par|talk\s*on\s*call|speak\s*on\s*call)\b/i;
-      if (callRegex.test(textTrimmed)) {
+      if (!isDiscountOrCoupon && callRegex.test(textTrimmed)) {
         const callMsg = "For verbal inquiries or booking assistance for Galaxia Karjat Staycation Villas, you can call us directly on: +91 81695 19564 (tel:+918169519564).";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, callMsg);
-        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
     } else if (isPropertyBot(cleanType)) {
       const propConfig = PROPERTY_BOT_CONFIG[cleanType];
       // Call handler for property bots
       const callRegex = /\b(call|phone|calling|contact\s*number|phone\s*number|call\s*number|call\s*kare|call\s*karu|call\s*par|talk\s*on\s*call|speak\s*on\s*call)\b/i;
-      if (callRegex.test(textTrimmed)) {
+      if (!isDiscountOrCoupon && callRegex.test(textTrimmed)) {
         const callMsg = `For verbal inquiries or booking assistance for ${propConfig.name}, you can call us directly on: ${propConfig.phone} (${propConfig.phoneTel}).`;
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, callMsg);
-        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: callMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
 
       // Greeting handler for property bots
@@ -301,7 +428,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         const greetingMsg = propConfig.greeting;
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
         const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, greetingMsg);
-        return { reply: greetingMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+        return { reply: greetingMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
       }
     }
 
@@ -312,14 +439,14 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       const queryMsg = `If you have an existing booking and have questions about it, please reply with your:\n1. *Booking Name*\n2. *Booking ID*\n3. *Phone Number*\n\nI will verify your reservation details for you. Please note that for any booking modifications or date changes, you will need to call our booking team at ${bookingPhoneNum}.`;
       await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
       const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, queryMsg);
-      return { reply: queryMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id };
+      return { reply: queryMsg, latency: Date.now() - startTime, tokenUsage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, cost: 0, retrievedChunksCount: 0, cached: false, messageId: savedMsg.id, sessionId: cleanSessionId, humanModeSkipped: false };
     }
 
     // Strict Regex Scoping with Word Boundaries
     const staycationRegex = /\b(stay|vacation|staycations?|resorts?|hotels?|cottages?|villas?|karjat|amstel|ambrose|paraiso|la\s*paraiso|heavenly|mount\s*view|hill\s*view|santorini|alta|take-?1|bamboosa|cypress)\b/i;
     const diariesRegex = /\b(sandy|cine\s*love|park\s*n\s*watch|baywatch|love\s*nest|wadala|movie\s*time|celebration|screen|screens|digital\s*diaries)\b/i;
 
-    if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1") {
+    if (isDigitalDiariesBot(cleanType)) {
       if (staycationRegex.test(textTrimmed) && !diariesRegex.test(textTrimmed)) {
         const refusalMsg = "I am the Digital Diaries Assistant and only handle Wadala movie screening bookings. For staycation/resort bookings, please visit our staycation contact page for all details and contact numbers: https://www.galaxiaresorts.com/staycation/contact";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
@@ -331,10 +458,12 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           cost: 0,
           retrievedChunksCount: 0,
           cached: false,
-          messageId: savedMsg.id
+          messageId: savedMsg.id,
+          sessionId: cleanSessionId,
+          humanModeSkipped: false
         };
       }
-    } else if (isStaycationBot(cleanType)) {
+    } else if (isStaycation) {
       if (diariesRegex.test(textTrimmed) && !staycationRegex.test(textTrimmed)) {
         const refusalMsg = "I am the Staycation Assistant and only handle Karjat staycation villa bookings. For Wadala movie screening bookings, please contact our Digital Diaries department.";
         await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
@@ -346,17 +475,22 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           cost: 0,
           retrievedChunksCount: 0,
           cached: false,
-          messageId: savedMsg.id
+          messageId: savedMsg.id,
+          sessionId: cleanSessionId,
+          humanModeSkipped: false
         };
       }
     }
 
-    // 1. Exact Match Cache Check (Bypass for date/availability queries)
-    const dateIndicators = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "month", "date", "calendar", "check", "avail", "free", "from", "to", "tomorrow", "today", "weekend", "stay", "night", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-    const isDateQuery = dateIndicators.some(ind => textLower.includes(ind));
+    // 1. Exact Match Cache Check (Bypass for date, discount, or coupon queries)
+    const dateIndicators = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "month", "date", "calendar", "check", "avail", "free", "from", "to", "tomorrow", "today", "weekend", "weekday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "parso", "stay", "night", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    const dateWordRegex = /\b(kal|kall|aaj|ajj|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/i;
+    const isDateQuery = dateIndicators.some(ind => textLower.includes(ind)) || dateWordRegex.test(textLower);
+    const preState = isStaycation ? await conversationService.getSessionState(cleanSessionId) : null;
+    const bypassCache = isDateQuery || isDiscountOrCoupon || Boolean(preState?.awaitingDateForDiscount);
 
     const cacheKey = this.getCacheKey(botType, textTrimmed);
-    if (!isDateQuery && configManager.get("CACHE_ENABLED") && this.cache[cacheKey]) {
+    if (!bypassCache && configManager.get("CACHE_ENABLED") && this.cache[cacheKey]) {
       console.log(`[ChatbotService] Cache hit for query: "${textTrimmed}"`);
       const cachedReply = this.cache[cacheKey];
       
@@ -371,14 +505,16 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         cost: 0,
         retrievedChunksCount: 0,
         cached: true,
-        messageId: savedMsg.id
+        messageId: savedMsg.id,
+        sessionId: cleanSessionId,
+        humanModeSkipped: false
       };
     }
 
     // 2. Anti-Bogus Filter
     if (configManager.get("BOGUS_FILTER_ENABLED") && this.isBogusQuery(textTrimmed)) {
       let refusalMsg = "";
-      if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1") {
+      if (isDigitalDiariesBot(cleanType)) {
         refusalMsg = "I am the Digital Diaries Assistant for Wadala movie screening bookings. How can I help you with your booking today?";
       } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
         refusalMsg = "I am the Staycation Assistant for Amstel Nest and Karjat villa bookings. How can I help you with your booking today?";
@@ -396,14 +532,16 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         cost: 0,
         retrievedChunksCount: 0,
         cached: false,
-        messageId: savedMsg.id
+        messageId: savedMsg.id,
+        sessionId: cleanSessionId,
+        humanModeSkipped: false
       };
     }
 
     // 3. Resolve bot configuration & RAG allowed categories
     // Bot 1: Diaries. Bot 2: Amstel/Staycation. Bot 3: Staycation.
     let allowedCategories = [];
-    if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1") {
+    if (isDigitalDiariesBot(cleanType)) {
       allowedCategories = ["Digital Diaries", "General"];
     } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       allowedCategories = [
@@ -473,7 +611,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     // Always load and prepend Bot Operational Rules from vault if available
     try {
       const vaultRoot = knowledgeService.vaultPath;
-      const rulesSubPath = (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1")
+      const rulesSubPath = isDigitalDiariesBot(cleanType)
         ? "Digital Diaries/Bot Operational Rules.md"
         : "Staycation/General/Bot Operational Rules.md";
       const rulesPath = path.resolve(vaultRoot, rulesSubPath);
@@ -523,7 +661,8 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 
     // Perform Date Intent Extraction & Calendar Check
     const textLowerCheck = textTrimmed.toLowerCase();
-    if (isDateQuery || dateIndicators.some(ind => textLowerCheck.includes(ind))) {
+    let extractedIntent = null;
+    if (isDateQuery) {
       let summary = "";
       try {
         const histObj = await conversationService.getMessagesForPrompt(cleanSessionId);
@@ -537,24 +676,22 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 
       console.log(`[ChatbotService] Extracting date intent from query: "${textTrimmed}"`);
       const intent = await this.extractIntent(textTrimmed, summary, cleanType);
+      extractedIntent = intent;
       if (intent) {
         console.log(`[ChatbotService] Extracted intent:`, JSON.stringify(intent));
 
         // Update entity state dynamically
         const stateUpdates = {};
         if (intent.propertySlug) {
-          const propMap = {
-            "amstel-nest": "Amstel Nest",
-            "ambrose": "Ambrose Villas",
-            "la-paraiso": "La Paraiso",
-            "heavenly-villa": "Heavenly Villa",
-            "hill-view": "Hill View",
-            "mount-view": "Mount View"
-          };
-          stateUpdates.activeProperty = propMap[intent.propertySlug] || intent.propertySlug;
+          stateUpdates.activeProperty = PROPERTY_SLUG_TO_NAME[intent.propertySlug] || intent.propertySlug;
         }
         if (intent.subPropertySlug) stateUpdates.subProperty = intent.subPropertySlug;
-        if (intent.checkInDate || intent.ddBookingDate) stateUpdates.checkInDate = intent.checkInDate || intent.ddBookingDate;
+        if (intent.checkInDate || intent.ddBookingDate) {
+          stateUpdates.checkInDate = intent.checkInDate || intent.ddBookingDate;
+          if (!intent.checkOutDate && intent.checkInDate && /^\d{4}-\d{2}-\d{2}$/.test(intent.checkInDate)) {
+            stateUpdates.checkOutDate = addDaysUTC(intent.checkInDate, 1);
+          }
+        }
         if (intent.checkOutDate) stateUpdates.checkOutDate = intent.checkOutDate;
         if (intent.customerName) stateUpdates.customerName = intent.customerName;
         if (intent.customerPhone) stateUpdates.customerPhone = intent.customerPhone;
@@ -567,53 +704,14 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         // Fetch refreshed session entity state
         const updatedState = await conversationService.getSessionState(cleanSessionId);
 
-        // Helper to convert property display name to slug
-        const toSlug = (str) => {
-          if (!str) return null;
-          const s = str.toLowerCase();
-          if (s.includes("amstel")) return "amstel-nest";
-          if (s.includes("ambrose")) return "ambrose";
-          if (s.includes("paraiso")) return "la-paraiso";
-          if (s.includes("heavenly")) return "heavenly-villa";
-          if (s.includes("hill")) return "hill-view";
-          if (s.includes("mount")) return "mount-view";
-          return s.replace(/\s+/g, "-");
-        };
-
         // Determine effective property & sub-property from intent, user query, or entity state
-        let effectivePropSlug = intent.propertySlug || toSlug(updatedState.activeProperty);
-        let effectiveSubPropSlug = intent.subPropertySlug || updatedState.subProperty || null;
-
-        // Keyword overrides from user query text
-        if (textLowerCheck.includes("santorini")) { effectivePropSlug = "ambrose"; effectiveSubPropSlug = "santorini"; }
-        else if (textLowerCheck.includes("alta")) { effectivePropSlug = "ambrose"; effectiveSubPropSlug = "alta"; }
-        else if (textLowerCheck.includes("take-1") || textLowerCheck.includes("take 1") || textLowerCheck.includes("bollywood")) { effectivePropSlug = "ambrose"; effectiveSubPropSlug = "take-1"; }
-        else if (textLowerCheck.includes("bamboosa")) { effectivePropSlug = "ambrose"; effectiveSubPropSlug = "bamboosa"; }
-        else if (textLowerCheck.includes("cypress") || textLowerCheck.includes("machan")) { effectivePropSlug = "ambrose"; effectiveSubPropSlug = "cypress"; }
-        else if (textLowerCheck.includes("family cottage") || textLowerCheck.includes("family")) { effectivePropSlug = "amstel-nest"; effectiveSubPropSlug = "family-cottage"; }
-        else if (textLowerCheck.includes("standard cottage") || textLowerCheck.includes("standard")) { effectivePropSlug = "amstel-nest"; effectiveSubPropSlug = "standard-cottage"; }
-        else if (textLowerCheck.includes("la paraiso") || textLowerCheck.includes("paraiso")) { effectivePropSlug = "la-paraiso"; }
-        else if (textLowerCheck.includes("heavenly")) { effectivePropSlug = "heavenly-villa"; }
-        else if (textLowerCheck.includes("mount view")) { effectivePropSlug = "mount-view"; }
-        else if (textLowerCheck.includes("hill view")) { effectivePropSlug = "hill-view"; }
-
-        // Default property if botType is amstel_nest
-        if (!effectivePropSlug && (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2")) {
-          effectivePropSlug = "amstel-nest";
-        }
-        // Default property for Instagram property bots
-        if (!effectivePropSlug && isPropertyBot(cleanType)) {
-          effectivePropSlug = PROPERTY_BOT_CONFIG[cleanType].slug;
-        }
+        const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState, intent);
 
         const effectiveCheckIn = intent.checkInDate || updatedState.checkInDate;
-        let effectiveCheckOut = intent.checkOutDate || updatedState.checkOutDate;
+        let effectiveCheckOut = intent.checkOutDate || (intent.checkInDate ? null : updatedState.checkOutDate);
 
-        if (effectiveCheckIn && (!effectiveCheckOut || effectiveCheckOut === effectiveCheckIn)) {
-          // UTC-safe: add 1 day without timezone drift
-          const [y, m, d] = effectiveCheckIn.split("-").map(Number);
-          const nextDay = new Date(Date.UTC(y, m - 1, d + 1));
-          effectiveCheckOut = nextDay.toISOString().split("T")[0];
+        if (effectiveCheckIn && (!effectiveCheckOut || effectiveCheckOut <= effectiveCheckIn)) {
+          effectiveCheckOut = addDaysUTC(effectiveCheckIn, 1);
         }
 
         // Perform Staycation Availability check across ALL properties if checkIn date is identified
@@ -643,7 +741,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         else if (textLowerCheck.includes("baywatch") || textLowerCheck.includes("love nest") || textLowerCheck.includes("lovenest")) effectiveScreenSlug = "baywatch";
 
         const effectiveDDDate = intent.ddBookingDate || intent.checkInDate || updatedState.checkInDate;
-        const isDDBot = cleanType === "digital_diaries" || cleanType === "celebration" || intent.isDiariesQuery;
+        const isDDBot = isDigitalDiariesBot(cleanType) || intent.isDiariesQuery;
 
         if (effectiveDDDate && (effectiveScreenSlug || isDDBot)) {
           if (effectiveScreenSlug) {
@@ -669,9 +767,9 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       }
 
     } else {
-      // Intent extraction returned null — still try DD availability from saved entity state
+      // Intent extraction skipped — still try DD availability from saved entity state
       const updatedState = await conversationService.getSessionState(cleanSessionId);
-      const isDDBot = cleanType === "digital_diaries" || cleanType === "celebration";
+      const isDDBot = isDigitalDiariesBot(cleanType);
       const savedDDDate = updatedState.checkInDate;
 
       if (savedDDDate && isDDBot) {
@@ -693,6 +791,19 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         }
         dynamicContext += `### REAL-TIME LIVE DATABASE CALENDAR AVAILABILITY (ALL DIGITAL DIARIES SCREENS FOR ${savedDDDate}${ddHour ? ` at ${ddHour}:00` : ''}):\n${JSON.stringify(allAvail, null, 2)}\n*CRITICAL INSTRUCTION FOR AI*: Use the above live database availability check to answer slot availability. List exact available slots for the screens!\n\n`;
       }
+    }
+
+    // Deterministic Staycation Weekday ₹500 Discount Tracking & Evaluation (Staycation bots ONLY)
+    if (isStaycation) {
+      dynamicContext += await this.evaluateStaycationDiscount({
+        cleanSessionId,
+        cleanType,
+        textLower,
+        preState,
+        extractedIntent,
+        isDiscountAsk,
+        isHalfDayInquiry,
+      });
     }
 
     // Fetch active general offers to inject if user asks for discounts/offers
@@ -723,6 +834,9 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 
     // 9. Save Messages in Database
     await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
+    if (entityState) {
+      await conversationService.updateSessionState(cleanSessionId, entityState);
+    }
     const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, cleanReplyText);
 
     // 9b. Write last request debug telemetry
@@ -745,8 +859,8 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       console.warn("[ChatbotService] Failed to save debug logs:", debugErr.message);
     }
 
-    // 10. Cache Response if it was a high-scoring semantic question (and NOT a date query)
-    if (!isDateQuery && configManager.get("CACHE_ENABLED") && textTrimmed.length > 5 && textTrimmed.length < 50) {
+    // 10. Cache Response if it was a high-scoring semantic question (and NOT a date, discount, or coupon query)
+    if (!bypassCache && configManager.get("CACHE_ENABLED") && textTrimmed.length > 5 && textTrimmed.length < 50) {
       this.cache[cacheKey] = cleanReplyText;
       this.saveCache();
     }
@@ -758,8 +872,128 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       cost: aiResult.cost,
       retrievedChunksCount: searchRes.matches.length,
       cached: false,
-      messageId: savedMsg.id
+      messageId: savedMsg.id,
+      sessionId: cleanSessionId,
+      humanModeSkipped: false
     };
+  }
+
+  async evaluateStaycationDiscount({
+    cleanSessionId,
+    cleanType,
+    textLower,
+    preState,
+    extractedIntent,
+    isDiscountAsk,
+    isHalfDayInquiry,
+  }) {
+    if (!isStaycationBot(cleanType)) return "";
+
+    const newlyExtractedCheckInDate = extractedIntent?.checkInDate || null;
+    const shouldEvaluate = isDiscountAsk || (Boolean(preState?.awaitingDateForDiscount) && Boolean(newlyExtractedCheckInDate));
+    if (!shouldEvaluate) return "";
+
+    const prevCount = Number(preState?.discountAskCount || 0);
+    const nextDiscountAskCount = isDiscountAsk ? prevCount + 1 : prevCount;
+    if (nextDiscountAskCount <= 0) return "";
+
+    const latestState = await conversationService.getSessionState(cleanSessionId);
+    const { effectivePropSlug } = resolveEffectiveProperty(textLower, cleanType, latestState, extractedIntent);
+    const effectivePropDisplay = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || latestState?.activeProperty || "Not specified";
+
+    const effectiveCheckIn = extractedIntent?.checkInDate || latestState?.checkInDate || null;
+    const effectiveCheckOut = extractedIntent?.checkOutDate || (extractedIntent?.checkInDate ? null : latestState?.checkOutDate) || null;
+
+    const isAmstelBot = cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2";
+    const isAmstelProp = effectivePropSlug === "amstel-nest" || (latestState?.activeProperty || "").toLowerCase().includes("amstel");
+    const discountPhone = (isAmstelBot || isAmstelProp) ? "+91 99877 34458" : "+91 81695 19564";
+    const discountPhoneTel = (isAmstelBot || isAmstelProp) ? "tel:+919987734458" : "tel:+918169519564";
+
+    const stateUpdates = { discountAskCount: nextDiscountAskCount };
+    if (effectivePropSlug && PROPERTY_SLUG_TO_NAME[effectivePropSlug] && PROPERTY_SLUG_TO_NAME[effectivePropSlug] !== latestState?.activeProperty) {
+      stateUpdates.activeProperty = PROPERTY_SLUG_TO_NAME[effectivePropSlug];
+    }
+
+    let status = "";
+    let detailsBlock = "";
+
+    if (nextDiscountAskCount === 1) {
+      status = "REJECT_FIRST_ASK";
+      stateUpdates.awaitingDateForDiscount = false;
+      detailsBlock =
+        `- Instruction: Answer any date/rate/availability question if asked, and politely decline the discount request WITHOUT mentioning any ₹500 offer, future discount, or asking them to ask again (e.g., "Our listed rates are already the best available value.").`;
+    } else if (isHalfDayInquiry) {
+      status = "INELIGIBLE_HALF_DAY";
+      stateUpdates.awaitingDateForDiscount = false;
+      detailsBlock =
+        `- Check-in Date: ${effectiveCheckIn || "Not specified"}\n` +
+        `- Property: ${effectivePropDisplay}\n` +
+        `- Instruction: Explain clearly that the ₹500 weekday discount applies to *full-day (overnight) stays only*, not half-day stays.`;
+    } else if (!effectiveCheckIn) {
+      status = "PRESSURIZE_FOR_DATES_FIRST";
+      stateUpdates.awaitingDateForDiscount = true;
+      detailsBlock =
+        `- Check-in Date: Not provided yet\n` +
+        `- Property: ${effectivePropDisplay}\n` +
+        `- Instruction: Ask the customer to share their exact check-in and check-out dates first, since rates and any applicable offers depend strictly on the dates. Do NOT mention or promise any ₹500 discount before checking their dates.`;
+    } else {
+      let dbOverrideDates = new Set();
+      try {
+        const { pool } = require("../db");
+        const overrideRes = await pool.query(
+          "SELECT DISTINCT TO_CHAR(override_date, 'YYYY-MM-DD') AS d FROM property_pricing WHERE override_date IS NOT NULL AND is_active = true"
+        );
+        dbOverrideDates = new Set(overrideRes.rows.map(r => r.d).filter(Boolean));
+      } catch (dbErr) {
+        console.warn("[ChatbotService] Prime date lookup failed (using static prime dates):", dbErr.message);
+      }
+
+      const nights = evaluateStayNights(effectiveCheckIn, effectiveCheckOut, dbOverrideDates);
+      if (nights.length === 0) {
+        status = "PRESSURIZE_FOR_DATES_FIRST";
+        stateUpdates.awaitingDateForDiscount = true;
+        detailsBlock =
+          `- Check-in Date: Not valid / not confirmed yet\n` +
+          `- Property: ${effectivePropDisplay}\n` +
+          `- Instruction: Ask the customer to share their exact check-in and check-out dates first, since rates and any applicable offers depend strictly on the dates. Do NOT mention or promise any ₹500 discount yet.`;
+      } else {
+        stateUpdates.awaitingDateForDiscount = false;
+        const eligibleNights = nights.filter(n => n.isEligible);
+        const ineligibleNights = nights.filter(n => !n.isEligible);
+        const safeOut = (/^\d{4}-\d{2}-\d{2}$/.test(effectiveCheckOut || "") && effectiveCheckOut > effectiveCheckIn)
+          ? effectiveCheckOut
+          : addDaysUTC(effectiveCheckIn, 1);
+        const nightSummary = nights
+          .map(n => `${n.date} (${n.dayName}${n.isPrime ? ", PRIME/FESTIVE" : n.isMonToThu ? ", Mon-Thu" : ", Weekend"})`)
+          .join("; ");
+
+        if (eligibleNights.length === 0) {
+          status = "INELIGIBLE_WEEKEND_OR_PRIME";
+          detailsBlock =
+            `- Check-in Date: ${effectiveCheckIn} (${nights[0].dayName})\n` +
+            `- Check-out Date: ${safeOut}\n` +
+            `- Property: ${effectivePropDisplay}\n` +
+            `- Stay Nights Evaluated: ${nightSummary}\n` +
+            `- Instruction: Explain politely that no discount is available on weekend (Fri/Sat/Sun) or prime/festive dates. The ₹500 weekday discount applies only to non-prime Mon–Thu full-day stays.`;
+        } else {
+          status = "ELIGIBLE_FLAT_500_FULLDAY";
+          const mixedNote = ineligibleNights.length > 0
+            ? `\n- Mixed Stay Note: Only non-prime Mon–Thu night(s) (${eligibleNights.map(n => `${n.date} ${n.dayName}`).join(", ")}) qualify for the flat ₹500 weekday discount; weekend/prime night(s) (${ineligibleNights.map(n => `${n.date} ${n.dayName}`).join(", ")}) have no discount.`
+            : "";
+          detailsBlock =
+            `- Check-in Date: ${effectiveCheckIn} (${nights[0].dayName})\n` +
+            `- Check-out Date: ${safeOut}\n` +
+            `- Property: ${effectivePropDisplay}\n` +
+            `- Stay Nights Evaluated: ${nightSummary}\n` +
+            `- Booking Phone: ${discountPhone} (${discountPhoneTel})${mixedNote}\n` +
+            `- Instruction: Grant the flat *₹500* weekday discount (applicable on *full-day stay only*) and inform the customer clearly that it is applied manually over a call by calling our booking team at ${discountPhone} (${discountPhoneTel}) during office hours (10 AM to 8 PM). Do NOT invent any coupon or promo code.`;
+        }
+      }
+    }
+
+    await conversationService.updateSessionState(cleanSessionId, stateUpdates);
+
+    return `### STAYCATION WEEKDAY DISCOUNT EVALUATION (AUTHORITATIVE):\n- Status: ${status}\n- Discount Ask Count: ${nextDiscountAskCount}\n${detailsBlock}\n\n`;
   }
 }
 

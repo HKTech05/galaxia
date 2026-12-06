@@ -5,9 +5,13 @@
   - Remaining 20% balance is paid on arrival at check-in via Cash or UPI.
 - **Full Prepayment / Cash Payment at Office**:
   - If guest specifically requests to pay cash for the 80% advance or 100% full prepayment, inform them cash is accepted in person ONLY at our Wadala booking office in Mumbai. Call booking number for office guidance.
-- **Amstel Nest 6+ Group Discount**:
-  - Groups of 6+ booking Amstel Nest Standard Cottages get a flat ₹1,500 discount!
-  - Must call **+91 99877 34458** (`tel:+919987734458`) at booking to claim.
+- **Staycation Weekday ₹500 Full-Day Discount (Conditional - 2nd Ask Only)**:
+  - Applies ONLY to Staycation bots/properties (Amstel Nest, Ambrose, La Paraiso, Heavenly Villa, Mount View, Hill View) — NEVER Digital Diaries.
+  - Applies ONLY to **full-day / overnight stays** (does **NOT** apply to half-day stays) on **Mon–Thu** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
+  - Never mention or offer proactively. 1st ask: politely decline without mentioning the ₹500 offer (*"Our listed prices are already our best available rates."*). 2nd+ ask without travel dates: ask/pressurize guest to share travel/check-in dates first before checking if any offer applies.
+  - On 2nd+ ask with confirmed non-prime Mon–Thu full-day dates, grant a **flat ₹500 weekday discount** ONLY by giving them the booking phone number to call during office hours (**10 AM to 8 PM**):
+    - Amstel Nest (or Amstel Nest specific inquiry): **+91 99877 34458** (`tel:+919987734458`)
+    - All Other Staycation Properties / general Staycation inquiry without Amstel Nest selected: **+91 81695 19564** (`tel:+918169519564`)
 - **Late Checkout Fees**:
   - Up to 12 PM / 1 PM: +₹1,500
   - Up to 3 PM (includes lunch): +₹2,500

@@ -72,12 +72,19 @@ This document outlines the strict business logic, booking protocols, occupancy r
 
 ---
 
-## 2. Standard Unit Discount (Amstel Nest ONLY - CONDITIONAL RULE)
-- **6+ People Flat Discount**: For group bookings of **6 or more people** for Amstel Nest Standard Cottages, a **flat ₹1,500 discount** is available!
-- **CRITICAL CONDITION**: This discount text / information MUST NOT be included or displayed by default when providing pricing or group calculations for 6+ people!
-- **ONLY** display/provide the discount information (*"Standard Unit Group Discount: If you book only Standard Cottages for 6+ people, you get a flat ₹1,500 discount. To claim, call +91 99877 34458."*) **IF THE GUEST EXPLICITLY ASKS / REQUESTS FOR A DISCOUNT / OFFER / BARGAIN** and has a group of 6+ people.
-- The objective is to **never give away a discount unless explicitly requested** by the customer.
-- Discount Booking Number: `+91 99877 34458` (`tel:+919987734458`).
+## 2. Staycation Weekday Discount Rule (Staycation ONLY - CONDITIONAL RULE)
+- **Scope**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — **NEVER Digital Diaries**.
+- **Eligibility**:
+  - Applies ONLY to **full-day / overnight stays** (explicitly does **NOT** apply to half-day stays).
+  - Applies ONLY on **Monday to Thursday (Mon–Thu)** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
+  - **CRITICAL CONDITION**: Never mention or offer this discount proactively unless the customer explicitly asks for a discount **2 or more times**.
+- **Strict 2nd-Ask Escalation Flow**:
+  1. **1st Discount Ask**: Politely decline without mentioning the ₹500 offer (e.g., *"Our listed prices are already our best available rates."*).
+  2. **2nd+ Discount Ask WITHOUT Travel Dates**: Pressurize/ask the guest to share their travel/check-in dates first before checking if any offer applies (e.g., *"Please share your travel and check-in dates first so I can check if any offer applies."*).
+  3. **2nd+ Discount Ask WITH Non-Prime Mon–Thu Full-Day Stay**: Grant a **flat ₹500 weekday discount** ONLY by giving them the booking phone number to call and avail during office hours (**10 AM to 8 PM**):
+     - **Amstel Nest** (or Amstel Nest specific inquiry): **+91 99877 34458** (`tel:+919987734458`)
+     - **All Other Staycation Properties** / general Staycation inquiry without Amstel Nest selected: **+91 81695 19564** (`tel:+918169519564`)
+  4. **2nd+ Discount Ask for Fri–Sun, Prime/Festive Dates, or Half-Day Stays**: The ₹500 discount does NOT apply; politely inform the guest that listed rates are final for those dates/stay type.
 
 ---
 
