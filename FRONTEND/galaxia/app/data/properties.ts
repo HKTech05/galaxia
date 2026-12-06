@@ -842,6 +842,135 @@ export const properties: Record<string, PropertyData> = {
         googleMapSrc: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d4681.478223317829!2d73.4821025!3d18.9892144!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bdd57edcee9b063%3A0x886c42c660252443!2sHoliday%20Maiyaan!5e1!3m2!1sen!2sin!4v1774188563792!5m2!1sen!2sin",
         location: "Karjat, Maharashtra, India",
     },
+    "amara-farms": {
+        id: "amara-farms",
+        name: "Amara Farms",
+        subtitle: "Pure Veg Farmhouse Retreat — Couple & Family Rooms",
+        type: "resort",
+        description: "A serene pure-veg farmhouse retreat at Anand Wadi, Karjat featuring Couple & Family Rooms, common swimming pool, cricket pitch, badminton & volleyball courts, rain dance, swings, sound system, and inverter power backup.",
+        longDescription:
+            "Escape to Amara Farms at Anand Wadi, Next to Kothimbe Village, Karjat — a spacious pure-veg farmhouse sanctuary designed for couples, families, and groups. Enjoy a refreshing dip in our common swimming pool, play a match on the cricket pitch or badminton & volleyball courts, dance under the rain dance with our sound system, unwind on garden swings, and order freshly prepared Pure Veg ala carte meals at your leisure. Supported by reliable inverter power backup (no noisy generators).",
+        images: [],
+        checkIn: "1:00 PM",
+        checkOut: "10:00 AM",
+        pricing: {
+            weekday: { price: "1,200", persons: "per person (excl. GST)" },
+            weekend: { price: "1,800", persons: "per person (excl. GST)" },
+            extraAdult: "1,200",
+            kidsCharge: "800 (5–12 yrs)",
+        },
+        gstPercent: 5,
+        securityDeposit: "2,000",
+        securityRefund: "Refund at checkout",
+        bookingPolicy: "80% payable online at booking · 20% payable at the venue",
+        petsAllowed: true,
+        maxPersons: 7,
+        maxAdults: 6,
+        maxKids: 4,
+        foodPolicy: {
+            included: false,
+            details: "Pure Veg property — All rates are without food. Pure Veg ala carte food can be ordered directly at the venue.",
+            type: "Pure Veg (Ala carte)",
+        },
+        amenities: [
+            { icon: "swim", name: "Common Pool" },
+            { icon: "star", name: "Badminton Court" },
+            { icon: "star", name: "Volleyball Court" },
+            { icon: "star", name: "Cricket Pitch" },
+            { icon: "tree", name: "Swings" },
+            { icon: "music", name: "Sound System" },
+            { icon: "swim", name: "Rain Dance" },
+            { icon: "battery", name: "Inverter Power Backup" },
+            { icon: "food", name: "Pure Veg · Ala Carte Food" },
+            { icon: "sparkles", name: "No Generators (Eco Quiet)" },
+        ],
+        configuration: [
+            "2 Couple Rooms (2–3 Guests · 1 Double Bed, Mirror, Washroom)",
+            "2 Family Rooms (4–6 Guests · 2 Double Beds, Washrooms, Mirror)",
+            "Common Pool, Rain Dance & Sound System",
+            "Cricket Pitch, Badminton & Volleyball Courts",
+            "Swings & Open Farmhouse Lawns",
+            "Inverter Power Backup (No Generators)",
+            "Pure Veg Property · Ala Carte Dining",
+        ],
+        facilities: [
+            {
+                category: "Rooms",
+                icon: "home",
+                items: ["2 Couple Rooms (2–3 Capacity)", "2 Family Rooms (4–6 Capacity)", "Double Beds & Mirrors", "Attached Washrooms"],
+            },
+            {
+                category: "Pure Veg Dining",
+                icon: "food",
+                items: ["100% Pure Veg Property", "Rates Without Food", "Ala Carte Food Orderable", "Fresh Home-Style Menu"],
+            },
+            {
+                category: "Sports & Rain Dance",
+                icon: "game",
+                items: ["Cricket Pitch", "Badminton Court", "Volleyball Court", "Rain Dance & Sound System"],
+            },
+            {
+                category: "Leisure & Utilities",
+                icon: "swim",
+                items: ["Common Swimming Pool", "Garden Swings", "Inverter Power Backup", "No Diesel Generators"],
+            },
+        ],
+        activities: [
+            {
+                title: "Common Pool & Rain Dance",
+                description: "Cool off in the common swimming pool or groove with friends under the rain dance paired with our sound system.",
+                image: "",
+            },
+            {
+                title: "Cricket, Badminton & Volleyball",
+                description: "Challenge your group to friendly matches on our dedicated cricket pitch, badminton court, and volleyball court.",
+                image: "",
+            },
+            {
+                title: "Farmhouse Lawns & Swings",
+                description: "Relax on garden swings surrounded by Karjat greenery with quiet inverter power backup.",
+                image: "",
+            },
+            {
+                title: "Pure Veg Ala Carte Dining",
+                description: "Enjoy freshly cooked Pure Veg dishes ordered off our ala carte menu whenever hunger strikes.",
+                image: "",
+            },
+        ],
+        location: "Amara Farms, Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra",
+        subProperties: [
+            {
+                id: "amaracouple",
+                name: "Couple Room",
+                theme: "2 Rooms Available · 2–3 Guests",
+                description: "Cozy Pure Veg farmhouse room with 1 double bed, mirror, and attached washroom. Perfect for couples or small groups (2 rooms available).",
+                image: "",
+                maxPersons: 4,
+                maxAdults: 3,
+                maxKids: 3,
+                configuration: ["1 Double Bed in Room", "Mirror", "Attached Washroom", "Capacity: 2–3 Adults (max 4 w/ kids)", "Common Pool & All Farm Amenities"],
+                pricing: {
+                    weekday: { price: "2,400", persons: "min 2 guests (₹1,200 pp)" },
+                    weekend: { price: "3,600", persons: "min 2 guests (₹1,800 pp)" },
+                },
+            },
+            {
+                id: "amarafamily",
+                name: "Family Room",
+                theme: "2 Rooms Available · 4–6 Guests",
+                description: "Spacious Pure Veg farmhouse room featuring 2 double beds, mirror, and washrooms — ideal for families & groups (2 rooms available).",
+                image: "",
+                maxPersons: 7,
+                maxAdults: 6,
+                maxKids: 4,
+                configuration: ["2 Double Beds", "Washrooms", "Mirror", "Capacity: 4–6 Adults (max 7 w/ kids)", "Common Pool & All Farm Amenities"],
+                pricing: {
+                    weekday: { price: "4,800", persons: "min 4 guests (₹1,200 pp)" },
+                    weekend: { price: "7,200", persons: "min 4 guests (₹1,800 pp)" },
+                },
+            },
+        ],
+    },
 };
 
 export function getProperty(slug: string): PropertyData | undefined {
@@ -885,4 +1014,21 @@ export function getAllAmstelNestCottageSlugs(): string[] {
     const amstel = properties["amstel-nest"];
     if (!amstel || !amstel.subProperties) return [];
     return amstel.subProperties.map(s => s.id);
+}
+
+export function getAmaraFarmsRoom(roomSlug: string) {
+    const amara = properties["amara-farms"];
+    if (!amara || !amara.subProperties) return undefined;
+    const sub = amara.subProperties.find(s => s.id === roomSlug);
+    if (!sub) return undefined;
+    return {
+        parent: amara,
+        room: sub,
+    };
+}
+
+export function getAllAmaraFarmsRoomSlugs(): string[] {
+    const amara = properties["amara-farms"];
+    if (!amara || !amara.subProperties) return [];
+    return amara.subProperties.map(s => s.id);
 }

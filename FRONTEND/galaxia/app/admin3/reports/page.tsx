@@ -44,8 +44,19 @@ const hasUpi = (methods: string[]) => methods.some(m => m.includes("upi"));
 
 const getGstPropertyName = (b: any): string => {
     const parentName = b.property?.name || "";
-    const isAmstel = parentName.toLowerCase().includes("amstel");
-    const isAmbrose = parentName.toLowerCase().includes("ambrose");
+    const parentLower = parentName.toLowerCase();
+    const isAmara = parentLower.includes("amara");
+    const isAmstel = parentLower.includes("amstel");
+    const isAmbrose = parentLower.includes("ambrose");
+
+    if (isAmara) {
+        const subName = (b.subProperty?.name || "").toLowerCase();
+        const subSlug = (b.subProperty?.slug || "").toLowerCase();
+        if (subName.includes("family") || subSlug.includes("amarafamily") || (b.assignedUnit || "").toLowerCase().includes("family")) {
+            return "Amara Farms - Family Room";
+        }
+        return "Amara Farms - Couple Room";
+    }
 
     if (isAmstel) {
         const subName = (b.subProperty?.name || "").toLowerCase();
@@ -68,8 +79,19 @@ const getReportPropertyName = (b: any, reportType: string): string => {
         return parentName || (b._business === "digital-diaries" ? "Digital Diaries" : "Other");
     }
 
-    const isAmstel = parentName.toLowerCase().includes("amstel");
-    const isAmbrose = parentName.toLowerCase().includes("ambrose");
+    const parentLower = parentName.toLowerCase();
+    const isAmara = parentLower.includes("amara");
+    const isAmstel = parentLower.includes("amstel");
+    const isAmbrose = parentLower.includes("ambrose");
+
+    if (isAmara) {
+        const subName = (b.subProperty?.name || "").toLowerCase();
+        const subSlug = (b.subProperty?.slug || "").toLowerCase();
+        if (subName.includes("family") || subSlug.includes("amarafamily") || (b.assignedUnit || "").toLowerCase().includes("family")) {
+            return "Amara Farms - Family Room";
+        }
+        return "Amara Farms - Couple Room";
+    }
 
     if (isAmstel) {
         const subName = (b.subProperty?.name || "").toLowerCase();

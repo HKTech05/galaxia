@@ -148,7 +148,7 @@ export default function EmployeesClient() {
     useEffect(() => { fetchEmployees(); }, [fetchEmployees]);
 
     // Filters
-    const ALL_PROPERTIES = ["Digital Diaries", "Ambrose", "Amstel Nest", "La Paraiso", "Mount View", "Hill View", "Heavenly Villa"];
+    const ALL_PROPERTIES = ["Digital Diaries", "Ambrose", "Amstel Nest", "Amara Farms", "La Paraiso", "Mount View", "Hill View", "Heavenly Villa"];
     const MANAGER_PROPERTIES = ["Ambrose", "Amstel Nest"];
     const [selectedProperties, setSelectedProperties] = useState<string[]>(ALL_PROPERTIES);
 
@@ -360,7 +360,7 @@ export default function EmployeesClient() {
     // Build list of DisplayCards
     const displayCards: DisplayCard[] = [];
     filteredEmployees.forEach(emp => {
-        const isSplitProp = ['ambrose', 'amstel nest'].some(loc => emp.location?.toLowerCase().includes(loc));
+        const isSplitProp = ['ambrose', 'amstel nest', 'amara'].some(loc => emp.location?.toLowerCase().includes(loc));
         if (isSplitProp) {
             const propClean = emp.location.replace(/\s+/g, '');
 

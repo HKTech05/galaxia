@@ -143,7 +143,7 @@ router.get("/", authMiddleware, async (req: AuthRequest, res) => {
             orderBy: { createdAt: "desc" },
             include: { 
                 creator: { select: { displayName: true } },
-                booking: { select: { customerName: true, assignedUnit: true, bookingRef: true, checkInDate: true, checkOutDate: true, subProperty: { select: { name: true } } } }
+                booking: { select: { customerName: true, assignedUnit: true, bookingRef: true, checkInDate: true, checkOutDate: true, property: { select: { id: true, name: true, slug: true } }, subProperty: { select: { name: true } } } }
             },
         });
 

@@ -289,6 +289,7 @@ export default function PropertiesView2Page() {
 
         // Track already assigned booking IDs to avoid double assignment of unassigned/pending bookings
         const assignedBookingIds = new Set<number>();
+        const assignedAmaraCounts = new Map<number, number>();
 
         // Helper to match bookings for a specific unit
         const getUnitBooking = (unitName: string, propName: string) => {
@@ -299,7 +300,9 @@ export default function PropertiesView2Page() {
                     ? bPropName.includes("ambrose")
                     : propName.toLowerCase().includes("amstel")
                         ? bPropName.includes("amstel")
-                        : bPropName.includes(propName.toLowerCase()) || propName.toLowerCase().includes(bPropName);
+                        : propName.toLowerCase().includes("amara")
+                            ? bPropName.includes("amara")
+                            : bPropName.includes(propName.toLowerCase()) || propName.toLowerCase().includes(bPropName);
                 return isMatchingProp;
             });
 
@@ -370,6 +373,26 @@ export default function PropertiesView2Page() {
                 }
             }
 
+            // For Amara Farms:
+            if (propName.toLowerCase().includes("amara")) {
+                const isFamilySlot = unitName.toLowerCase().startsWith("family");
+                const fallbackMatch = activeMatches.find(b => {
+                    if (b.assignedUnit) return false;
+                    const maxSlots = (b as any).numCottages || 1;
+                    const usedSlots = assignedAmaraCounts.get(b.id) || 0;
+                    if (usedSlots >= maxSlots) return false;
+                    const subName = b.subProperty?.name?.toLowerCase() || "";
+                    const subSlug = ((b.subProperty as any)?.slug || "").toLowerCase();
+                    return isFamilySlot
+                        ? (subName.includes("family") || subSlug.includes("amarafamily"))
+                        : (subName.includes("couple") || subSlug.includes("amaracouple"));
+                });
+                if (fallbackMatch) {
+                    assignedAmaraCounts.set(fallbackMatch.id, (assignedAmaraCounts.get(fallbackMatch.id) || 0) + 1);
+                    return fallbackMatch;
+                }
+            }
+
             return null;
         };
 
@@ -411,6 +434,16 @@ export default function PropertiesView2Page() {
                     booking
                 });
             });
+
+            // 1b. Amara Farms (only in "all" view)
+            ["Couple Room 1", "Couple Room 2", "Family Room 1", "Family Room 2"].forEach((roomLabel) => {
+                const booking = getUnitBooking(roomLabel, "Amara Farms");
+                rows.push({
+                    unitName: roomLabel,
+                    propertyName: "Amara Farms",
+                    booking
+                });
+            });
         }
 
         // 2. Amstel Nest (only in "amstel" view)
@@ -434,8 +467,8 @@ export default function PropertiesView2Page() {
         if (propertyFilter === "all") {
             properties.forEach(p => {
                 const nameLower = (p.name || "").toLowerCase();
-                // Exclude Ambrose, Amstel Nest, and DD
-                if (!nameLower.includes("ambrose") && !nameLower.includes("amstel") && !nameLower.includes("diaries") && !nameLower.includes("screen")) {
+                // Exclude Ambrose, Amstel Nest, Amara Farms, and DD
+                if (!nameLower.includes("ambrose") && !nameLower.includes("amstel") && !nameLower.includes("amara") && !nameLower.includes("diaries") && !nameLower.includes("screen")) {
                     const booking = getStandaloneBooking(p.id);
                     rows.push({
                         unitName: p.name,

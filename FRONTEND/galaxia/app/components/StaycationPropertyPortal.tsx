@@ -38,6 +38,12 @@ const getUnitOptions = (booking: any) => {
     const parent = (booking.parentProperty || "").toLowerCase();
     const sub = (booking.property || "").toLowerCase();
     
+    if (parent.includes("amara") || sub.includes("amara")) {
+        if (sub.includes("family") || sub.includes("amarafamily")) {
+            return ["Family Room 1", "Family Room 2"];
+        }
+        return ["Couple Room 1", "Couple Room 2"];
+    }
     if (parent.includes("amstel") || sub.includes("amstel")) {
         if (sub.includes("family")) {
             return ["Family Cottage"];
@@ -97,7 +103,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                     rawCheckOutDate: b.checkOutDate,
                     checkInTime: "1:00 PM",
                     checkOutTime: "10:00 AM",
-                    depositAmt: `₹${(b.securityDeposit !== null && b.securityDeposit !== undefined ? b.securityDeposit : ((b.property?.name?.includes("Amstel") || b.property?.name?.includes("Hill View")) ? 2000 : 3000)).toLocaleString('en-IN')}`,
+                    depositAmt: `₹${(b.securityDeposit !== null && b.securityDeposit !== undefined ? b.securityDeposit : (b.property?.name?.toLowerCase().includes("amara") ? 2000 * (b.numCottages || 1) : (b.property?.name?.includes("Amstel") || b.property?.name?.includes("Hill View")) ? 2000 : 3000)).toLocaleString('en-IN')}`,
                     remainingAmt: `₹${(b.balanceAmount || 0).toLocaleString('en-IN')}`,
                     idProofUrl: b.idProofUrl || null,
                     propertyId: b.propertyId,
@@ -624,12 +630,41 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
         }
     };
 
+    const isAmaraBooking = (b: any) => {
+        if (!b) return false;
+        const s = ((b.parentProperty || "") + " " + (b.property || "")).toLowerCase();
+        return s.includes("amara");
+    };
+
+    const calculateAmaraExtraAdultTotal = (b: any, count: number) => {
+        if (!b || count <= 0) return 0;
+        const start = b.rawCheckInDate ? new Date(b.rawCheckInDate) : new Date();
+        const end = b.rawCheckOutDate ? new Date(b.rawCheckOutDate) : new Date();
+        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+        let total = 0;
+        for (let i = 0; i < nights; i++) {
+            const d = new Date(start);
+            d.setDate(d.getDate() + i);
+            const day = d.getDay();
+            const isWeekend = day === 0 || day === 5 || day === 6; // Fri, Sat, Sun
+            total += (isWeekend ? 1800 : 1200) * count;
+        }
+        return total;
+    };
+
     const getGuestPricing = (booking: any) => {
         const prop = booking?.property || "";
         const parentProp = booking?.parentProperty || "";
         let extraAdultPrice = 0;
         let extraKidPrice = 1000;
-        if (prop.includes("Hill View") || parentProp.includes("Hill View")) { extraAdultPrice = 600; extraKidPrice = 400; }
+        if (prop.toLowerCase().includes("amara") || parentProp.toLowerCase().includes("amara")) {
+            const start = booking?.rawCheckInDate ? new Date(booking.rawCheckInDate) : new Date();
+            const day = start.getDay();
+            const isWeekend = day === 0 || day === 5 || day === 6;
+            extraAdultPrice = isWeekend ? 1800 : 1200;
+            extraKidPrice = 800;
+        }
+        else if (prop.includes("Hill View") || parentProp.includes("Hill View")) { extraAdultPrice = 600; extraKidPrice = 400; }
         else if (prop.includes("Mount View") || parentProp.includes("Mount View")) { extraAdultPrice = 800; extraKidPrice = 500; }
         else if (prop.includes("Heavenly Villa") || parentProp.includes("Heavenly Villa")) { extraAdultPrice = 800; extraKidPrice = 500; }
         else if (prop.includes("La Paraiso") || parentProp.includes("La Paraiso")) { extraAdultPrice = 1200; extraKidPrice = 800; }
@@ -653,11 +688,16 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
         const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
         const { extraAdultPrice, extraKidPrice } = getGuestPricing(selectedBooking);
+        const isAmara = isAmaraBooking(selectedBooking);
 
         let total = 0;
-        if (includeGuests) total += extraAdultPrice * (extraGuestForm.guests || 0) * nights;
+        if (includeGuests) {
+            total += isAmara
+                ? calculateAmaraExtraAdultTotal(selectedBooking, extraGuestForm.guests || 0)
+                : extraAdultPrice * (extraGuestForm.guests || 0) * nights;
+        }
         if (includeKids) total += extraKidPrice * (extraGuestForm.kids || 0) * nights;
-        if (includePets) total += 600 * (extraGuestForm.pets || 0) * nights;
+        if (includePets) total += isAmara ? 500 * (extraGuestForm.pets || 0) : 600 * (extraGuestForm.pets || 0) * nights;
         if (includeDriverStay) total += driverBasePrices.stay * (extraGuestForm.driverStay || 0) * nights;
         if (includeDriverFood) total += driverBasePrices.food * (extraGuestForm.driverFood || 0) * nights;
         if (includeDriverStayAndFood) total += driverBasePrices.stay_food * (extraGuestForm.driverStayAndFood || 0) * nights;
@@ -677,9 +717,12 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
             const end = selectedBooking.rawCheckOutDate ? new Date(selectedBooking.rawCheckOutDate) : new Date();
             const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
             const { extraAdultPrice, extraKidPrice } = getGuestPricing(selectedBooking);
+            const isAmara = isAmaraBooking(selectedBooking);
 
             if (extraGuestForm.guests > 0) {
-                const extraCharge = extraAdultPrice * extraGuestForm.guests * nights;
+                const extraCharge = isAmara
+                    ? calculateAmaraExtraAdultTotal(selectedBooking, extraGuestForm.guests)
+                    : extraAdultPrice * extraGuestForm.guests * nights;
                 await api.post(`/bookings/staycation/${selectedBooking.rawId}/extra-guest`, {
                     guestName: extraGuestForm.guests === 1 ? "Extra Guest" : `Extra Guest (${extraGuestForm.guests})`,
                     idProofType: "Uploaded",
@@ -701,7 +744,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                 });
             }
             if (extraGuestForm.pets > 0) {
-                const petsCharge = 600 * extraGuestForm.pets * nights;
+                const petsCharge = isAmara ? 500 * extraGuestForm.pets : 600 * extraGuestForm.pets * nights;
                 if (petsCharge > 0) {
                     await api.post(`/bookings/staycation/${selectedBooking.rawId}/extra-guest`, {
                         guestName: `Pet (${extraGuestForm.pets})`,
@@ -1029,6 +1072,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                              setStartDate(d);
                              setEndDate(d);
                          }} />
+                         {!portalName.toLowerCase().includes("amara") && (
                          <button
                              onClick={() => {
                                  setReportDate(startDate.toISOString().split('T')[0]);
@@ -1046,6 +1090,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                          >
                              <FileText size={16} /> Daily Report
                          </button>
+                         )}
                      </div>
                 </div>
             </div>
@@ -1218,7 +1263,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                         <MessageSquare size={14} className="text-slate-400" />
                                         Comments / Notes
                                     </h4>
-                                    {(["H&H", "devi", "ranjit", "M&L"].includes(username) || userRole === "receptionist") ? (
+                                    {(["H&H", "devi", "ranjit", "M&L", "amara"].includes(username) || userRole === "receptionist") ? (
                                         booking.comments ? (
                                             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm font-bold text-red-700 leading-relaxed whitespace-pre-wrap">
                                                 {booking.comments}
@@ -1357,7 +1402,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                                 className={`w-full bg-white hover:bg-red-50 text-red-600 font-bold py-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 border border-red-200 ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}>
                                                 <Ban size={18} /> Cancel Booking
                                             </button>
-                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel')) && (
+                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel') || portalName.includes('Amara')) && (
                                             <button
                                                 onClick={isTestViewer ? undefined : () => { setFoodBillBooking(booking); setFoodBillForm({ description: '', amount: '', paymentMethod: 'cash' }); setFoodBillUpiProof(null); setIsFoodBillModalOpen(true); }}
                                                 disabled={isTestViewer}
@@ -1376,7 +1421,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                                 className={`w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 border border-slate-200 ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}>
                                                 <Users size={18} className="text-purple-600" /> Add Extra Guest / Kid / Pet
                                             </button>
-                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel')) && (
+                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel') || portalName.includes('Amara')) && (
                                             <button
                                                 onClick={isTestViewer ? undefined : () => { setFoodBillBooking(booking); setFoodBillForm({ description: '', amount: '', paymentMethod: 'cash' }); setFoodBillUpiProof(null); setIsFoodBillModalOpen(true); }}
                                                 disabled={isTestViewer}
@@ -1412,7 +1457,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                                 className={`w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 border border-slate-200 ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}>
                                                 <Users size={18} className="text-purple-600" /> Add Extra Guest / Kid / Pet
                                             </button>
-                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel')) && (
+                                            {(portalName.includes('Ambrose') || portalName.includes('Amstel') || portalName.includes('Amara')) && (
                                             <button
                                                 onClick={isTestViewer ? undefined : () => { setFoodBillBooking(booking); setFoodBillForm({ description: '', amount: '', paymentMethod: 'cash' }); setFoodBillUpiProof(null); setIsFoodBillModalOpen(true); }}
                                                 disabled={isTestViewer}
@@ -2028,7 +2073,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                         >+</button>
                                     </div>
 
-                                    <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mt-4">Number of Pets (₹600/pet/night)</label>
+                                    <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block mt-4">{isAmaraBooking(selectedBooking) ? "Number of Pets (₹500/pet per trip)" : "Number of Pets (₹600/pet/night)"}</label>
                                     <div className="flex items-center gap-3 mt-2 mb-4">
                                         <button
                                             type="button"
@@ -2105,11 +2150,24 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                             const end = selectedBooking.rawCheckOutDate ? new Date(selectedBooking.rawCheckOutDate) : new Date();
                                             const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
                                             const { extraAdultPrice, extraKidPrice } = getGuestPricing(selectedBooking);
+                                            const isAmara = isAmaraBooking(selectedBooking);
                                             return (
                                                 <div className="mt-2 space-y-0.5 text-[11px] font-medium text-purple-700">
-                                                    {extraGuestForm.guests > 0 && <p>Extra guests: {extraGuestForm.guests} × ₹{extraAdultPrice.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.guests * extraAdultPrice * nights).toLocaleString('en-IN')}</p>}
+                                                    {extraGuestForm.guests > 0 && (
+                                                        isAmara ? (
+                                                            <p>Extra guests: {extraGuestForm.guests} × ₹{extraAdultPrice.toLocaleString('en-IN')}/night ({nights} night{nights > 1 ? 's' : ''}) = ₹{calculateAmaraExtraAdultTotal(selectedBooking, extraGuestForm.guests).toLocaleString('en-IN')}</p>
+                                                        ) : (
+                                                            <p>Extra guests: {extraGuestForm.guests} × ₹{extraAdultPrice.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.guests * extraAdultPrice * nights).toLocaleString('en-IN')}</p>
+                                                        )
+                                                    )}
                                                     {extraGuestForm.kids > 0 && <p>Extra kids: {extraGuestForm.kids} × ₹{extraKidPrice.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.kids * extraKidPrice * nights).toLocaleString('en-IN')}</p>}
-                                                    {extraGuestForm.pets > 0 && <p>Pets: {extraGuestForm.pets} × ₹600/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.pets * 600 * nights).toLocaleString('en-IN')}</p>}
+                                                    {extraGuestForm.pets > 0 && (
+                                                        isAmara ? (
+                                                            <p>Pets: {extraGuestForm.pets} × ₹500/trip = ₹{(extraGuestForm.pets * 500).toLocaleString('en-IN')}</p>
+                                                        ) : (
+                                                            <p>Pets: {extraGuestForm.pets} × ₹600/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.pets * 600 * nights).toLocaleString('en-IN')}</p>
+                                                        )
+                                                    )}
                                                     {extraGuestForm.driverStay > 0 && <p>Driver (Stay only): {extraGuestForm.driverStay} × ₹{driverBasePrices.stay.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.driverStay * driverBasePrices.stay * nights).toLocaleString('en-IN')}</p>}
                                                     {extraGuestForm.driverFood > 0 && <p>Driver (Food only): {extraGuestForm.driverFood} × ₹{driverBasePrices.food.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.driverFood * driverBasePrices.food * nights).toLocaleString('en-IN')}</p>}
                                                     {extraGuestForm.driverStayAndFood > 0 && <p>Driver (Stay + Food): {extraGuestForm.driverStayAndFood} × ₹{driverBasePrices.stay_food.toLocaleString('en-IN')}/night × {nights} night{nights > 1 ? 's' : ''} = ₹{(extraGuestForm.driverStayAndFood * driverBasePrices.stay_food * nights).toLocaleString('en-IN')}</p>}

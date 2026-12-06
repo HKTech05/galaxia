@@ -39,9 +39,13 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
     const [amstelStandardCount, setAmstelStandardCount] = useState<number>(1);
     const [amstelFamilySelected, setAmstelFamilySelected] = useState<boolean>(false);
 
+    // Amara Farms specific selection quantities (up to 2 Couple, 2 Family)
+    const [amaraCoupleCount, setAmaraCoupleCount] = useState<number>(1);
+    const [amaraFamilyCount, setAmaraFamilyCount] = useState<number>(0);
+
     // DB property list and live pricing
     const [dbPropertyList, setDbPropertyList] = useState<any[]>([]);
-    const [livePricing, setLivePricing] = useState<Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; kidsCharge: number; baseGuests: number; weekendBaseGuests?: number; saturdayBaseGuests?: number; dateOverrides?: Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }> }>>({});
+    const [livePricing, setLivePricing] = useState<Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; weekendExtraAdult?: number; kidsCharge: number; baseGuests: number; weekendBaseGuests?: number; saturdayBaseGuests?: number; dateOverrides?: Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }> }>>({});
 
     // Split payment state
     const [customSplitMode, setCustomSplitMode] = useState(false);
@@ -83,13 +87,13 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             if (Array.isArray(data)) setDbPropertyList(data);
         }).catch(() => {});
 
-        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose"];
+        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         (async () => {
-            const pm: Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; kidsCharge: number; baseGuests: number }> = {};
+            const pm: Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; weekendExtraAdult?: number; kidsCharge: number; baseGuests: number; weekendBaseGuests?: number; saturdayBaseGuests?: number; dateOverrides?: Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }> }> = {};
             for (const slug of slugs) {
                 try {
                     const d = await api.get(`/properties/${slug}/availability`);
-                    const mapName: Record<string, string> = { "hill-view": "Hill View", "mount-view": "Mount View", "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso", "amstel-nest": "Amstel Nest", "ambrose": "Ambrose" };
+                    const mapName: Record<string, string> = { "hill-view": "Hill View", "mount-view": "Mount View", "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso", "amstel-nest": "Amstel Nest", "ambrose": "Ambrose", "amara-farms": "Amara Farms" };
                     const propName = mapName[slug] || slug;
                     
                     if (d.pricing) {
@@ -103,7 +107,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                             weekday: wd ? parseInt(wd.price) : 0, 
                             weekend: we ? parseInt(we.price) : 0,
                             saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : 0),
-                            extraAdult: wd?.extraAdult || we?.extraAdult || 0, 
+                            extraAdult: wd?.extraAdult || we?.extraAdult || 0,
+                            weekendExtraAdult: we?.extraAdult || wd?.extraAdult || 0,
                             kidsCharge: wd?.kidsPrice ?? we?.kidsPrice ?? 0, 
                             baseGuests: wdGuests,
                             weekendBaseGuests: weGuests,
@@ -172,12 +177,17 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
     // Reset some configurations when property selection changes
     const handlePropertyChange = (newProp: string) => {
         const isAmstel = newProp.includes("Amstel");
-        const defaultVilla = isAmstel ? "Standard Cottage" : "TAKE-1";
-        setManualForm(prev => ({ ...prev, property: newProp, villa: defaultVilla }));
+        const isAmara = newProp.includes("Amara");
+        const defaultVilla = isAmstel ? "Standard Cottage" : isAmara ? "Couple Room" : "TAKE-1";
+        setManualForm(prev => ({ ...prev, property: newProp, villa: defaultVilla, guests: isAmara ? 2 : prev.guests }));
         
         if (isAmstel) {
             setAmstelStandardCount(1);
             setAmstelFamilySelected(false);
+        }
+        if (isAmara) {
+            setAmaraCoupleCount(1);
+            setAmaraFamilyCount(0);
         }
         if (newProp.includes("Ambrose")) {
             setSelectedAmbroseVillas([]);
@@ -269,6 +279,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
     const calculatePrice = () => {
         const isAmstel = manualForm.property.includes("Amstel");
         const isAmbrose = manualForm.property.includes("Ambrose");
+        const isAmara = manualForm.property.includes("Amara");
         if (isAmbrose && selectedAmbroseVillas.length === 0) {
             return {
                 basePrice: 0,
@@ -293,13 +304,81 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 specialDiscount: 0,
             };
         }
+        if (isAmara && amaraCoupleCount === 0 && amaraFamilyCount === 0) {
+            return {
+                basePrice: 0,
+                gstAmount: 0,
+                totalAmount: 0,
+                roomTotal: 0,
+                extraAdultCharge: 0,
+                extraKidsCharge: 0,
+                nightlyRoomRate: 0,
+                specialDiscount: 0,
+            };
+        }
+
+        const start = new Date(manualForm.checkInDate);
+        const end = new Date(manualForm.checkOutDate);
+        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+
+        if (isAmara) {
+            if (isCollab) {
+                return {
+                    basePrice: 0, gstAmount: 0, totalAmount: 0, roomTotal: 0,
+                    extraAdultCharge: 0, extraKidsCharge: 0, nightlyRoomRate: 0, specialDiscount: 0,
+                };
+            }
+            const totalRooms = Math.max(1, amaraCoupleCount + amaraFamilyCount);
+            const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
+            const customRate = parseFloat(customBasePriceInput) || 0;
+            const hasCustomRate = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRate);
+            let roomTotal = 0;
+            for (let i = 0; i < nights; i++) {
+                const currentDate = new Date(start);
+                currentDate.setDate(start.getDate() + i);
+                const day = currentDate.getDay();
+                const isWeekend = day === 0 || day === 5 || day === 6;
+                const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+                const ov = lp?.dateOverrides?.[dateStr];
+                const adultRate = ov?.extraAdult ?? (isWeekend ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
+                const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
+                roomTotal += hasCustomRate
+                    ? customRate * totalRooms
+                    : (manualForm.guests * adultRate) + (manualForm.kids * kidRate);
+            }
+            let subtotal = roomTotal + (manualDecoration ? DECORATION_PRICE : 0);
+            const baseBeforeCoupon = Math.round(subtotal);
+            const gstBeforeCoupon = Math.round(baseBeforeCoupon * 0.05);
+            const preDiscountTotal = baseBeforeCoupon + gstBeforeCoupon;
+            let manualCouponDiscount = 0;
+            if (manualAppliedCoupon) {
+                if (manualAppliedCoupon.discountType === "percentage") {
+                    manualCouponDiscount = Math.round(preDiscountTotal * manualAppliedCoupon.discountValue / 100);
+                } else {
+                    manualCouponDiscount = Number(manualAppliedCoupon.discountValue);
+                }
+            }
+            const totalAfterCoupon = preDiscountTotal - manualCouponDiscount;
+            const totalAfterAdmin = Math.max(0, totalAfterCoupon - manualDiscountAmount);
+            const baseAmount = Math.round(totalAfterAdmin / 1.05);
+            const gstAmount = totalAfterAdmin - baseAmount;
+            let finalTotal = baseAmount + gstAmount + (manualForm.pets * 500);
+            finalTotal = Math.round(finalTotal / 10) * 10;
+            return {
+                basePrice: baseAmount,
+                gstAmount,
+                totalAmount: finalTotal,
+                roomTotal: Math.round(roomTotal),
+                extraAdultCharge: 0,
+                extraKidsCharge: 0,
+                nightlyRoomRate: Math.round(roomTotal / nights / totalRooms),
+                specialDiscount: 0,
+            };
+        }
 
         let roomTotal = 0;
         let extraAdultTotal = 0;
         let extraKidsTotal = 0;
-        const start = new Date(manualForm.checkInDate);
-        const end = new Date(manualForm.checkOutDate);
-        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
         let totalBaseGuests = 0;
         let sampleExtraAdultPrice = 2000;
@@ -473,9 +552,32 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
         }
 
         const isAmstel = manualForm.property.includes("Amstel");
+        const isAmara = manualForm.property.includes("Amara");
         if (isAmstel && amstelStandardCount === 0 && !amstelFamilySelected) {
             alert("Please select at least one Standard Cottage or Family Cottage for booking.");
             return;
+        }
+        if (isAmara && amaraCoupleCount === 0 && amaraFamilyCount === 0) {
+            alert("Please select at least one Couple Room or Family Room for Amara Farms.");
+            return;
+        }
+        if (isAmara && !isCollab) {
+            const minA = (amaraCoupleCount * 2) + (amaraFamilyCount * 4);
+            const maxA = (amaraCoupleCount * 3) + (amaraFamilyCount * 6);
+            const maxK = (amaraCoupleCount * 3) + (amaraFamilyCount * 4);
+            const maxT = (amaraCoupleCount * 4) + (amaraFamilyCount * 7);
+            if (manualForm.guests < minA || manualForm.guests > maxA) {
+                alert(`Selected Amara rooms require ${minA} to ${maxA} adults.`);
+                return;
+            }
+            if (manualForm.kids > maxK) {
+                alert(`Selected Amara rooms allow at most ${maxK} kids.`);
+                return;
+            }
+            if (manualForm.guests + manualForm.kids > maxT) {
+                alert(`Selected Amara rooms allow at most ${maxT} total guests (adults + kids).`);
+                return;
+            }
         }
 
         const start = new Date(manualForm.checkInDate);
@@ -493,7 +595,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
         if (!propId) {
             const fallbackMap: Record<string, number> = {
                 "Hill View": 1, "Mount View": 2, "Heavenly Villa": 3,
-                "La Paraiso": 4, "Amstel Nest": 5, "Ambrose": 6
+                "La Paraiso": 4, "Amstel Nest": 5, "Ambrose": 6, "Amara Farms": 7
             };
             propId = Object.entries(fallbackMap).find(([name]) => manualForm.property.includes(name))?.[1] || 1;
         }
@@ -557,6 +659,28 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const conflicts = stayDates.filter(d => bookedDates.includes(d));
                     if (conflicts.length > 0) {
                         alert(`Family Cottage is booked/unavailable on: ${conflicts.join(", ")}`);
+                        return;
+                    }
+                }
+            } else if (isAmara) {
+                const coupleSubPropId = resolveSubPropertyId(manualForm.property, "Couple Room");
+                const familySubPropId = resolveSubPropertyId(manualForm.property, "Family Room");
+
+                if (amaraCoupleCount > 0 && coupleSubPropId) {
+                    const data = await api.get(`/bookings/staycation/booked-dates?propertyId=${propId}&subPropertyId=${coupleSubPropId}&startDate=${checkInDateStr}&endDate=${checkOutDateStr}`);
+                    const dateCounts = data.dateCounts || {};
+                    const conflicts = stayDates.filter(d => (2 - (dateCounts[d] || 0)) < amaraCoupleCount);
+                    if (conflicts.length > 0) {
+                        alert(`Couple Room does not have ${amaraCoupleCount} room(s) available on: ${conflicts.join(", ")}`);
+                        return;
+                    }
+                }
+                if (amaraFamilyCount > 0 && familySubPropId) {
+                    const data = await api.get(`/bookings/staycation/booked-dates?propertyId=${propId}&subPropertyId=${familySubPropId}&startDate=${checkInDateStr}&endDate=${checkOutDateStr}`);
+                    const dateCounts = data.dateCounts || {};
+                    const conflicts = stayDates.filter(d => (2 - (dateCounts[d] || 0)) < amaraFamilyCount);
+                    if (conflicts.length > 0) {
+                        alert(`Family Room does not have ${amaraFamilyCount} room(s) available on: ${conflicts.join(", ")}`);
                         return;
                     }
                 }
@@ -1009,6 +1133,102 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         addons: villaAddons.length > 0 ? villaAddons : null,
                     });
                 }
+            } else if (isAmara) {
+                const coupleSubPropId = resolveSubPropertyId(manualForm.property, "Couple Room");
+                const familySubPropId = resolveSubPropertyId(manualForm.property, "Family Room");
+                const amaraAddons: any[] = [];
+                if (manualDecoration) {
+                    amaraAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
+                }
+
+                const totalRooms = Math.max(1, amaraCoupleCount + amaraFamilyCount);
+                const commonPayload = {
+                    customerName: manualForm.name,
+                    customerPhone: manualForm.phone || "0000000000",
+                    customerEmail: manualForm.email || null,
+                    propertyId: propId,
+                    checkInDate: checkInDateStr,
+                    checkOutDate: checkOutDateStr,
+                    advancePaid: true,
+                    advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
+                    source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
+                    couponCode: manualAppliedCoupon?.code || null,
+                };
+
+                if (amaraCoupleCount > 0 && amaraFamilyCount > 0) {
+                    const totalAdv = customSplitMode ? parseInt(customPrepaid || '0') : calculated.totalAmount;
+                    const coupleWeight = amaraCoupleCount / totalRooms;
+                    const coupleTotal = isCollab ? 0 : Math.round((calculated.totalAmount * coupleWeight) / 10) * 10;
+                    const familyTotal = isCollab ? 0 : Math.max(0, calculated.totalAmount - coupleTotal);
+                    const coupleAdv = isCollab ? 0 : Math.min(coupleTotal, Math.round((totalAdv * coupleWeight) / 10) * 10);
+                    const familyAdv = isCollab ? 0 : Math.max(0, totalAdv - coupleAdv);
+                    const coupleGuests = Math.min(amaraCoupleCount * 3, Math.max(amaraCoupleCount * 2, Math.round(manualForm.guests * coupleWeight)));
+                    const familyGuests = Math.max(0, manualForm.guests - coupleGuests);
+                    const coupleKids = Math.round(manualForm.kids * coupleWeight);
+                    const familyKids = Math.max(0, manualForm.kids - coupleKids);
+
+                    await api.post("/bookings/staycation", {
+                        ...commonPayload,
+                        subPropertyId: coupleSubPropId,
+                        numGuests: coupleGuests,
+                        numKids: coupleKids,
+                        numPets: manualForm.pets || 0,
+                        numCottages: amaraCoupleCount,
+                        nightlyRate: isCollab ? 0 : calculated.nightlyRoomRate,
+                        totalAmount: coupleTotal,
+                        advanceAmount: coupleAdv,
+                        balanceAmount: Math.max(0, coupleTotal - coupleAdv),
+                        securityDeposit: isCollab ? 0 : 2000 * amaraCoupleCount,
+                        basePrice: isCollab ? 0 : Math.round(coupleTotal / 1.05),
+                        extraAdultCharge: 0,
+                        extraKidsCharge: 0,
+                        gstAmount: isCollab ? 0 : coupleTotal - Math.round(coupleTotal / 1.05),
+                        discountAmount: isCollab ? 0 : Math.round(manualDiscountAmount * coupleWeight),
+                        addons: amaraAddons.length > 0 ? amaraAddons : null,
+                    });
+
+                    await api.post("/bookings/staycation", {
+                        ...commonPayload,
+                        subPropertyId: familySubPropId,
+                        numGuests: familyGuests,
+                        numKids: familyKids,
+                        numPets: 0,
+                        numCottages: amaraFamilyCount,
+                        nightlyRate: isCollab ? 0 : calculated.nightlyRoomRate,
+                        totalAmount: familyTotal,
+                        advanceAmount: familyAdv,
+                        balanceAmount: Math.max(0, familyTotal - familyAdv),
+                        securityDeposit: isCollab ? 0 : 2000 * amaraFamilyCount,
+                        basePrice: isCollab ? 0 : Math.round(familyTotal / 1.05),
+                        extraAdultCharge: 0,
+                        extraKidsCharge: 0,
+                        gstAmount: isCollab ? 0 : familyTotal - Math.round(familyTotal / 1.05),
+                        discountAmount: isCollab ? 0 : Math.max(0, manualDiscountAmount - Math.round(manualDiscountAmount * coupleWeight)),
+                        addons: null,
+                    });
+                } else {
+                    const isFam = amaraFamilyCount > 0;
+                    const roomCount = isFam ? amaraFamilyCount : amaraCoupleCount;
+                    await api.post("/bookings/staycation", {
+                        ...commonPayload,
+                        subPropertyId: isFam ? familySubPropId : coupleSubPropId,
+                        numGuests: manualForm.guests,
+                        numKids: manualForm.kids || 0,
+                        numPets: manualForm.pets || 0,
+                        numCottages: roomCount,
+                        nightlyRate: isCollab ? 0 : calculated.nightlyRoomRate,
+                        totalAmount: isCollab ? 0 : calculated.totalAmount,
+                        advanceAmount: isCollab ? 0 : (customSplitMode ? parseInt(customPrepaid || '0') : calculated.totalAmount),
+                        balanceAmount: isCollab ? 0 : (customSplitMode ? parseInt(customBalance || '0') : 0),
+                        securityDeposit: isCollab ? 0 : 2000 * roomCount,
+                        basePrice: isCollab ? 0 : calculated.basePrice,
+                        extraAdultCharge: 0,
+                        extraKidsCharge: 0,
+                        gstAmount: isCollab ? 0 : calculated.gstAmount,
+                        discountAmount: isCollab ? 0 : manualDiscountAmount,
+                        addons: amaraAddons.length > 0 ? amaraAddons : null,
+                    });
+                }
             } else {
                 // Standalone villas (Hill View, Mount View, La Paraiso, Heavenly Villa)
                 const bookingAddons: any[] = [];
@@ -1152,7 +1372,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                 </div>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Kids (5–12 yrs) — ₹{manualForm.property.includes('Hill View') ? '400' : manualForm.property.includes('Mount View') ? '500' : manualForm.property.includes('Heavenly') ? '500' : manualForm.property.includes('La Paraiso') ? '800' : '1,000'}/kid/night</label>
+                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Kids (5–12 yrs) — ₹{manualForm.property.includes('Hill View') ? '400' : manualForm.property.includes('Mount View') ? '500' : manualForm.property.includes('Heavenly') ? '500' : (manualForm.property.includes('La Paraiso') || manualForm.property.includes('Amara')) ? '800' : '1,000'}/kid/night</label>
                                 <div className="flex items-center gap-2">
                                     <button type="button" onClick={() => setManualForm({ ...manualForm, kids: Math.max(0, manualForm.kids - 1) })} className="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center transition-colors border border-slate-200">−</button>
                                     <span className="w-10 text-center text-sm font-bold text-slate-800">{manualForm.kids}</span>
@@ -1160,7 +1380,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                 </div>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Pets (₹600/pet/trip)</label>
+                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">{manualForm.property.includes('Amara') ? 'Pets (₹500/pet/trip)' : 'Pets (₹600/pet/trip)'}</label>
                                 <div className="relative">
                                     <input type="text" inputMode="numeric" value={manualForm.pets} onChange={e => { const val = e.target.value.replace(/[^0-9]/g, ''); setManualForm({ ...manualForm, pets: Math.min(3, parseInt(val) || 0) }); }} className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500" placeholder="Max 3" />
                                 </div>
@@ -1247,6 +1467,41 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                                 {amstelFamilySelected ? "Selected ✓" : "Select"}
                                             </button>
                                         </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {manualForm.property.includes("Amara") && (
+                                <div className="space-y-2 col-span-1 sm:col-span-2">
+                                    <label className="block text-xs font-bold text-slate-500 mb-2">Select Amara Farms Rooms * (₹1,200 pp WD / ₹1,800 pp WE)</label>
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 border border-slate-200">
+                                            <div>
+                                                <span className="text-sm font-bold text-slate-700">Couple Room</span>
+                                                <span className="ml-2 text-xs text-slate-400">(2–3 adults, up to 2 rooms)</span>
+                                            </div>
+                                            <div className="flex items-center border-2 border-slate-200 rounded-lg overflow-hidden bg-white">
+                                                <button type="button" onClick={() => setAmaraCoupleCount(prev => Math.max(0, prev - 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">−</button>
+                                                <span className="px-3 py-1.5 text-sm font-bold text-slate-700 min-w-[32px] text-center">{amaraCoupleCount}</span>
+                                                <button type="button" onClick={() => setAmaraCoupleCount(prev => Math.min(2, prev + 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">+</button>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 border border-slate-200">
+                                            <div>
+                                                <span className="text-sm font-bold text-slate-700">Family Room</span>
+                                                <span className="ml-2 text-xs text-slate-400">(4–6 adults, up to 2 rooms)</span>
+                                            </div>
+                                            <div className="flex items-center border-2 border-slate-200 rounded-lg overflow-hidden bg-white">
+                                                <button type="button" onClick={() => setAmaraFamilyCount(prev => Math.max(0, prev - 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">−</button>
+                                                <span className="px-3 py-1.5 text-sm font-bold text-slate-700 min-w-[32px] text-center">{amaraFamilyCount}</span>
+                                                <button type="button" onClick={() => setAmaraFamilyCount(prev => Math.min(2, prev + 1))} className="px-2.5 py-1.5 text-slate-400 hover:text-slate-600 font-bold text-sm">+</button>
+                                            </div>
+                                        </div>
+                                        {(amaraCoupleCount > 0 || amaraFamilyCount > 0) && (
+                                            <p className="text-[11px] font-semibold text-purple-700 px-1">
+                                                Capacity: {(amaraCoupleCount * 2) + (amaraFamilyCount * 4)}–{(amaraCoupleCount * 3) + (amaraFamilyCount * 6)} adults · Max {(amaraCoupleCount * 3) + (amaraFamilyCount * 4)} kids · Deposit: ₹{((amaraCoupleCount + amaraFamilyCount) * 2000).toLocaleString('en-IN')}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                             )}

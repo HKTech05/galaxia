@@ -31,6 +31,7 @@ export default function StaycationFooter() {
                                 { name: "Heavenly Villa", href: "/staycation/heavenly-villa" },
                                 { name: "Mount View", href: "/staycation/mount-view" },
                                 { name: "Hill View", href: "/staycation/hill-view" },
+                                { name: "Amara Farms", href: "/staycation/amara-farms" },
                             ].map((link) => (
                                 <li key={link.href}>
                                     <Link href={link.href} className="text-text-secondary hover:text-antique-gold text-sm font-inter transition-colors">{link.name}</Link>

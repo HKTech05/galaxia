@@ -12,6 +12,7 @@ const allPropertyLinks = [
     { name: "Heavenly Villa", href: "/staycation/heavenly-villa", slug: "heavenly-villa" },
     { name: "Mount View", href: "/staycation/mount-view", slug: "mount-view" },
     { name: "Hill View", href: "/staycation/hill-view", slug: "hill-view" },
+    { name: "Amara Farms", href: "/staycation/amara-farms", slug: "amara-farms" },
 ];
 
 const menuItems = [

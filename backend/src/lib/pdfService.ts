@@ -379,8 +379,10 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         const totalKids = (booking as any).numKids || 0;
         const stayGuestsLabel = `${totalAdults} adult${totalAdults > 1 ? "s" : ""}${totalKids > 0 ? `, ${totalKids} child${totalKids > 1 ? "ren" : ""}` : ""}`;
         y = drawRow(doc, "Guests", stayGuestsLabel, y);
-        if ((booking as any).numCottages > 1 || (booking as any).property?.slug === 'amstel-nest') {
-            y = drawRow(doc, "Cottages", `${(booking as any).numCottages || 1}`, y);
+        const propSlugLower = ((booking as any).property?.slug || "").toLowerCase();
+        const isAmaraBooking = propSlugLower === "amara-farms";
+        if ((booking as any).numCottages > 1 || propSlugLower === 'amstel-nest' || isAmaraBooking) {
+            y = drawRow(doc, isAmaraBooking ? "Rooms" : "Cottages", `${(booking as any).numCottages || 1}`, y);
         }
         y = drawDivider(doc, y);
 
@@ -390,7 +392,7 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         const extraAdult = booking.extraAdultCharge || 0;
         const extraKids = booking.extraKidsCharge || 0;
         const extraPerson = booking.extraPersonCharge || 0;
-        const petCharges = (booking.numPets || 0) * 600;
+        const petCharges = (booking.numPets || 0) * (isAmaraBooking ? 500 : 600);
 
         let addonsTotal = 0;
         let transferFee = 0;
@@ -484,15 +486,93 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         }
 
         // Local Transportation & Rickshaw
+        const rickshawText = isAmaraBooking
+            ? "For local auto-rickshaw pre-booking and assistance (approx. Rs. 450 - Rs. 500 from Karjat Station), please contact Ashok at +91 89837 36999."
+            : "For local auto-rickshaw pre-booking and assistance, please contact Mahesh at +91 92847 96472.";
         doc.fontSize(8).fill(GOLD).font("Helvetica-Bold")
             .text("LOCAL TRANSPORTATION & RICKSHAW", 50, y, { characterSpacing: 2 });
         y += 14;
         doc.fontSize(9).fill(TEXT_MED).font("Helvetica")
-            .text("For local auto-rickshaw pre-booking and assistance, please contact Mahesh at +91 92847 96472.", 60, y, { width: doc.page.width - 120 });
-        y += doc.heightOfString("For local auto-rickshaw pre-booking and assistance, please contact Mahesh at +91 92847 96472.", { width: doc.page.width - 120 }) + 18;
+            .text(rickshawText, 60, y, { width: doc.page.width - 120 });
+        y += doc.heightOfString(rickshawText, { width: doc.page.width - 120 }) + 18;
 
         // Resort Booking Terms & Conditions — property-aware text
-        const tcSections: { title: string; items: string[] }[] = [
+        const tcSections: { title: string; items: string[] }[] = isAmaraBooking ? [
+            {
+                title: "Check-in & Check-out",
+                items: [
+                    "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
+                    "Early check-in and late check-out are subject to availability and will be chargeable.",
+                ],
+            },
+            {
+                title: "Parking",
+                items: [
+                    "Complimentary parking is available for all in-house guests.",
+                ],
+            },
+            {
+                title: "Meals & Dining (Pure Veg Property)",
+                items: [
+                    "Amara Farms is a Pure Veg property. All stay rates are without food.",
+                    "Freshly prepared Pure Veg ala carte food can be ordered directly at the venue.",
+                ],
+            },
+            {
+                title: "Driver Accommodation",
+                items: [
+                    "Driver accommodation can be coordinated with reception as per availability at the venue.",
+                ],
+            },
+            {
+                title: "Common Swimming Pool Guidelines",
+                items: [
+                    "Please use the common swimming pool responsibly and follow all safety instructions.",
+                    "Children must always be accompanied and supervised by an adult.",
+                    "Management will not be responsible for any accident, injury, or loss resulting from negligence or failure to follow safety guidelines.",
+                ],
+            },
+            {
+                title: "Comfort & Safety",
+                items: [
+                    "To avoid insects entering the rooms, guests are requested to keep doors and windows closed during evening hours.",
+                ],
+            },
+            {
+                title: "Electricity & Utilities (Inverter Backup)",
+                items: [
+                    "Amara Farms provides inverter power backup (no diesel generators). Occasional local area voltage or supply fluctuations may occur.",
+                ],
+            },
+            {
+                title: "Property Care",
+                items: [
+                    "Guests are requested to maintain cleanliness and proper decorum throughout their stay.",
+                    "Shifting or moving any furniture, appliances, or property items without prior permission is strictly prohibited.",
+                ],
+            },
+            {
+                title: "Damages",
+                items: [
+                    "Any damage caused to the property, furniture, appliances, fixtures, or amenities during the stay will be chargeable to the guest.",
+                ],
+            },
+            {
+                title: "Cancellation Policy",
+                items: [
+                    "21 days or more before check-in: 10% deduction from the booking amount.",
+                    "11–20 days before check-in: 50% of the booking amount will be retained.",
+                    "Within 10 days of check-in: No refund will be applicable.",
+                    "Bookings made for festival dates, long weekends, and peak season periods are strictly non-refundable.",
+                ],
+            },
+            {
+                title: "Management Rights",
+                items: [
+                    "The management reserves the right to refuse admission or cancel bookings in cases involving: Misconduct, Public nuisance, Illegal activities, Violation of resort rules, Damage to property.",
+                ],
+            },
+        ] : [
             {
                 title: "Check-in & Check-out",
                 items: [
@@ -702,15 +782,17 @@ export function generateQuotationPDF(data: {
         y = drawDivider(doc, y);
 
         // Property
+        const isAmaraQuote = propertyName.toLowerCase().includes("amara");
+        const quoteLocation = isAmaraQuote ? "Anand Wadi, Next to Kothimbe Village, Karjat" : "Karjat, Maharashtra, India";
         y = drawSectionTitle(doc, "Property", y);
         y = drawRow(doc, "Venue", propertyName, y, { bold: true });
-        y = drawRow(doc, "Location", "Karjat, Maharashtra, India", y);
+        y = drawRow(doc, "Location", quoteLocation, y);
         y = drawDivider(doc, y);
 
         // Stay Details
         y = drawSectionTitle(doc, "Stay Details", y);
         y = drawRow(doc, "Check-in", `${checkInDate}  |  1:00 PM`, y);
-        y = drawRow(doc, "Check-out", `${checkOutDate}  |  11:00 AM`, y);
+        y = drawRow(doc, "Check-out", `${checkOutDate}  |  ${isAmaraQuote ? "10:00 AM" : "11:00 AM"}`, y);
         y = drawRow(doc, "Duration", `${pricing.nights} Night${pricing.nights > 1 ? "s" : ""}`, y);
         const totalAdults = data.adults;
         const totalKids = data.kids || 0;
@@ -755,7 +837,16 @@ export function generateQuotationPDF(data: {
         y += 10;
 
         // Important Information
-        y = drawInfoBlock(doc, "Terms & Conditions", [
+        y = drawInfoBlock(doc, "Terms & Conditions", isAmaraQuote ? [
+            "This quotation is valid for 7 days from the date of issue.",
+            "Prices are subject to change based on availability.",
+            "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue.",
+            "Amenities include Common Pool, Cricket Pitch, Badminton & Volleyball Courts, Swings, Sound System, Rain Dance, and Inverter Power Backup (no generators).",
+            "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
+            "80% payable online at booking. 20% payable at the venue.",
+            "Check-in: 1:00 PM | Check-out: 10:00 AM",
+            "Security deposit (Rs. 2,000 per room) is collected at venue and refunded at checkout.",
+        ] : [
             "This quotation is valid for 7 days from the date of issue.",
             "Prices are subject to change based on availability.",
             "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
@@ -765,7 +856,7 @@ export function generateQuotationPDF(data: {
         ], y);
 
         // Footer
-        drawFooter(doc, y, "Karjat, Maharashtra, India");
+        drawFooter(doc, y, quoteLocation);
 
         doc.end();
     });

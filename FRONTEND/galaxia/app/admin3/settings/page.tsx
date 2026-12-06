@@ -98,6 +98,7 @@ export default function SettingsPage() {
                 case "la-paraiso": return "La Paraiso";
                 case "ambrose": return "Ambrose";
                 case "amstel-nest": return "Amstel Nest";
+                case "amara-farms": return "Amara Farms";
                 case "chef": return "Kitchen / Chef";
                 default: return s;
             }

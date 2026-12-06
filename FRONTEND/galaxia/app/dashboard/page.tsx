@@ -230,13 +230,15 @@ function DashboardContent() {
                     type: "staycation",
                     time: isUpcoming ? "upcoming" : "past",
                     totalPaid: formatPrice(b.totalAmount),
-                    payNow: formatPrice(b.advanceAmount ?? Math.round(b.totalAmount * 0.2)),
-                    payAtVenue: formatPrice(Math.max(0, b.balanceAmount ?? Math.round(b.totalAmount * 0.8))),
+                    payNow: formatPrice(b.advanceAmount ?? 0),
+                    payAtVenue: formatPrice(Math.max(0, b.balanceAmount ?? Math.round(b.totalAmount * 0.2))),
                     securityDeposit: b.securityDeposit ? formatPrice(b.securityDeposit) : "—",
                     depositRefunded: b.depositRefunded || false,
                     checkIn: ci.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkInTime || "1:00 PM"),
-                    checkOut: co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkOutTime || "11:00 AM"),
-                    roomType: b.subProperty?.name || "Entire Property",
+                    checkOut: co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkOutTime || "10:00 AM"),
+                    roomType: b.subProperty?.name
+                        ? `${b.subProperty.name}${b.numCottages > 1 ? ` × ${b.numCottages}` : ""}`
+                        : "Entire Property",
                     taxes: formatPrice(b.gstAmount || 0),
                     addons: b.addons || [],
                 };
@@ -646,6 +648,16 @@ function DashboardContent() {
                                                         >
                                                             Cancel
                                                         </button>
+                                                    )}
+                                                    {booking.type === 'staycation' && booking.id && (
+                                                        <a
+                                                            href={`/api/bookings/staycation/voucher/${encodeURIComponent(booking.id)}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="text-xs font-inter font-medium text-antique-gold hover:text-dark-gold bg-antique-gold/10 hover:bg-antique-gold/15 border border-antique-gold/30 px-3 py-1 rounded-lg transition-colors"
+                                                        >
+                                                            Voucher PDF
+                                                        </a>
                                                     )}
                                                     <button
                                                         onClick={() => setExpandedBooking(expandedBooking === booking.id ? null : booking.id)}

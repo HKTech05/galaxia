@@ -64,7 +64,7 @@ export default function UpiManagementClient() {
     }, [fetchEmployees, fetchAllUpiLogs]);
 
     // Filters
-    const ALL_PROPERTIES = ["Digital Diaries", "Ambrose", "Amstel Nest", "La Paraiso", "Mount View", "Hill View", "Heavenly Villa"];
+    const ALL_PROPERTIES = ["Digital Diaries", "Ambrose", "Amstel Nest", "Amara Farms", "La Paraiso", "Mount View", "Hill View", "Heavenly Villa"];
     const [selectedProperties, setSelectedProperties] = useState<string[]>(ALL_PROPERTIES);
 
     // UI State

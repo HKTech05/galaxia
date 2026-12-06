@@ -63,6 +63,7 @@ export default function AdminLoginPage() {
                         "la-paraiso": "/admin3/views-paraiso",
                         "ambrose": "/admin3/ambrose",
                         "amstel-nest": "/admin3/amstel",
+                        "amara-farms": "/admin3/amara-farms",
                     };
                     const firstSlug = (ap as string[])[0];
                     router.push(slugToRoute[firstSlug] || "/admin3");

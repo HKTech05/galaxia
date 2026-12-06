@@ -45,6 +45,7 @@ const PROPERTY_PHONE: Record<string, string> = {
     "heavenly-villa": "8169519564",
     "mount-view": "8169519564",
     "hill-view": "8169519564",
+    "amara-farms": "8169519564",
 };
 
 export default function PropertyDetailClient({ property }: { property: PropertyData }) {
@@ -105,32 +106,55 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
     const refreshAmbroseCart = useCallback(() => {
         try {
             const cart = JSON.parse(localStorage.getItem("ambrose_cart") || "[]");
-            setCartVillas(cart.map((c: any) => c.villaId));
+            if (property.id === "amara-farms") {
+                setCartVillas(cart.filter((c: any) => c.property === "amara-farms").map((c: any) => c.villaId));
+            } else {
+                setCartVillas(cart.filter((c: any) => !c.property || c.property === "ambrose").map((c: any) => c.villaId));
+            }
         } catch { setCartVillas([]); }
-    }, []);
+    }, [property.id]);
 
     useEffect(() => {
-        if (property.id === "ambrose") refreshAmbroseCart();
+        if (property.id === "ambrose" || property.id === "amara-farms") {
+            refreshAmbroseCart();
+            const handler = () => refreshAmbroseCart();
+            window.addEventListener("cart-update", handler);
+            return () => window.removeEventListener("cart-update", handler);
+        }
     }, [property.id, refreshAmbroseCart]);
 
     const toggleCartVilla = (sub: any) => {
         try {
             const cart = JSON.parse(localStorage.getItem("ambrose_cart") || "[]");
-            const idx = cart.findIndex((c: any) => c.villaId === sub.id);
+            const isAmara = property.id === "amara-farms";
+            const idx = cart.findIndex((c: any) => c.villaId === sub.id && (isAmara ? c.property === "amara-farms" : (!c.property || c.property === "ambrose")));
             if (idx >= 0) {
                 cart.splice(idx, 1);
             } else {
-
+                const maxLimit = isAmara ? 4 : 2;
+                if (cart.length >= maxLimit) {
+                    setCartMsg(isAmara ? `Max ${maxLimit} items in cart` : "Max 2 villas in cart");
+                    setTimeout(() => setCartMsg(""), 2500);
+                    return;
+                }
                 cart.push({
                     villaId: sub.id,
                     villaName: sub.name,
                     theme: sub.theme,
-                    weekdayPrice: sub.pricing?.weekday.price || "5,500",
-                    weekendPrice: sub.pricing?.weekend.price || "6,500",
-                    maxPersons: sub.maxPersons || 8,
+                    weekdayPrice: sub.pricing?.weekday.price || (isAmara ? (sub.id === "amarafamily" ? "4,800" : "2,400") : "5,500"),
+                    weekendPrice: sub.pricing?.weekend.price || (isAmara ? (sub.id === "amarafamily" ? "7,200" : "3,600") : "6,500"),
+                    saturdayPrice: isAmara
+                        ? (sub.pricing?.weekend.price || (sub.id === "amarafamily" ? "7,200" : "3,600"))
+                        : (sub.pricing?.saturday?.price || sub.pricing?.weekend?.price || "6,500"),
+                    maxPersons: sub.maxPersons || (isAmara ? (sub.id === "amarafamily" ? 7 : 4) : 8),
+                    maxAdults: sub.maxAdults || (isAmara ? (sub.id === "amarafamily" ? 6 : 3) : 6),
+                    maxKids: sub.maxKids ?? (isAmara ? (sub.id === "amarafamily" ? 4 : 3) : 2),
+                    property: isAmara ? "amara-farms" : "ambrose",
+                    ...(isAmara ? { unitCount: 1, extraAdultRate: 1200, weekendAdultRate: 1800, kidsRate: 800 } : {}),
                 });
             }
             localStorage.setItem("ambrose_cart", JSON.stringify(cart));
+            window.dispatchEvent(new Event("cart-update"));
             refreshAmbroseCart();
         } catch {}
     };
@@ -261,28 +285,41 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                         <div className="flex flex-wrap gap-6 text-sm font-inter">
                             <div><span className="text-text-muted text-xs uppercase tracking-wider">Check-in</span><p className="text-text-primary mt-1">{property.checkIn}</p></div>
                             <div><span className="text-text-muted text-xs uppercase tracking-wider">Check-out</span><p className="text-text-primary mt-1">{property.checkOut}</p></div>
-                            <div><span className="text-text-muted text-xs uppercase tracking-wider">Starting from</span><p className="text-antique-gold mt-1 font-semibold">₹{property.pricing.weekday.price}</p></div>
+                            <div><span className="text-text-muted text-xs uppercase tracking-wider">Starting from</span><p className="text-antique-gold mt-1 font-semibold">{property.id === "amara-farms" ? `₹${property.pricing.weekday.price} / person` : `₹${property.pricing.weekday.price}`}</p></div>
                         </div>
                     </div>
-                    <div className="relative h-64 sm:h-80 md:h-96 rounded-xl overflow-hidden shadow-lg">
-                        {thumbnailImages[0] && <Image src={thumbnailImages[0]} alt={property.name} fill className="object-cover" sizes="(max-width: 1024px) 100vw, 50vw" />}
+                    <div className="relative h-64 sm:h-80 md:h-96 rounded-xl overflow-hidden shadow-lg bg-soft-gray flex items-center justify-center">
+                        {thumbnailImages[0] ? (
+                            <Image src={thumbnailImages[0]} alt={property.name} fill className="object-cover" sizes="(max-width: 1024px) 100vw, 50vw" />
+                        ) : (
+                            <span className="font-cinzel text-sm text-text-muted">{property.name}</span>
+                        )}
                     </div>
                 </div>
             </section>
 
-            {/* Sub-properties — shown ABOVE experiences for Ambrose */}
-            {property.id === "ambrose" && displaySubProperties && displaySubProperties.length > 0 && (
+            {/* Sub-properties — shown ABOVE experiences for Ambrose & Amara Farms */}
+            {(property.id === "ambrose" || property.id === "amara-farms") && displaySubProperties && displaySubProperties.length > 0 && (
                 <section className="border-t border-border-light">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
                         <div className="text-center mb-10 sm:mb-12">
                             <p className="text-antique-gold font-inter text-xs tracking-[0.3em] uppercase mb-3">Choose Your</p>
-                            <h2 className="font-cinzel text-xl sm:text-2xl md:text-3xl font-semibold text-text-primary">Themed Villas</h2>
+                            <h2 className="font-cinzel text-xl sm:text-2xl md:text-3xl font-semibold text-text-primary">{property.id === "amara-farms" ? "Rooms" : "Themed Villas"}</h2>
+                            {property.id === "amara-farms" && (
+                                <p className="font-inter text-xs sm:text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block mt-3 px-4 py-1.5 rounded-full font-medium">
+                                    100% Pure Veg Property · Weekday ₹1,200 pp · Weekend (Fri–Sun) ₹1,800 pp · All Without Food (Ala Carte Food Orderable)
+                                </p>
+                            )}
                         </div>
                         <div className="flex flex-wrap justify-center gap-5 sm:gap-6">
                             {displaySubProperties.map((sub) => (
                                 <div key={sub.id} className="group rounded-xl overflow-hidden border border-border-light bg-white hover:shadow-lg hover:border-antique-gold/30 transition-all duration-500 w-full sm:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]">
-                                    <div className="relative h-48 sm:h-52 overflow-hidden">
-                                        {sub.image && <Image src={sub.image} alt={sub.name} fill className="object-cover transition-transform duration-700 group-hover:scale-105" sizes="(max-width: 768px) 100vw, 33vw" />}
+                                    <div className="relative h-48 sm:h-52 overflow-hidden bg-soft-gray flex items-center justify-center">
+                                        {sub.image ? (
+                                            <Image src={sub.image} alt={sub.name} fill className="object-cover transition-transform duration-700 group-hover:scale-105" sizes="(max-width: 768px) 100vw, 33vw" />
+                                        ) : (
+                                            <span className="font-cinzel text-sm text-text-muted">{sub.name}</span>
+                                        )}
                                         <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm rounded-lg px-2.5 py-1 shadow-sm">
                                             <span className="text-dark-gold text-[10px] font-inter tracking-wide">{sub.theme}</span>
                                         </div>
@@ -307,7 +344,7 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                                             <div className="block w-full text-center bg-red-50 border border-red-200 text-red-600 text-[10px] font-bold py-2.5 rounded-lg uppercase tracking-widest">Under Maintenance</div>
                                         ) : (
                                             <div className="space-y-2">
-                                                <Link href={`/staycation/ambrose/${sub.id}`} className="block w-full text-center bg-gradient-to-r from-antique-gold to-dark-gold text-white text-xs font-inter font-semibold py-2.5 rounded-lg shadow-lg hover:shadow-xl hover:shadow-antique-gold/30 transition-all duration-300">View Details & Book</Link>
+                                                <Link href={`/staycation/${property.id === "amara-farms" ? "amara-farms" : "ambrose"}/${sub.id}`} className="block w-full text-center bg-gradient-to-r from-antique-gold to-dark-gold text-white text-xs font-inter font-semibold py-2.5 rounded-lg shadow-lg hover:shadow-xl hover:shadow-antique-gold/30 transition-all duration-300">View Details & Book</Link>
                                                 <button
                                                     onClick={() => toggleCartVilla(sub)}
                                                     className={`w-full text-center text-xs font-inter font-medium py-2 rounded-lg transition-all duration-300 flex items-center justify-center gap-1.5 ${
@@ -355,8 +392,8 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                 </div>
             </section>
 
-            {/* Sub-properties — for NON-ambrose resorts (Amstel Nest) */}
-            {property.id !== "ambrose" && displaySubProperties && displaySubProperties.length > 0 && (
+            {/* Sub-properties — for NON-ambrose / NON-amara resorts (Amstel Nest) */}
+            {property.id !== "ambrose" && property.id !== "amara-farms" && displaySubProperties && displaySubProperties.length > 0 && (
                 <section className="border-t border-border-light">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
                         <div className="text-center mb-10 sm:mb-12">
@@ -398,8 +435,8 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
             )}
 
 
-            {/* Property Info Grid — hidden for Ambrose (info shown per-villa) */}
-            {property.id !== "ambrose" && property.id !== "amstel-nest" && (
+            {/* Property Info Grid — hidden for Ambrose/Amstel/Amara (info shown per-villa/room) */}
+            {property.id !== "ambrose" && property.id !== "amstel-nest" && property.id !== "amara-farms" && (
             <section className="border-t border-border-light bg-white">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
                     <div className="flex items-center gap-3 mb-8 sm:mb-10">
@@ -471,8 +508,8 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                 </div>
             </section>
 
-            {/* Pricing & Availability — hidden for Ambrose & Amstel Nest (each sub-property has its own) */}
-            {property.id !== "ambrose" && property.id !== "amstel-nest" && (
+            {/* Pricing & Availability — hidden for Ambrose, Amstel Nest & Amara Farms (each sub-property has its own) */}
+            {property.id !== "ambrose" && property.id !== "amstel-nest" && property.id !== "amara-farms" && (
                 <section className="border-t border-border-light">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
                         <div className="flex items-center gap-3 mb-8 sm:mb-10">
@@ -611,7 +648,11 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                                         <svg className="w-4 h-4 text-antique-gold transform group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                                     </summary>
                                     <div className="px-4 pb-4 text-text-secondary font-inter text-sm">
-                                         Local taxis and auto-rickshaws available. Contact Mahesh: <a href="tel:+919284796472" className="text-antique-gold hover:text-dark-gold transition-colors font-medium">+91 92847 96472</a> for pre-booking an auto rickshaw.
+                                         {property.id === "amara-farms" ? (
+                                             <>₹450–₹500 auto fare available from Karjat Station via <strong>Ashok</strong>: <a href="tel:+918983736999" className="text-antique-gold hover:text-dark-gold transition-colors font-medium">+91 89837 36999</a> for pre-booking an auto rickshaw.</>
+                                         ) : (
+                                             <>Local taxis and auto-rickshaws available. Contact Mahesh: <a href="tel:+919284796472" className="text-antique-gold hover:text-dark-gold transition-colors font-medium">+91 92847 96472</a> for pre-booking an auto rickshaw.</>
+                                         )}
                                     </div>
                                 </details>
                             </div>

@@ -30,6 +30,13 @@ const PROPERTIES = [
             { name: "CYPRESS", slug: "cypress", unitCount: 1 },
         ],
     },
+    {
+        name: "Amara Farms", slug: "amara-farms", type: "multi" as const,
+        villas: [
+            { name: "Couple Room", slug: "amaracouple", unitCount: 2 },
+            { name: "Family Room", slug: "amarafamily", unitCount: 2 },
+        ],
+    },
 ];
 
 export default function QuotationPage() {
@@ -85,7 +92,7 @@ export default function QuotationPage() {
 
     // ── Fetch live pricing ──
     useEffect(() => {
-        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose"];
+        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         const result: Record<string, any> = {};
         Promise.all(slugs.map(async (slug) => {
             try {
@@ -94,7 +101,7 @@ export default function QuotationPage() {
                 const mapName: Record<string, string> = {
                     "hill-view": "Hill View", "mount-view": "Mount View",
                     "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso",
-                    "amstel-nest": "Amstel Nest", "ambrose": "Ambrose",
+                    "amstel-nest": "Amstel Nest", "ambrose": "Ambrose", "amara-farms": "Amara Farms",
                 };
                 const propName = mapName[slug] || slug;
                 const buildEntry = (p: any) => {
@@ -102,9 +109,10 @@ export default function QuotationPage() {
                     const wd = p.weekday; const we = p.weekend; const sa = p.saturday;
                     const entry: any = {
                         weekday: wd ? parseInt(wd.price) : (we ? parseInt(we.price) : 0),
-                        weekend: we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0),
+                        weekend: we ? parseInt(we.price) : (wd ? parseInt(we.price) : 0),
                         saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0)),
                         extraAdult: wd?.extraAdult || we?.extraAdult || 1000,
+                        weekendExtraAdult: we?.extraAdult || wd?.extraAdult || 1000,
                         kidsCharge: wd?.kidsPrice || we?.kidsPrice || wd?.kidsCharge || we?.kidsCharge || 500,
                         baseGuests: wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2,
                         weekendBaseGuests: we?.personsLabel ? parseInt(we.personsLabel) || (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2) : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2),
@@ -203,19 +211,49 @@ export default function QuotationPage() {
             return { roomTotal: unitRoom, extraAdultTotal: unitExA, extraKidsTotal: unitExK, specialDiscount: unitDiscount };
         };
 
+        const calcAmaraPerPerson = () => {
+            const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
+            let total = 0;
+            for (let i = 0; i < nights; i++) {
+                const d = new Date(start); d.setDate(start.getDate() + i);
+                const day = d.getDay();
+                const isWe = day === 0 || day === 5 || day === 6;
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const ov = lp?.dateOverrides?.[dateStr];
+                const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
+                const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
+                total += (adults * adultRate) + (kids * kidRate);
+            }
+            return total;
+        };
+
+        let amaraCountedInMulti = false;
         if (quotationType === "multiple") {
             const hasSelections = Object.values(multiSelections).some(q => q > 0);
             if (!hasSelections) return null;
             for (const [key, qty] of Object.entries(multiSelections)) {
                 if (qty <= 0) continue;
                 const parts = key.split("/");
+                if (parts[0].includes("Amara")) {
+                    if (!amaraCountedInMulti) {
+                        roomTotal += calcAmaraPerPerson();
+                        amaraCountedInMulti = true;
+                    }
+                    totalUnits += qty;
+                    continue;
+                }
                 const u = calcUnit(parts[0], parts.length > 1 ? parts[1] : undefined);
                 roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
                 extraKidsTotal += u.extraKidsTotal * qty; specialDiscount += u.specialDiscount * qty; totalUnits += qty;
             }
         } else {
             if (!selectedProperty) return null;
-            if (isMultiVilla && Object.values(villaQuantities).some(q => q > 0)) {
+            if (selectedProperty.includes("Amara")) {
+                const qtySum = Object.values(villaQuantities).reduce((s, q) => s + (q || 0), 0);
+                if (qtySum <= 0) return null;
+                roomTotal = calcAmaraPerPerson();
+                totalUnits = qtySum;
+            } else if (isMultiVilla && Object.values(villaQuantities).some(q => q > 0)) {
                 for (const [vName, qty] of Object.entries(villaQuantities)) {
                     if (qty <= 0) continue;
                     const u = calcUnit(selectedProperty, vName);
@@ -228,7 +266,9 @@ export default function QuotationPage() {
             } else return null;
         }
 
-        const petCharge = pets * 600;
+        const hasAmara = (quotationType === "regular" && selectedProperty.includes("Amara"))
+            || (quotationType === "multiple" && Object.entries(multiSelections).some(([k, q]) => q > 0 && k.includes("Amara")));
+        const petCharge = pets * (hasAmara ? 500 : 600);
         const subtotal = roomTotal + extraAdultTotal + extraKidsTotal + petCharge;
         const baseAmount = Math.round(subtotal - specialDiscount);
         const gstAmount = Math.round(baseAmount * 0.05);
@@ -507,8 +547,12 @@ export default function QuotationPage() {
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4">
                             <NumberInput label="Pets" value={pets} onChange={setPets} min={0} max={5} icon={<PawPrint size={14} />} />
-                            <NumberInput label="Regular Veg" value={regularCount} onChange={setRegularCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
-                            <NumberInput label="Jain Veg" value={jainCount} onChange={setJainCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
+                            {!(quotationType === "regular" && selectedProperty.includes("Amara")) && (
+                                <>
+                                    <NumberInput label="Regular Veg" value={regularCount} onChange={setRegularCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
+                                    <NumberInput label="Jain Veg" value={jainCount} onChange={setJainCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
+                                </>
+                            )}
                             <div className="flex flex-col justify-end">
                                 <label className="block text-xs font-bold text-slate-500 mb-1.5">Decoration</label>
                                 <button onClick={() => setDecoration(!decoration)}

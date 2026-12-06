@@ -147,6 +147,18 @@ const staycationGroups: ImageGroup[] = [
         { id: "amstel-nest/family-cottage/celebration", label: "Family Cottage — Celebration Add-on Image", maxImages: 1 },
         { id: "amstel-nest/family-cottage/mud-bath", label: "Family Cottage — Mud Bath Add-on Image", maxImages: 1 },
     ]},
+    { id: "amara-farms", label: "Amara Farms", subSections: [
+        { id: "amara-farms/slideshow", label: "Slideshow Images" },
+        { id: "amara-farms/thumbnail", label: "Main Thumbnail (Booking Card)", maxImages: 1 },
+        { id: "amara-farms/activities", label: "Activity Images (Up to 5 Thumbnails)", maxImages: 5 },
+        { id: "amara-farms/celebration", label: "Celebration Add-on Image", maxImages: 1 },
+        { id: "amara-farms/amaracouple/slideshow", label: "Couple Room — Slideshow" },
+        { id: "amara-farms/amaracouple/thumbnail", label: "Couple Room — Main Thumbnail", maxImages: 1 },
+        { id: "amara-farms/amaracouple/celebration", label: "Couple Room — Celebration Add-on Image", maxImages: 1 },
+        { id: "amara-farms/amarafamily/slideshow", label: "Family Room — Slideshow" },
+        { id: "amara-farms/amarafamily/thumbnail", label: "Family Room — Main Thumbnail", maxImages: 1 },
+        { id: "amara-farms/amarafamily/celebration", label: "Family Room — Celebration Add-on Image", maxImages: 1 },
+    ]},
 ];
 
 const ddGroups: ImageGroup[] = [
@@ -309,6 +321,8 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
     const [blockCustomNote, setBlockCustomNote] = useState("");
     const [blockActionLoading, setBlockActionLoading] = useState(false);
 
+    const [propertyList, setPropertyList] = useState<any[]>([]);
+
     // Fetch Calendar 2 Bookings & Blocks
     const fetchCalendar2Data = useCallback(() => {
         if (dashboardSubTab !== "calendar2") return;
@@ -318,13 +332,15 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const month = calendar2Month.getMonth() + 1;
         const monthStr = `${year}-${String(month).padStart(2, '0')}`;
 
-        const propIds = [1, 2, 3, 4, 5, 6];
+        const propIds = propertyList.length > 0
+            ? propertyList.filter((p: any) => p.slug !== "digital-diaries").map((p: any) => p.id)
+            : [1, 2, 3, 4, 5, 6, 7];
         Promise.all([
             ...propIds.map(id => api.get(`/blocked-dates/bookings?propertyId=${id}&month=${monthStr}`).catch(() => [])),
             api.get(`/blocked-dates`).catch(() => [])
         ]).then((results) => {
-            const bookingsList = results.slice(0, 6).flat();
-            const blocksList = results[6] as any[];
+            const bookingsList = results.slice(0, propIds.length).flat();
+            const blocksList = results[propIds.length] as any[];
 
             setCalendar2Bookings(bookingsList);
             const filteredBlocks = blocksList.filter(b => {
@@ -335,7 +351,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         }).finally(() => {
             setCalendar2Loading(false);
         });
-    }, [calendar2Month, dashboardSubTab]);
+    }, [calendar2Month, dashboardSubTab, propertyList]);
 
     useEffect(() => {
         fetchCalendar2Data();
@@ -500,7 +516,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             let body: any[] = [];
 
             if (calendar2View === "all") {
-                headers = ["Date", "Day", "TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
+                headers = ["Date", "Day", "TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
                 body = Array.from({ length: daysInMonth }, (_, i) => {
                     const date = new Date(year, mIdx, i + 1);
                     const dateLabel = `${i + 1}-${calendar2Month.toLocaleString('default', { month: 'short' }).replace(' ', '-')}`;
@@ -635,6 +651,13 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                 const targetSlug = mapSlug[nameUpper];
                 const sp = ambrose?.subProperties?.find((s: any) => s.slug === targetSlug || s.name.toUpperCase().includes(nameUpper));
                 return { propertyId: ambroseId, subPropertyId: sp?.id || null, isMultiUnit: false, capacity: 1 };
+            } else if (["AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2"].includes(nameUpper)) {
+                const amara = propertyList.find(p => p.slug === "amara-farms" || p.name?.toLowerCase().includes("amara"));
+                const amaraId = amara?.id || null;
+                const isFamily = nameUpper.includes("FAMILY");
+                const targetSlug = isFamily ? "amarafamily" : "amaracouple";
+                const sp = amara?.subProperties?.find((s: any) => s.slug === targetSlug || (s.name || "").toUpperCase().includes(isFamily ? "FAMILY" : "COUPLE"));
+                return { propertyId: amaraId, subPropertyId: sp?.id || null, isMultiUnit: true, capacity: 2 };
             } else {
                 const mapProperty: Record<string, string> = {
                     "LA PARAISO": "la-paraiso",
@@ -686,6 +709,52 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             const bEndStr = parseLocalDateStr(b.checkOutDate);
             return dateStr >= bStartStr && dateStr < bEndStr;
         });
+
+        if (colType === "all" && colName.toUpperCase().startsWith("AMARA ")) {
+            const nameUpper = colName.toUpperCase();
+            const isFamily = nameUpper.includes("FAMILY");
+            const unitNum = nameUpper.endsWith("2") ? 2 : 1;
+            const unitLabel = `${isFamily ? "Family Room" : "Couple Room"} ${unitNum}`;
+            const explicitBooking = bookings.find(b =>
+                b.assignedUnit && b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase()).includes(unitLabel.toLowerCase())
+            );
+            if (explicitBooking) return { status: "booked", bookings: [explicitBooking] };
+
+            const unassigned = bookings.filter(b => !b.assignedUnit);
+            const expandedUnassigned: any[] = [];
+            for (const b of unassigned) {
+                for (let c = 0; c < (b.numCottages || 1); c++) expandedUnassigned.push(b);
+            }
+            const slotStatus: Array<{ booked?: any; blocked?: any }> = [{}, {}];
+            bookings.forEach(b => {
+                if (b.assignedUnit) {
+                    const lowerUnits = b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase());
+                    if (lowerUnits.includes(`${isFamily ? "family room" : "couple room"} 1`)) slotStatus[0].booked = b;
+                    if (lowerUnits.includes(`${isFamily ? "family room" : "couple room"} 2`)) slotStatus[1].booked = b;
+                }
+            });
+            let uIdx = 0;
+            for (let s = 0; s < 2; s++) {
+                if (!slotStatus[s].booked && uIdx < expandedUnassigned.length) {
+                    slotStatus[s].booked = expandedUnassigned[uIdx++];
+                }
+            }
+            const totalBlocked = blocks.reduce((sum, b) => sum + (b.numUnits || 1), 0);
+            let bIdx = 0;
+            for (let s = 0; s < 2; s++) {
+                if (!slotStatus[s].booked && bIdx < totalBlocked) {
+                    slotStatus[s].blocked = blocks[bIdx] || blocks[0];
+                    bIdx++;
+                }
+            }
+            const cur = slotStatus[unitNum - 1];
+            if (cur.booked) return { status: "booked", bookings: [cur.booked] };
+            if (cur.blocked) {
+                const isOR = cur.blocked?.reason?.toLowerCase().startsWith("owner") || cur.blocked?.reason?.toLowerCase().startsWith("or");
+                return { status: isOR ? "owner_reserved" : "maintenance", block: cur.blocked, reason: cur.blocked?.reason || "Blocked" };
+            }
+            return { status: "vacant" };
+        }
 
         if (colType === "amstelnest" && colName !== "BIG" && colName !== "FAMILY UNIT") {
             const totalBookedCottages = bookings.reduce((sum, b) => sum + (b.numCottages || 1), 0);
@@ -852,7 +921,112 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
     // Properties tab
     const [propertyDate, setPropertyDate] = useState(new Date());
     const [expandedProperty, setExpandedProperty] = useState<string | null>(null);
-    const [villaModal, setVillaModal] = useState<{ type: "ambrose" | "amstel"; open: boolean }>({ type: "ambrose", open: false });
+    const [villaModal, setVillaModal] = useState<{ type: "ambrose" | "amstel" | "amara"; open: boolean }>({ type: "ambrose", open: false });
+
+    const expandUnitRooms = (
+        subProp: any,
+        prefix: string,
+        unitCount: number,
+        selectedDateStr: string,
+        mode: "checkin" | "checkout"
+    ) => {
+        const out: any[] = [];
+        if (!subProp) {
+            for (let i = 1; i <= unitCount; i++) {
+                out.push({ name: `${prefix} ${i}`, booked: false, _isCottageUnit: true });
+            }
+            return out;
+        }
+        const allBookings = subProp._allBookings || [];
+        const filteredBookings = mode === "checkin"
+            ? allBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) !== selectedDateStr || bk.checkInDate?.slice(0, 10) === selectedDateStr)
+            : allBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) === selectedDateStr);
+
+        const slotBookings: Array<any | null> = Array(unitCount).fill(null);
+        const unassigned: any[] = [];
+        for (const bk of filteredBookings) {
+            if (bk.assignedUnit) {
+                const units = bk.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase());
+                let matchedAny = false;
+                for (let i = 1; i <= unitCount; i++) {
+                    if (units.includes(`${prefix.toLowerCase()} ${i}`)) {
+                        slotBookings[i - 1] = bk;
+                        matchedAny = true;
+                    }
+                }
+                if (!matchedAny) unassigned.push(bk);
+            } else {
+                unassigned.push(bk);
+            }
+        }
+        const expandedUnassigned: any[] = [];
+        for (const bk of unassigned) {
+            const nc = bk.numCottages || 1;
+            for (let c = 0; c < nc; c++) expandedUnassigned.push(bk);
+        }
+        let uIdx = 0;
+        for (let i = 0; i < unitCount; i++) {
+            if (!slotBookings[i] && uIdx < expandedUnassigned.length) {
+                slotBookings[i] = expandedUnassigned[uIdx++];
+            }
+        }
+        for (let i = 1; i <= unitCount; i++) {
+            const booking = slotBookings[i - 1];
+            if (booking) {
+                out.push({
+                    ...subProp,
+                    name: `${prefix} ${i}`,
+                    booked: true,
+                    _isCottageUnit: true,
+                    bookingStatus: booking.status,
+                    checkedIn: booking.status === 'checked_in',
+                    guest: booking.customerName || subProp.guest,
+                    guests: booking.numGuests || subProp.guests,
+                    kids: booking.numKids || subProp.kids || 0,
+                    phone: booking.customerPhone || subProp.phone,
+                    checkInDate: booking.checkInDate ? new Date(booking.checkInDate).toLocaleDateString('en-IN') : null,
+                    checkOutDate: booking.checkOutDate ? new Date(booking.checkOutDate).toLocaleDateString('en-IN') : null,
+                    isCheckinDay: booking.checkInDate ? booking.checkInDate.slice(0, 10) === selectedDateStr : false,
+                    isCheckoutDay: booking.checkOutDate ? booking.checkOutDate.slice(0, 10) === selectedDateStr : false,
+                    balanceAmount: booking.balanceAmount ?? subProp.balanceAmount,
+                    depositAmount: booking.securityDeposit ?? subProp.depositAmount,
+                    totalAmount: booking.totalAmount ?? subProp.totalAmount,
+                    addons: booking.addons || null,
+                    balanceCollected: booking.balanceCollected || false,
+                    balanceMode: booking.balanceMethod || "Online",
+                    balanceTime: booking.balanceCollectedAt ? new Date(booking.balanceCollectedAt).toLocaleString('en-IN') : null,
+                    balanceUpiId: booking.balanceUpiId || null,
+                    depositCollected: booking.depositCollected || false,
+                    depositMode: booking.depositMethod || "UPI",
+                    depositTime: booking.depositCollectedAt ? new Date(booking.depositCollectedAt).toLocaleString('en-IN') : null,
+                    depositUpiId: booking.depositUpiId || null,
+                    depositRefunded: booking.depositRefunded || false,
+                    depositRefundMethod: booking.depositRefundMethod || null,
+                    depositRefundedAt: booking.depositRefundedAt || null,
+                    extraGuests: booking.extraGuests || [],
+                    _numCottages: booking.numCottages || 1,
+                });
+            } else {
+                out.push({
+                    ...subProp,
+                    name: `${prefix} ${i}`,
+                    booked: false,
+                    _isCottageUnit: true,
+                    bookingStatus: null,
+                    guest: null,
+                    guests: 0,
+                    phone: null,
+                    checkedIn: false,
+                    isCheckinDay: false,
+                    isCheckoutDay: false,
+                    balanceAmount: null,
+                    depositAmount: null,
+                    totalAmount: null,
+                });
+            }
+        }
+        return out;
+    };
     const [expandedVilla, setExpandedVilla] = useState<string | null>(null);
 
     // DD tab
@@ -999,7 +1173,6 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
     const [blackoutReason, setBlackoutReason] = useState("");
     const [blackoutViewMonth, setBlackoutViewMonth] = useState(new Date());
     const [activeBlocks, setActiveBlocks] = useState<any[]>([]);
-    const [propertyList, setPropertyList] = useState<any[]>([]);
     const [blackoutLoading, setBlackoutLoading] = useState(false);
     const [blockNumUnits, setBlockNumUnits] = useState(1);
     const [blockDateFilter, setBlockDateFilter] = useState<'current' | 'past'>('current');
@@ -1016,6 +1189,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const standalone: string[] = [];
         const ambroseVillas: string[] = [];
         const amstelNest: string[] = [];
+        const amaraFarms: string[] = [];
         propertyList.forEach(p => {
             // Exclude Digital Diaries from the calendar dropdown
             if (p.slug === 'digital-diaries' || p.name === 'Digital Diaries') return;
@@ -1024,6 +1198,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     const label = `${p.name} — ${sp.name}`;
                     if (p.slug === 'ambrose') ambroseVillas.push(label);
                     else if (p.slug === 'amstel-nest') amstelNest.push(label);
+                    else if (p.slug === 'amara-farms') amaraFarms.push(label);
                 });
             } else {
                 standalone.push(p.name);
@@ -1033,6 +1208,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         if (standalone.length) opts.push({ label: "Standalone Properties", options: standalone });
         if (ambroseVillas.length) opts.push({ label: "Ambrose Villas", options: ambroseVillas });
         if (amstelNest.length) opts.push({ label: "Amstel Nest", options: amstelNest });
+        if (amaraFarms.length) opts.push({ label: "Amara Farms", options: amaraFarms });
         return opts;
     })();
 
@@ -1649,7 +1825,8 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const liveProperties = propertyStatusLive.length > 0 ? propertyStatusLive : [];
         const liveAmbrose = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Ambrose')?.villas || [] : [];
         const liveAmstel = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Amstel Nest')?.villas || [] : [];
-        const liveStandalone = liveProperties.filter((p: any) => !['Ambrose', 'Amstel Nest'].includes(p.name));
+        const liveAmara = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Amara Farms')?.villas || [] : [];
+        const liveStandalone = liveProperties.filter((p: any) => !['Ambrose', 'Amstel Nest', 'Amara Farms'].includes(p.name));
 
         const occupiedAmbroseCount = liveAmbrose.filter((v: any) => v.booked).length;
         const amstelStdCottage = liveAmstel.find((v: any) => v.name === 'Standard Cottage');
@@ -1659,10 +1836,16 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const amstelOthersBooked = liveAmstel.filter((v: any) => v.name !== 'Standard Cottage' && v.booked).length;
         const occupiedAmstelCount = amstelStdBooked + amstelOthersBooked;
         const totalAmstelUnits = 14 + liveAmstel.filter((v: any) => v.name !== 'Standard Cottage').length;
+        const amaraExpandedRooms = [
+            ...expandUnitRooms(liveAmara.find((v: any) => v.name === 'Couple Room'), 'Couple Room', 2, selectedDateStr, propertyStatusMode),
+            ...expandUnitRooms(liveAmara.find((v: any) => v.name === 'Family Room'), 'Family Room', 2, selectedDateStr, propertyStatusMode),
+        ];
+        const occupiedAmaraCount = amaraExpandedRooms.filter((r: any) => r.booked).length;
+        const totalAmaraUnits = 4;
         const occupiedStandaloneCount = liveStandalone.filter((p: any) => p.booked).length;
 
-        const totalOccupied = occupiedAmbroseCount + occupiedAmstelCount + occupiedStandaloneCount;
-        const totalUnits = liveAmbrose.length + totalAmstelUnits + liveStandalone.length;
+        const totalOccupied = occupiedAmbroseCount + occupiedAmstelCount + occupiedAmaraCount + occupiedStandaloneCount;
+        const totalUnits = liveAmbrose.length + totalAmstelUnits + totalAmaraUnits + liveStandalone.length;
 
         // KPI cards data
         const totalRevenue = dashboardKPIs?.kpis?.totalRevenue || 0;
@@ -1720,7 +1903,8 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     <>
                         {/* Occupancy Alerts  */}
                         {(occupiedAmbroseCount > 0 && occupiedAmbroseCount === liveAmbrose.length ||
-                            occupiedAmstelCount > 0 && occupiedAmstelCount === totalAmstelUnits) && (
+                            occupiedAmstelCount > 0 && occupiedAmstelCount === totalAmstelUnits ||
+                            occupiedAmaraCount > 0 && occupiedAmaraCount === totalAmaraUnits) && (
                                 <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 shadow-sm flex items-start gap-3 animate-in fade-in zoom-in-95 duration-300">
                                     <span className="bg-amber-100 text-amber-600 p-1.5 rounded-lg shrink-0 mt-0.5">
                                         <CheckCircle size={18} className="text-amber-600" />
@@ -1738,6 +1922,12 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                                 <p className="text-xs text-amber-700 font-medium font-semibold flex flex-wrap items-center gap-1.5">
                                                     <span>Amstel Nest is <span className="underline decoration-amber-400 underline-offset-2">100% occupied</span> today.</span>
                                                     <span className="px-1.5 py-0.5 rounded bg-amber-200/50 text-[9px] font-bold tracking-wider">{occupiedAmstelCount}/{totalAmstelUnits} VILLAS FULL</span>
+                                                </p>
+                                            )}
+                                            {occupiedAmaraCount > 0 && occupiedAmaraCount === totalAmaraUnits && (
+                                                <p className="text-xs text-amber-700 font-medium font-semibold flex flex-wrap items-center gap-1.5">
+                                                    <span>Amara Farms is <span className="underline decoration-amber-400 underline-offset-2">100% occupied</span> today.</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-amber-200/50 text-[9px] font-bold tracking-wider">{occupiedAmaraCount}/{totalAmaraUnits} ROOMS FULL</span>
                                                 </p>
                                             )}
                                         </div>
@@ -1856,6 +2046,39 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                         </ResponsiveContainer>
                                     </div>
                                 </div>
+                            </div>
+
+                            {/* Amara Farms — Room Performance */}
+                            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mt-6">
+                                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-1">Amara Farms — Room Performance</h3>
+                                <p className="text-xs text-slate-400 font-medium mb-4">Total sales and nights booked for Couple Room & Family Room</p>
+                                <ResponsiveContainer width="100%" height={240}>
+                                    <BarChart data={dashboardKPIs?.charts?.amaraFarms || []} barCategoryGap="30%">
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                                        <XAxis dataKey="name" tick={{ fontSize: 12, fontWeight: 700, fill: "#475569" }} />
+                                        <YAxis tick={{ fontSize: 10, fontWeight: 600, fill: "#94a3b8" }} tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}K`} />
+                                        <Tooltip
+                                            content={({ active, payload }: any) => {
+                                                if (active && payload && payload.length) {
+                                                    const d = payload[0].payload;
+                                                    return (
+                                                        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-lg">
+                                                            <p className="font-bold text-slate-800 text-sm">{d.name}</p>
+                                                            <p className="text-xs text-emerald-600 font-semibold mt-1">Sales: ₹{(d.sales || 0).toLocaleString('en-IN')}</p>
+                                                            <p className="text-xs text-indigo-600 font-semibold">Nights Booked: {d.nights || 0}</p>
+                                                        </div>
+                                                    );
+                                                }
+                                                return null;
+                                            }}
+                                        />
+                                        <Bar dataKey="sales" radius={[6, 6, 0, 0]}>
+                                            {(dashboardKPIs?.charts?.amaraFarms || []).map((entry: any, index: number) => (
+                                                <Cell key={`amara-${index}`} fill={entry.fill} />
+                                            ))}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
                             </div>
                         </div>
 
@@ -2116,7 +2339,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                 <div className="space-y-2 col-span-1 md:col-span-2">
                                     <label className="text-xs font-bold text-slate-700 uppercase block">Properties</label>
                                     <div className="grid grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5 max-h-32 overflow-y-auto">
-                                        {["Ambrose", "Amstel Nest", "Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Digital Diaries"].map(prop => (
+                                        {["Ambrose", "Amstel Nest", "Amara Farms", "Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Digital Diaries"].map(prop => (
                                             <label key={prop} className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                                                 <input
                                                     type="checkbox"
@@ -2544,7 +2767,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                                 <tr className="bg-slate-50 border-b border-slate-200">
                                                     <th className="px-4 py-3 text-center text-xs font-bold text-slate-600 border-r border-slate-200 w-24 max-lg:sticky max-lg:top-0 max-lg:left-0 max-lg:z-40 max-lg:bg-slate-50 max-lg:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] max-lg:min-w-[96px] max-lg:max-w-[96px]">Date</th>
                                                     <th className="px-3 py-3 text-center text-xs font-bold text-slate-600 border-r border-slate-200 w-16 max-lg:sticky max-lg:top-0 max-lg:left-[96px] max-lg:z-40 max-lg:bg-slate-50 max-lg:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] max-lg:min-w-[64px] max-lg:max-w-[64px]">Day</th>
-                                                    {["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"].map(col => (
+                                                    {["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"].map(col => (
                                                         <th key={col} className="px-2 py-3 text-center text-[10px] font-black text-slate-700 border-r border-slate-200 uppercase tracking-tight min-w-[72px] max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:bg-slate-50 max-lg:min-w-[120px]">
                                                             {col}
                                                         </th>
@@ -2556,7 +2779,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                                     const year = calendar2Month.getFullYear();
                                                     const mIdx = calendar2Month.getMonth();
                                                     const daysInMonth = new Date(year, mIdx + 1, 0).getDate();
-                                                    const columns = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
+                                                    const columns = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
 
                                                     return Array.from({ length: daysInMonth }, (_, i) => {
                                                         const date = new Date(year, mIdx, i + 1);
@@ -2844,7 +3067,8 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const liveProperties = propertyStatusLive.length > 0 ? propertyStatusLive : [];
         const liveAmbrose = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Ambrose')?.villas || [] : [];
         const liveAmstel = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Amstel Nest')?.villas || [] : [];
-        const liveStandalone = liveProperties.filter((p: any) => !['Ambrose', 'Amstel Nest', 'Digital Diaries'].includes(p.name));
+        const liveAmara = propertyStatusLive.length > 0 ? propertyStatusLive.find((p: any) => p.name === 'Amara Farms')?.villas || [] : [];
+        const liveStandalone = liveProperties.filter((p: any) => !['Ambrose', 'Amstel Nest', 'Amara Farms', 'Digital Diaries'].includes(p.name));
 
         return (
             <div className="space-y-6">
@@ -2924,6 +3148,29 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                             <ChevronRight size={16} className="text-slate-400" />
                         </button>
                     </div>
+
+                    {/* Amara Farms (opens modal) */}
+                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                        <button
+                            onClick={() => setVillaModal({ type: "amara", open: true })}
+                            className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors"
+                        >
+                            <div className="flex items-center gap-3">
+                                <span className="font-bold text-slate-800 text-sm">Amara Farms</span>
+                                <span className="px-2.5 py-1 bg-purple-50 text-purple-700 text-[10px] font-bold rounded-full border border-purple-200 uppercase font-extrabold tracking-wider">
+                                    {(() => {
+                                        const selectedDateStr = `${propertyDate.getFullYear()}-${String(propertyDate.getMonth() + 1).padStart(2, '0')}-${String(propertyDate.getDate()).padStart(2, '0')}`;
+                                        const amaraRooms = [
+                                            ...expandUnitRooms(liveAmara.find((v: any) => v.name === 'Couple Room'), 'Couple Room', 2, selectedDateStr, propertyStatusMode),
+                                            ...expandUnitRooms(liveAmara.find((v: any) => v.name === 'Family Room'), 'Family Room', 2, selectedDateStr, propertyStatusMode),
+                                        ];
+                                        return `${amaraRooms.filter((r: any) => r.booked).length}/4 Occupied`;
+                                    })()}
+                                </span>
+                            </div>
+                            <ChevronRight size={16} className="text-slate-400" />
+                        </button>
+                    </div>
             </div>
 
             {/* Villa Modal */}
@@ -2932,7 +3179,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
                         <div className="p-6 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
                             <h3 className="text-lg font-bold text-slate-800">
-                                {villaModal.type === "ambrose" ? "Ambrose — Villa Status" : "Amstel Nest — Villa Status"}
+                                {villaModal.type === "ambrose" ? "Ambrose — Villa Status" : villaModal.type === "amara" ? "Amara Farms — Room Status" : "Amstel Nest — Villa Status"}
                             </h3>
                             <button onClick={() => { setVillaModal({ ...villaModal, open: false }); setExpandedVilla(null); }} className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
                                 <X size={20} className="text-slate-500" />
@@ -2941,10 +3188,15 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                         <div className="p-6 space-y-3 overflow-y-auto max-h-[70vh]">
                             {(() => {
                                 const selectedDateStr = `${propertyDate.getFullYear()}-${String(propertyDate.getMonth() + 1).padStart(2, '0')}-${String(propertyDate.getDate()).padStart(2, '0')}`;
-                                const rawVillas = villaModal.type === "ambrose" ? liveAmbrose : liveAmstel;
+                                const rawVillas = villaModal.type === "ambrose" ? liveAmbrose : villaModal.type === "amara" ? liveAmara : liveAmstel;
                                 // For Amstel Nest: expand Standard Cottage into 14 individual units
                                 let displayVillas = rawVillas;
-                                if (villaModal.type === "amstel") {
+                                if (villaModal.type === "amara") {
+                                    displayVillas = [
+                                        ...expandUnitRooms(rawVillas.find((v: any) => v.name === 'Couple Room'), 'Couple Room', 2, selectedDateStr, propertyStatusMode),
+                                        ...expandUnitRooms(rawVillas.find((v: any) => v.name === 'Family Room'), 'Family Room', 2, selectedDateStr, propertyStatusMode),
+                                    ];
+                                } else if (villaModal.type === "amstel") {
                                     const expanded: any[] = [];
                                     // Get the Standard Cottage sub-property (has _allBookings from enrichment)
                                     const stdCottage = rawVillas.find((v: any) => v.name === 'Standard Cottage');

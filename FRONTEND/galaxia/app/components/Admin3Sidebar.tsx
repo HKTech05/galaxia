@@ -14,6 +14,7 @@ export default function Admin3Sidebar() {
         { name: "VIEWS & LA PARAISO", href: "/admin3/views-paraiso" },
         { name: "AMBROSE", href: "/admin3/ambrose" },
         { name: "AMSTEL NEST", href: "/admin3/amstel" },
+        { name: "AMARA FARMS", href: "/admin3/amara-farms" },
     ];
 
     return (

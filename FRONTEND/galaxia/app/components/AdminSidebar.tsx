@@ -62,6 +62,7 @@ const admin3ReceptionistItems = [
     { name: "Mount View & La Paraiso", href: "/admin3/views-paraiso", icon: Hotel, slugs: ["mount-view", "la-paraiso"] },
     { name: "Ambrose", href: "/admin3/ambrose", icon: Hotel, slugs: ["ambrose"] },
     { name: "Amstel Nest", href: "/admin3/amstel", icon: Hotel, slugs: ["amstel-nest"] },
+    { name: "Amara Farms", href: "/admin3/amara-farms", icon: Hotel, slugs: ["amara-farms"] },
 ];
 
 const admin3StaycationReceptionistItems = [
@@ -69,6 +70,7 @@ const admin3StaycationReceptionistItems = [
     { name: "Mount View & La Paraiso", href: "/admin3/views-paraiso", icon: Hotel },
     { name: "Ambrose", href: "/admin3/ambrose", icon: Hotel },
     { name: "Amstel Nest", href: "/admin3/amstel", icon: Hotel },
+    { name: "Amara Farms", href: "/admin3/amara-farms", icon: Hotel },
 ];
 
 // Admin3 bottom items (owner/dev only)
@@ -161,6 +163,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                 "/admin3/views-paraiso",
                 "/admin3/ambrose",
                 "/admin3/amstel",
+                "/admin3/amara-farms",
                 "/admin3/food-bill-history",
                 "/admin3/coupons"
             ];
@@ -186,6 +189,11 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
             if (isRestrictedPath || pathname === "/admin3" || pathname === "/admin3/") {
                 router.push("/admin3/views-paraiso");
             }
+        } else if (adminUsername === "amara") {
+            const cleanPath = pathname.split('?')[0].replace(/\/$/, "");
+            if (cleanPath !== "/admin3/amara-farms") {
+                router.push("/admin3/amara-farms");
+            }
         }
     }, [isAdmin3, adminUsername, adminRole, pathname, router]);
 
@@ -193,7 +201,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
     const isCallManager = adminRole === "staycation_call_manager" || adminUsername === "stay123";
 
     // Full access = owner or developer ONLY (not sub-admins, test viewer, or call manager)
-    const hasFullAccess = !isTestViewer && ((adminRole === "owner" || adminRole === "developer") || (!assignedProperties && !isCallManager && !["housekeeping", "chef", "accountant", "ddadmin", "srd", "M&L"].includes(adminUsername)));
+    const hasFullAccess = !isTestViewer && ((adminRole === "owner" || adminRole === "developer") || (!assignedProperties && !isCallManager && !["housekeeping", "chef", "accountant", "ddadmin", "srd", "M&L", "amara"].includes(adminUsername)));
 
     // Filter receptionist items by assigned property slugs
     const visibleReceptionistItems = hasFullAccess
@@ -439,8 +447,8 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                                         /* Sub-admins (e.g., Amb profile): show assigned receptionist items, Housekeeping, and Food Bill History */
                                         <>
                                             {visibleReceptionistItems.map(item => renderNavItem(item))}
-                                            {!["ddadmin", "srd", "M&L"].includes(adminUsername) && renderNavItem({ name: "Housekeeping", href: "/admin3/housekeeping", icon: ClipboardList })}
-                                            {!["ddadmin", "srd", "M&L"].includes(adminUsername) && renderNavItem({ name: "Food Bill History", href: "/admin3/food-bill-history", icon: UtensilsCrossed })}
+                                            {!["ddadmin", "srd", "M&L", "amara"].includes(adminUsername) && renderNavItem({ name: "Housekeeping", href: "/admin3/housekeeping", icon: ClipboardList })}
+                                            {!["ddadmin", "srd", "M&L", "amara"].includes(adminUsername) && renderNavItem({ name: "Food Bill History", href: "/admin3/food-bill-history", icon: UtensilsCrossed })}
                                             {["ranjit", "devi"].includes(adminUsername) && renderNavItem({ name: "Inventory", href: "/admin3/read-only-inventory", icon: Package })}
                                             {["ranjit", "devi"].includes(adminUsername) && renderNavItem({ name: "Cash Logs", href: "/admin3/employees", icon: ScrollText })}
                                             {/* Security hidden for ranjit for now */}

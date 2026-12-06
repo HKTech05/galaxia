@@ -17,7 +17,7 @@ import { useBookedDates } from "../hooks/useBookedDates";
 const SLUG_MAP: Record<string, string> = {
     "Hill View": "hill-view", "Mount View": "mount-view",
     "Heavenly Villa": "heavenly-villa", "La Paraiso": "la-paraiso",
-    "Amstel Nest": "amstel-nest", "Ambrose": "ambrose",
+    "Amstel Nest": "amstel-nest", "Ambrose": "ambrose", "Amara Farms": "amara-farms",
 };
 
 const resolvePropertySlug = (propName: string, quantities?: Record<string, number>) => {
@@ -25,6 +25,14 @@ const resolvePropertySlug = (propName: string, quantities?: Record<string, numbe
     const firstName = activeVillas[0] || propName || "";
     const combined = `${propName} ${firstName}`.toLowerCase();
 
+    if (combined.includes("amara") || combined.includes("couple room") || combined.includes("family room")) {
+        const isFam = combined.includes("family");
+        return {
+            slug: "amara-farms",
+            subSlug: isFam ? "amarafamily" : "amaracouple",
+            isFamily: isFam,
+        };
+    }
     if (combined.includes("amstel") || combined.includes("standard cottage") || combined.includes("family cottage")) {
         const isFam = combined.includes("family");
         return {
@@ -184,7 +192,7 @@ function CustomerQuoteInner() {
 
     // ── Fetch live pricing ──
     useEffect(() => {
-        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose"];
+        const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         const result: Record<string, any> = {};
         Promise.all(slugs.map(async (slug) => {
             try {
@@ -193,7 +201,7 @@ function CustomerQuoteInner() {
                 const mapName: Record<string, string> = {
                     "hill-view": "Hill View", "mount-view": "Mount View",
                     "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso",
-                    "amstel-nest": "Amstel Nest", "ambrose": "Ambrose",
+                    "amstel-nest": "Amstel Nest", "ambrose": "Ambrose", "amara-farms": "Amara Farms",
                 };
                 const propName = mapName[slug] || slug;
                 const buildEntry = (p: any) => {
@@ -201,9 +209,10 @@ function CustomerQuoteInner() {
                     const wd = p.weekday; const we = p.weekend; const sa = p.saturday;
                     const entry: any = {
                         weekday: wd ? parseInt(wd.price) : (we ? parseInt(we.price) : 0),
-                        weekend: we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0),
+                        weekend: we ? parseInt(we.price) : (wd ? parseInt(we.price) : 0),
                         saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0)),
                         extraAdult: wd?.extraAdult || we?.extraAdult || 1000,
+                        weekendExtraAdult: we?.extraAdult || wd?.extraAdult || 1000,
                         kidsCharge: wd?.kidsPrice || we?.kidsPrice || wd?.kidsCharge || we?.kidsCharge || 500,
                         baseGuests: wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2,
                         weekendBaseGuests: we?.personsLabel ? parseInt(we.personsLabel) || (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2) : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2),
@@ -380,17 +389,36 @@ function CustomerQuoteInner() {
             return { roomTotal: uRoom, extraAdultTotal: uExA, extraKidsTotal: uExK };
         };
 
-        const hasVillas = Object.values(villaQuantities).some(q => q > 0);
-        if (hasVillas) {
-            for (const [vName, qty] of Object.entries(villaQuantities)) {
-                if (qty <= 0) continue;
-                const u = calcUnit(vName);
-                roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
-                extraKidsTotal += u.extraKidsTotal * qty; totalUnits += qty;
+        const { slug: resolvedPropSlug } = resolvePropertySlug(propertyName, villaQuantities);
+        const isAmaraQuote = resolvedPropSlug === "amara-farms";
+
+        if (isAmaraQuote) {
+            const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
+            for (let i = 0; i < nights; i++) {
+                const d = new Date(checkIn); d.setDate(checkIn.getDate() + i);
+                const day = d.getDay();
+                const isWe = day === 0 || day === 5 || day === 6;
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const ov = lp?.dateOverrides?.[dateStr];
+                const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
+                const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
+                roomTotal += (adults * adultRate) + (kids * kidRate);
             }
+            const qtySum = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || 1;
+            totalUnits = qtySum;
         } else {
-            const u = calcUnit(); roomTotal = u.roomTotal; extraAdultTotal = u.extraAdultTotal;
-            extraKidsTotal = u.extraKidsTotal; totalUnits = 1;
+            const hasVillas = Object.values(villaQuantities).some(q => q > 0);
+            if (hasVillas) {
+                for (const [vName, qty] of Object.entries(villaQuantities)) {
+                    if (qty <= 0) continue;
+                    const u = calcUnit(vName);
+                    roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
+                    extraKidsTotal += u.extraKidsTotal * qty; totalUnits += qty;
+                }
+            } else {
+                const u = calcUnit(); roomTotal = u.roomTotal; extraAdultTotal = u.extraAdultTotal;
+                extraKidsTotal = u.extraKidsTotal; totalUnits = 1;
+            }
         }
 
         let specialDiscount = 0;
@@ -432,7 +460,7 @@ function CustomerQuoteInner() {
             }
         }
 
-        const petCharges = pets * 600;
+        const petCharges = pets * (isAmaraQuote ? 500 : 600);
         const subtotal = roomTotal + extraAdultTotal + extraKidsTotal + petCharges;
         const gstBase = Math.max(0, subtotal - specialDiscount);
         const gst = Math.round(gstBase * 0.05);
@@ -530,16 +558,22 @@ function CustomerQuoteInner() {
             const ciStr = `${checkIn.getFullYear()}-${String(checkIn.getMonth() + 1).padStart(2, '0')}-${String(checkIn.getDate()).padStart(2, '0')}`;
             const coStr = `${checkOut.getFullYear()}-${String(checkOut.getMonth() + 1).padStart(2, '0')}-${String(checkOut.getDate()).padStart(2, '0')}`;
 
-            // Find DB property ID
-            const slug = SLUG_MAP[propertyName];
-            let dbPropertyId: number | null = null;
-            let dbSubPropertyId: number | null = null;
+            // Find DB property ID & subPropertyId
+            const { slug, subSlug } = resolvePropertySlug(propertyName, villaQuantities);
+            let fetchedPropId: number | null = dbPropertyId;
+            let resolvedSubId: number | null = subPropertyId;
             try {
                 const props = await api.get("/properties");
                 const prop = props.find((p: any) => p.slug === slug);
-                if (prop) dbPropertyId = prop.id;
+                if (prop) {
+                    fetchedPropId = prop.id;
+                    if (!resolvedSubId && subSlug && prop.subProperties) {
+                        const sp = prop.subProperties.find((s: any) => s.slug === subSlug);
+                        if (sp) resolvedSubId = sp.id;
+                    }
+                }
             } catch { }
-            if (!dbPropertyId) { throw new Error("Could not find property. Please contact support."); }
+            if (!fetchedPropId) { throw new Error("Could not find property. Please contact support."); }
 
             // Build addons
             const addons: any[] = [];
@@ -555,10 +589,36 @@ function CustomerQuoteInner() {
             }
 
             const totalCottages = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || 1;
+            if (slug === "amara-farms") {
+                let coupleCnt = 0;
+                let familyCnt = 0;
+                for (const [k, q] of Object.entries(villaQuantities)) {
+                    if (q <= 0) continue;
+                    if (k.toLowerCase().includes("family")) familyCnt += q;
+                    else coupleCnt += q;
+                }
+                if (coupleCnt === 0 && familyCnt === 0) {
+                    if ((propertyName || "").toLowerCase().includes("family")) familyCnt = 1;
+                    else coupleCnt = 1;
+                }
+                const minA = coupleCnt * 2 + familyCnt * 4;
+                const maxA = coupleCnt * 3 + familyCnt * 6;
+                const maxK = coupleCnt * 3 + familyCnt * 4;
+                const maxT = coupleCnt * 4 + familyCnt * 7;
+                if (adults < minA || adults > maxA) {
+                    throw new Error(`Amara Farms selected room(s) allow ${minA} to ${maxA} adults.`);
+                }
+                if (kids > maxK || adults + kids > maxT) {
+                    throw new Error(`Selected Amara Farms room(s) allow up to ${maxK} kids and ${maxT} total guests.`);
+                }
+            }
+            const depositForBooking = slug === "amara-farms"
+                ? 2000 * totalCottages
+                : (slug === "amstel-nest" || slug === "hill-view") ? 2000 : 3000;
 
             const bookingPayload = {
                 customerName, customerPhone: cleanPhone, customerEmail: email,
-                propertyId: dbPropertyId, subPropertyId: dbSubPropertyId,
+                propertyId: fetchedPropId, subPropertyId: resolvedSubId,
                 numGuests: adults, numKids: kids, numPets: pets,
                 numCottages: totalCottages,
                 checkInDate: ciStr, checkOutDate: coStr,
@@ -571,7 +631,7 @@ function CustomerQuoteInner() {
                 totalAmount: pricing.totalAmount,
                 advanceAmount: pricing.advanceAmount,
                 balanceAmount: pricing.balanceAmount,
-                securityDeposit: 3000,
+                securityDeposit: depositForBooking,
                 advancePaid: true,
                 source: "quotation",
                 couponCode: couponData?.code || null,
@@ -600,6 +660,7 @@ function CustomerQuoteInner() {
             const payload = {
                 ...bookingPayload,
                 advanceMethod: `Razorpay: ${paymentResult.razorpay_payment_id}`,
+                razorpayOrderId: paymentResult.razorpay_order_id,
             };
 
             await fetch("/api/bookings/staycation", {
@@ -751,6 +812,9 @@ function CustomerQuoteInner() {
                                 } else if (slug === "la-paraiso") {
                                     if (!wdPrice) wdPrice = "4,960"; if (!wePrice) wePrice = "7,500"; if (!saPrice) saPrice = "8,500";
                                     if (!dateOverrides || Object.keys(dateOverrides).length === 0) dateOverrides = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500 };
+                                } else if (slug === "amara-farms") {
+                                    if (!wdPrice) wdPrice = isFamily ? "4,800" : "2,400";
+                                    if (!wePrice) wePrice = isFamily ? "7,200" : "3,600";
                                 } else if (slug === "ambrose") {
                                     if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "6,500";
                                     if (!dateOverrides || Object.keys(dateOverrides).length === 0) {
@@ -930,7 +994,7 @@ function CustomerQuoteInner() {
                                 {isSubmitting ? "Processing..." : isLoggedIn ? `Pay ${pricing ? fmtCurrency(pricing.advanceAmount) : ''} & Book` : "Login & Book"}
                             </button>
 
-                            <p className="mt-3 text-[10px] text-center text-[#888]">Non-refundable • Check-in: 1 PM • Check-out: 11 AM</p>
+                            <p className="mt-3 text-[10px] text-center text-[#888]">Non-refundable • Check-in: 1 PM • Check-out: {propertyName.toLowerCase().includes("amara") ? "10 AM" : "11 AM"}</p>
                         </div>
                     </div>
                 </div>

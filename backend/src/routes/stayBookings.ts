@@ -8,6 +8,7 @@ import { sendBookingConfirmation, sendOwnerBookingNotification, sendBookingEditN
 import { generateStaycationBookingPDF } from "../lib/pdfService";
 import { sendStaycationWhatsAppForBooking, sendWhatsAppTemplateMessage } from "../lib/whatsappService";
 import { deductItemStock } from "./hospitality";
+import { AMARA_DEPOSIT_PER_ROOM, AMARA_PET_CHARGE, checkAmaraAvailability, createAmaraHold, getAmaraBookedDates, isAmaraProperty } from "../lib/amaraFarms";
 
 const router = Router();
 
@@ -45,6 +46,10 @@ export async function checkAvailability(
     numCottages: number,
     excludeBookingId?: number
 ): Promise<number | null> {
+    if (await isAmaraProperty(tx, propertyId)) {
+        return checkAmaraAvailability(tx, propertyId, subPropertyId, checkIn, checkOut, numCottages, excludeBookingId);
+    }
+
     // 1. Get all active sub-properties for this property (determines capacity)
     const subProperties = await tx.subProperty.findMany({
         where: { propertyId, isActive: true },
@@ -178,6 +183,7 @@ router.post("/", async (req, res) => {
             advanceAmount, balanceAmount, securityDeposit,
             advancePaid, advanceMethod,
             source, bookedVia, couponCode, addons, discountAmount: reqDiscountAmount, specialDiscount: reqSpecialDiscount,
+            razorpayOrderId,
         } = req.body;
 
         if (!customerName || !customerPhone || !propertyId || !checkInDate || !checkOutDate) {
@@ -210,6 +216,28 @@ router.post("/", async (req, res) => {
         }
 
         // Atomically claim pending payment record BEFORE booking creation
+        // Claim by razorpayOrderId first (eliminates unitCount/concurrent timing races), then fallback to pay_\w+
+        if (razorpayOrderId && typeof razorpayOrderId === "string") {
+            const claimedByOrder = await prisma.pendingDdPayment.updateMany({
+                where: { razorpayOrderId, status: { in: ["pending", "webhook_processing"] }, module: "stay" },
+                data: { status: "frontend_processing" },
+            }).catch(() => ({ count: 0 }));
+            if ((claimedByOrder as any).count === 0) {
+                const webhookRecord = await prisma.pendingDdPayment.findFirst({
+                    where: { razorpayOrderId, status: "webhook_fulfilled", module: "stay" },
+                });
+                if (webhookRecord && webhookRecord.createdBookingRef) {
+                    const existingBooking = await prisma.staycationBooking.findFirst({
+                        where: { bookingRef: webhookRecord.createdBookingRef },
+                        include: { property: { include: { pricing: true } }, subProperty: { include: { pricing: true } }, coupon: true },
+                    });
+                    if (existingBooking) {
+                        console.log(`[Stay Booking] Returning webhook-created booking ${webhookRecord.createdBookingRef} (by orderId)`);
+                        return res.status(201).json(existingBooking);
+                    }
+                }
+            }
+        }
         // This prevents the webhook from also creating a booking (race condition fix)
         if (advanceMethod && typeof advanceMethod === "string" && advanceMethod.includes("Razorpay:")) {
             const payIdPre = advanceMethod.match(/pay_\w+/);
@@ -264,6 +292,7 @@ router.post("/", async (req, res) => {
             );
 
             // Handle coupon
+            const isAmara = property.slug === "amara-farms";
             let couponId = null;
             let discountAmount = parseInt(reqDiscountAmount) || 0;
             if (couponCode) {
@@ -271,7 +300,7 @@ router.post("/", async (req, res) => {
                 if (coupon && coupon.isActive && coupon.currentUses < coupon.maxUses && new Date(coupon.expiryDate) >= new Date() && (coupon.applicableTo === 'all' || coupon.applicableTo === 'staycation')) {
                     couponId = coupon.id;
                     if (coupon.discountType === "percentage") {
-                        const petCharges = (numPets || 0) * 600;
+                        const petCharges = (numPets || 0) * (isAmara ? AMARA_PET_CHARGE : 600);
                         let addonsTotal = 0;
                         if (addons) {
                             const addonsArr = Array.isArray(addons) ? addons : [addons];
@@ -350,7 +379,9 @@ router.post("/", async (req, res) => {
                     totalAmount: totalAmount || 0,
                     advanceAmount: advanceAmount || 0,
                     balanceAmount: balanceAmount || 0,
-                    securityDeposit: securityDeposit || 0,
+                    securityDeposit: isAmara
+                        ? (securityDeposit !== undefined && securityDeposit !== null ? securityDeposit : AMARA_DEPOSIT_PER_ROOM * (numCottages || 1))
+                        : (securityDeposit || 0),
                     advancePaid: advancePaid || false,
                     advanceMethod: advanceMethod || null,
                     advancePaidAt: advancePaid ? new Date() : null,
@@ -432,6 +463,12 @@ router.post("/", async (req, res) => {
             .catch((err) => console.error("[Owner Notify] Staycation PDF/email failed:", err));
 
         // Mark the corresponding PendingDdPayment as fulfilled (safety-net)
+        if (razorpayOrderId && typeof razorpayOrderId === "string") {
+            prisma.pendingDdPayment.updateMany({
+                where: { razorpayOrderId, status: { in: ["pending", "frontend_processing"] }, module: "stay" },
+                data: { status: "fulfilled", createdBookingRef: booking.bookingRef },
+            }).catch(e => console.error("[PendingStay] Mark fulfilled error by orderId (non-fatal):", e));
+        }
         const advMethod = req.body?.advanceMethod;
         if (advMethod && typeof advMethod === "string" && advMethod.includes("Razorpay:")) {
             const payIdMatch = advMethod.match(/pay_\w+/);
@@ -448,6 +485,22 @@ router.post("/", async (req, res) => {
         if (error?.message === "DATE_CONFLICT") {
             // Check if webhook already created the booking (race condition)
             try {
+                const reqOrderId = req.body?.razorpayOrderId;
+                if (reqOrderId && typeof reqOrderId === "string") {
+                    const pendingByOrder = await prisma.pendingDdPayment.findFirst({
+                        where: { razorpayOrderId: reqOrderId, status: "webhook_fulfilled", module: "stay" },
+                    });
+                    if (pendingByOrder && pendingByOrder.createdBookingRef) {
+                        const existingByOrder = await prisma.staycationBooking.findFirst({
+                            where: { bookingRef: pendingByOrder.createdBookingRef },
+                            include: { property: { include: { pricing: true } }, subProperty: { include: { pricing: true } }, coupon: true },
+                        });
+                        if (existingByOrder) {
+                            console.log(`[Stay Booking] Returning webhook-created booking ${pendingByOrder.createdBookingRef} instead of 409 (by orderId)`);
+                            return res.status(201).json(existingByOrder);
+                        }
+                    }
+                }
                 const advMethod = req.body?.advanceMethod;
                 if (advMethod && typeof advMethod === "string") {
                     const payIdMatch = advMethod.match(/pay_\w+/);
@@ -638,25 +691,27 @@ router.patch("/:id/status", authMiddleware, async (req: AuthRequest, res) => {
                 deductItemStock("water", totalAdults);
             }
 
-            try {
-                const allottedUnit = booking.assignedUnit;
-                if (allottedUnit && allottedUnit.trim() !== "") {
-                    const guestPhone = decrypt(booking.customerPhone);
+            if (propSlug !== "amara-farms") {
+                try {
+                    const allottedUnit = booking.assignedUnit;
+                    if (allottedUnit && allottedUnit.trim() !== "") {
+                        const guestPhone = decrypt(booking.customerPhone);
 
-                    // Menu URL routing (using only the first unit for slug in case of multiple units)
-                    const firstUnit = allottedUnit.split(",")[0].trim();
-                    const slugifiedUnit = firstUnit.toLowerCase().replace(/\s+/g, "-");
-                    const menuUrl = `galaxiaresorts.com/hospitalityemenu/${slugifiedUnit}`;
+                        // Menu URL routing (using only the first unit for slug in case of multiple units)
+                        const firstUnit = allottedUnit.split(",")[0].trim();
+                        const slugifiedUnit = firstUnit.toLowerCase().replace(/\s+/g, "-");
+                        const menuUrl = `galaxiaresorts.com/hospitalityemenu/${slugifiedUnit}`;
 
-                    await sendWhatsAppTemplateMessage(
-                        "otp",
-                        guestPhone,
-                        "hospitality_checkin_notification",
-                        [allottedUnit, menuUrl]
-                    );
+                        await sendWhatsAppTemplateMessage(
+                            "otp",
+                            guestPhone,
+                            "hospitality_checkin_notification",
+                            [allottedUnit, menuUrl]
+                        );
+                    }
+                } catch (waErr: any) {
+                    console.error("Staycation check-in WhatsApp notification failed:", waErr.message);
                 }
-            } catch (waErr: any) {
-                console.error("Staycation check-in WhatsApp notification failed:", waErr.message);
             }
         }
 
@@ -1350,6 +1405,10 @@ router.get("/booked-dates", async (req, res) => {
         const start = new Date(startDate as string || "2000-01-01");
         const end = new Date(endDate as string || "2099-12-31");
 
+        if (await isAmaraProperty(prisma, parsedPropertyId)) {
+            return res.json(await getAmaraBookedDates(parsedPropertyId, parsedSubPropertyId, start, end));
+        }
+
         // Determine property capacity from sub-properties (using unitCount)
         const subProperties = await prisma.subProperty.findMany({
             where: { propertyId: parsedPropertyId, isActive: true },
@@ -1436,7 +1495,7 @@ router.get("/booked-dates", async (req, res) => {
 // POST /api/bookings/staycation/hold — Create a temporary hold
 router.post("/hold", async (req, res) => {
     try {
-        const { propertyId, subPropertyId, checkInDate, checkOutDate } = req.body;
+        const { propertyId, subPropertyId, checkInDate, checkOutDate, numCottages } = req.body;
         if (!propertyId || !checkInDate || !checkOutDate) {
             return res.status(400).json({ error: "Missing required fields" });
         }
@@ -1445,6 +1504,16 @@ router.post("/hold", async (req, res) => {
         const parsedSubPropertyId = subPropertyId ? parseInt(subPropertyId) : null;
         const checkIn = new Date(checkInDate);
         const checkOut = new Date(checkOutDate);
+
+        if (await isAmaraProperty(prisma, parsedPropertyId)) {
+            const holdResult = await createAmaraHold(parsedPropertyId, parsedSubPropertyId, checkIn, checkOut, parseInt(numCottages) || 1);
+            if (holdResult.conflict) {
+                return res.status(409).json({
+                    error: "These dates are currently held by another guest. Please try different dates.",
+                });
+            }
+            return res.status(201).json({ sessionId: holdResult.sessionId, expiresAt: holdResult.expiresAt });
+        }
         const sessionId = `sh-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         const expiresAt = new Date(Date.now() + 7 * 60 * 1000); // 7 minutes
 

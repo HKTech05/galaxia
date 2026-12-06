@@ -77,13 +77,15 @@ export default function LiveCalendar2View() {
         const month = calendar2Month.getMonth() + 1;
         const monthStr = `${year}-${String(month).padStart(2, '0')}`;
 
-        const propIds = [1, 2, 3, 4, 5, 6];
+        const propIds = propertyList.length > 0
+            ? propertyList.filter((p: any) => p.slug !== "digital-diaries").map((p: any) => p.id)
+            : [1, 2, 3, 4, 5, 6, 7];
         Promise.all([
             ...propIds.map(id => api.get(`/blocked-dates/bookings?propertyId=${id}&month=${monthStr}`).catch(() => [])),
             api.get(`/blocked-dates`).catch(() => [])
         ]).then((results) => {
-            const bookingsList = results.slice(0, 6).flat();
-            const blocksList = results[6] as any[];
+            const bookingsList = results.slice(0, propIds.length).flat();
+            const blocksList = results[propIds.length] as any[];
 
             setCalendar2Bookings(bookingsList);
             const filteredBlocks = (Array.isArray(blocksList) ? blocksList : []).filter(b => {
@@ -96,7 +98,7 @@ export default function LiveCalendar2View() {
         }).finally(() => {
             setCalendar2Loading(false);
         });
-    }, [calendar2Month]);
+    }, [calendar2Month, propertyList]);
 
     useEffect(() => {
         fetchCalendarData();
@@ -152,6 +154,13 @@ export default function LiveCalendar2View() {
                 const targetSlug = mapSlug[nameUpper];
                 const sp = ambrose?.subProperties?.find((s: any) => s.slug === targetSlug || s.name.toUpperCase().includes(nameUpper));
                 return { propertyId: ambroseId, subPropertyId: sp?.id || null, isMultiUnit: false, capacity: 1 };
+            } else if (["AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2"].includes(nameUpper)) {
+                const amara = propertyList.find(p => p.slug === "amara-farms" || p.name?.toLowerCase().includes("amara"));
+                const amaraId = amara?.id || null;
+                const isFamily = nameUpper.includes("FAMILY");
+                const targetSlug = isFamily ? "amarafamily" : "amaracouple";
+                const sp = amara?.subProperties?.find((s: any) => s.slug === targetSlug || (s.name || "").toUpperCase().includes(isFamily ? "FAMILY" : "COUPLE"));
+                return { propertyId: amaraId, subPropertyId: sp?.id || null, isMultiUnit: true, capacity: 2 };
             } else {
                 const mapProperty: Record<string, string> = {
                     "LA PARAISO": "la-paraiso",
@@ -193,6 +202,53 @@ export default function LiveCalendar2View() {
             const bEndStr = parseLocalDateStr(b.checkOutDate);
             return dateStr >= bStartStr && dateStr < bEndStr;
         });
+
+        if (colType === "all" && colName.toUpperCase().startsWith("AMARA ")) {
+            const nameUpper = colName.toUpperCase();
+            const isFamily = nameUpper.includes("FAMILY");
+            const unitNum = nameUpper.endsWith("2") ? 2 : 1;
+            const unitLabel = `${isFamily ? "Family Room" : "Couple Room"} ${unitNum}`;
+            const explicitBooking = bookings.find(b =>
+                b.assignedUnit && b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase()).includes(unitLabel.toLowerCase())
+            );
+            if (explicitBooking) return { status: "booked", bookings: [explicitBooking] };
+
+            const unassigned = bookings.filter(b => !b.assignedUnit);
+            const expandedUnassigned: any[] = [];
+            for (const b of unassigned) {
+                for (let c = 0; c < (b.numCottages || 1); c++) expandedUnassigned.push(b);
+            }
+            let uIdx = 0;
+            // Assign explicitly taken slots first, then distribute unassigned bookings & blocks across remaining free slots
+            const slotStatus: Array<{ booked?: any; blocked?: any }> = [{}, {}];
+            bookings.forEach(b => {
+                if (b.assignedUnit) {
+                    const lowerUnits = b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase());
+                    if (lowerUnits.includes(`${isFamily ? "family room" : "couple room"} 1`)) slotStatus[0].booked = b;
+                    if (lowerUnits.includes(`${isFamily ? "family room" : "couple room"} 2`)) slotStatus[1].booked = b;
+                }
+            });
+            for (let s = 0; s < 2; s++) {
+                if (!slotStatus[s].booked && uIdx < expandedUnassigned.length) {
+                    slotStatus[s].booked = expandedUnassigned[uIdx++];
+                }
+            }
+            const totalBlocked = blocks.reduce((sum, b) => sum + (b.numUnits || 1), 0);
+            let bIdx = 0;
+            for (let s = 0; s < 2; s++) {
+                if (!slotStatus[s].booked && bIdx < totalBlocked) {
+                    slotStatus[s].blocked = blocks[bIdx] || blocks[0];
+                    bIdx++;
+                }
+            }
+            const cur = slotStatus[unitNum - 1];
+            if (cur.booked) return { status: "booked", bookings: [cur.booked] };
+            if (cur.blocked) {
+                const isOR = cur.blocked?.reason?.toLowerCase().startsWith("owner") || cur.blocked?.reason?.toLowerCase().startsWith("or");
+                return { status: isOR ? "owner_reserved" : "maintenance", block: cur.blocked, reason: cur.blocked?.reason || "Blocked" };
+            }
+            return { status: "vacant" };
+        }
 
         if (colType === "amstelnest" && colName !== "BIG" && colName !== "FAMILY UNIT") {
             const totalBookedCottages = bookings.reduce((sum, b) => sum + (b.numCottages || 1), 0);
@@ -595,7 +651,7 @@ export default function LiveCalendar2View() {
                                     <tr className="bg-slate-50 border-b border-slate-200">
                                         <th className="px-4 py-3 text-center text-xs font-bold text-slate-600 border-r border-slate-200 w-24 max-lg:sticky max-lg:top-0 max-lg:left-0 max-lg:z-40 max-lg:bg-slate-50 max-lg:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] max-lg:min-w-[96px] max-lg:max-w-[96px]">Date</th>
                                         <th className="px-3 py-3 text-center text-xs font-bold text-slate-600 border-r border-slate-200 w-16 max-lg:sticky max-lg:top-0 max-lg:left-[96px] max-lg:z-40 max-lg:bg-slate-50 max-lg:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] max-lg:min-w-[64px] max-lg:max-w-[64px]">Day</th>
-                                        {["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"].map(col => (
+                                        {["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"].map(col => (
                                             <th key={col} className="px-2 py-3 text-center text-[10px] font-black text-slate-700 border-r border-slate-200 uppercase tracking-tight min-w-[72px] max-lg:sticky max-lg:top-0 max-lg:z-30 max-lg:bg-slate-50 max-lg:min-w-[120px]">
                                                 {col}
                                             </th>
@@ -607,7 +663,7 @@ export default function LiveCalendar2View() {
                                         const year = calendar2Month.getFullYear();
                                         const mIdx = calendar2Month.getMonth();
                                         const daysInMonth = new Date(year, mIdx + 1, 0).getDate();
-                                        const columns = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
+                                        const columns = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "AMARA COUPLE 1", "AMARA COUPLE 2", "AMARA FAMILY 1", "AMARA FAMILY 2", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
 
                                         return Array.from({ length: daysInMonth }, (_, i) => {
                                             const date = new Date(year, mIdx, i + 1);

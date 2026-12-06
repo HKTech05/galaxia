@@ -197,10 +197,14 @@ export default function BookingClient({ property }: BookingClientProps) {
     }, [property.id, searchParams]);
 
     // Guest state
-    const [adults, setAdults] = useState(2);
+    const [adults, setAdults] = useState(() => property.id.includes('amarafamily') ? 4 : 2);
     const [kids, setKids] = useState(0);
     const [pets, setPets] = useState(0);
-    const PET_CHARGE = 600; // ₹600 per pet per stay
+    // Celebration Add-on (all properties) + Food Preference (Ambrose/Amstel Nest)
+    const isAmbrose = property.id === 'ambrose' || property.id.startsWith('ambrose/');
+    const isAmstelNest = property.id.startsWith('amstel-nest/');
+    const isAmaraFarms = property.id === 'amara-farms' || property.id.startsWith('amara-farms/');
+    const PET_CHARGE = isAmaraFarms ? 500 : 600; // ₹500/pet at Amara Farms, ₹600 elsewhere
 
     // Form state
     const [formData, setFormData] = useState({
@@ -214,10 +218,6 @@ export default function BookingClient({ property }: BookingClientProps) {
         agreedToMenu: false
     });
     const [idProofError, setIdProofError] = useState("");
-
-    // Celebration Add-on (all properties) + Food Preference (Ambrose/Amstel Nest)
-    const isAmbrose = property.id === 'ambrose' || property.id.startsWith('ambrose/');
-    const isAmstelNest = property.id.startsWith('amstel-nest/');
     const [celebrationAddon, setCelebrationAddon] = useState(false);
     const [celebrationCakeMsg, setCelebrationCakeMsg] = useState('');
     const [celebrationOccasion, setCelebrationOccasion] = useState('Birthday');
@@ -676,8 +676,49 @@ export default function BookingClient({ property }: BookingClientProps) {
         return totalDiscount;
     })();
 
+    const amaraRoomSlug = property.id.includes('/') ? (property.id.split('/')[1] || 'amaracouple') : (selectedRoom?.id || 'amaracouple');
+    const isAmaraFamily = isAmaraFarms && amaraRoomSlug === 'amarafamily';
+
+    const amaraRates = (() => {
+        const subId = effectiveSubPropertyId || dbSubPropertyMap[amaraRoomSlug];
+        const sp = subId ? backendData?.subPropertyPricing?.[subId] : null;
+        const wdAdult = sp?.weekday?.extraAdult > 0 ? sp.weekday.extraAdult : (backendData?.pricing?.weekday?.extraAdult > 0 ? backendData.pricing.weekday.extraAdult : 1200);
+        const weAdult = sp?.weekend?.extraAdult > 0 ? sp.weekend.extraAdult : (backendData?.pricing?.weekend?.extraAdult > 0 ? backendData.pricing.weekend.extraAdult : 1800);
+        const kidRate = sp?.weekday?.kidsPrice > 0 ? sp.weekday.kidsPrice : (backendData?.pricing?.weekday?.kidsPrice > 0 ? backendData.pricing.weekday.kidsPrice : 800);
+        const ovDetails = sp?.dateOverrideDetails || backendData?.pricing?.dateOverrideDetails || {};
+        return { wdAdult, weAdult, kidRate, ovDetails };
+    })();
+
+    const amaraStayPricing = (() => {
+        if (!isAmaraFarms) return null;
+        const n = Math.max(1, nights || 1);
+        let adultTotal = 0;
+        let kidsTotal = 0;
+        let firstNightAdultRate = amaraRates.wdAdult;
+        for (let i = 0; i < n; i++) {
+            const d = checkInDate ? new Date(checkInDate) : new Date();
+            d.setDate(d.getDate() + i);
+            const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const day = d.getDay();
+            const isWe = day === 0 || day === 5 || day === 6;
+            const ovDet = amaraRates.ovDetails?.[dateStr];
+            const minPerRoom = isAmaraFamily ? 4 : 2;
+            const dayAdultRate = ovDet
+                ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minPerRoom) / minPerRoom))
+                : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
+            const dayKidRate = ovDet?.kidsPrice > 0 ? ovDet.kidsPrice : amaraRates.kidRate;
+            if (i === 0) firstNightAdultRate = dayAdultRate;
+            adultTotal += adults * dayAdultRate;
+            kidsTotal += kids * dayKidRate;
+        }
+        return { adultTotal, kidsTotal, firstNightAdultRate };
+    })();
+
     // Taxes and Fees calculated on base price (before coupon)
-    const basePriceForTax = subtotal - specialDiscount;
+    const effectiveRoomPrice = isAmaraFarms && amaraStayPricing ? amaraStayPricing.adultTotal : roomPrice;
+    const effectiveExtraCharges = isAmaraFarms && amaraStayPricing ? amaraStayPricing.kidsTotal : extraCharges;
+    const effectiveSubtotal = effectiveRoomPrice + effectiveExtraCharges + petCharges;
+    const basePriceForTax = effectiveSubtotal - specialDiscount;
     const taxesAndFees = Math.round(basePriceForTax * property.gstPercent / 100);
     const preDiscountTotal = basePriceForTax + taxesAndFees;
 
@@ -695,10 +736,17 @@ export default function BookingClient({ property }: BookingClientProps) {
     const totalAmount = Math.round((preDiscountTotal - discountAmount + addonTotal) / 10) * 10;
 
     const totalGuests = adults + kids;
-    const maxGuests = selectedRoom?.maxPersons || property.maxPersons || 4;
+    const amaraMinGuests = isAmaraFarms ? (isAmaraFamily ? 4 : 2) * unitCount : 1;
+    const maxGuests = isAmaraFarms
+        ? (isAmaraFamily ? 7 : 4) * unitCount
+        : (selectedRoom?.maxPersons || property.maxPersons || 4);
     // Per-property max adults & kids caps
-    const maxAdultsCap = selectedRoom?.maxAdults || property.maxAdults || 6;
-    const maxKidsCap = selectedRoom?.maxKids ?? property.maxKids ?? 2;
+    const maxAdultsCap = isAmaraFarms
+        ? (isAmaraFamily ? 6 : 3) * unitCount
+        : (selectedRoom?.maxAdults || property.maxAdults || 6);
+    const maxKidsCap = isAmaraFarms
+        ? (isAmaraFamily ? 4 : 3) * unitCount
+        : (selectedRoom?.maxKids ?? property.maxKids ?? 2);
     // Dynamic combo caps: total guests cannot exceed maxGuests
     const effectiveMaxAdults = Math.min(maxAdultsCap, maxGuests - kids);
     const effectiveMaxKids = Math.min(maxKidsCap, maxGuests - 1); // at least 1 adult required
@@ -778,8 +826,14 @@ export default function BookingClient({ property }: BookingClientProps) {
         });
         setNightlyRate(initialPrice);
         if (!nights) setNights(1);
-        setAdults(1);
-        setKids(0);
+        if (isAmaraFarms) {
+            const roomIsFam = (room.id || '').includes('amarafamily') || (property.id || '').includes('amarafamily');
+            setAdults((roomIsFam ? 4 : 2) * unitCount);
+            setKids(0);
+        } else {
+            setAdults(1);
+            setKids(0);
+        }
         
         const token = localStorage.getItem("galaxia_token");
         if (!token) {
@@ -792,16 +846,17 @@ export default function BookingClient({ property }: BookingClientProps) {
 
         // Acquire booking hold (fire-and-forget, non-blocking)
         if (checkInDate && checkOutDate && dbPropertyId) {
-            const roomId = selectedRoom?.id || '';
-            const subPropertyId = selectedRoom
+            const roomId = room?.id || selectedRoom?.id || '';
+            const subPropertyId = roomDbId || (roomId
                 ? (dbSubPropertyMap[roomId] || dbSubPropertyMap[roomId.split('/').pop() || ''] || undefined)
-                : undefined;
+                : undefined);
             fetch('/api/bookings/staycation/hold', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     propertyId: dbPropertyId,
                     subPropertyId: subPropertyId || null,
+                    numCottages: (isAmaraFarms || isAmstelNest) ? unitCount : 1,
                     checkInDate: `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}`,
                     checkOutDate: `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}`,
                 }),
@@ -818,8 +873,8 @@ export default function BookingClient({ property }: BookingClientProps) {
         setNightlyRate(rate);
         setNights(n);
 
-        // Check unit availability warnings for Amstel Nest
-        if (isAmstelNest && checkIn && checkOut && unitCount > 1) {
+        // Check unit availability warnings for Amstel Nest & Amara Farms
+        if ((isAmstelNest || isAmaraFarms) && checkIn && checkOut && unitCount > 1) {
             checkUnitAvailability(checkIn, checkOut, unitCount);
         } else {
             setAvailabilityWarning('');
@@ -999,19 +1054,19 @@ export default function BookingClient({ property }: BookingClientProps) {
                 numGuests: adults,
                 numKids: kids,
                 numPets: pets,
-                numCottages: isAmstelNest ? unitCount : 1,
+                numCottages: (isAmstelNest || isAmaraFarms) ? unitCount : 1,
                 checkInDate: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined,
                 checkOutDate: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined,
-                nightlyRate,
-                basePrice: roomPrice,
-                extraPersonCharge: extraCharges,
-                extraAdultCharge: extraAdultTotal * nights,
-                extraKidsCharge: kidsTotal * nights,
+                nightlyRate: isAmaraFarms ? Math.round(effectiveRoomPrice / Math.max(1, nights)) : nightlyRate,
+                basePrice: effectiveRoomPrice,
+                extraPersonCharge: effectiveExtraCharges,
+                extraAdultCharge: isAmaraFarms ? 0 : extraAdultTotal * nights,
+                extraKidsCharge: isAmaraFarms ? effectiveExtraCharges : kidsTotal * nights,
                 gstAmount: taxesAndFees,
                 totalAmount,
                 advanceAmount: payNow,
                 balanceAmount: payAtVenue,
-                securityDeposit: parseInt((property.securityDeposit || '3000').replace(/,/g, '')),
+                securityDeposit: isAmaraFarms ? 2000 * unitCount : parseInt((property.securityDeposit || '3000').replace(/,/g, '')),
                 advancePaid: true,
                 source: "website",
                 bookedVia,
@@ -1051,6 +1106,7 @@ export default function BookingClient({ property }: BookingClientProps) {
             const payload = {
                 ...bookingPayload,
                 advanceMethod: `Razorpay: ${paymentResult.razorpay_payment_id}`,
+                razorpayOrderId: paymentResult?.razorpay_order_id || undefined,
             };
 
             const firstResult = await api.post("/bookings/staycation", payload);
@@ -1141,8 +1197,12 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         <>
                                             {/* Property Card — Full Width */}
                                             <div className="bg-white border border-border-light shadow-sm rounded-lg overflow-hidden">
-                                                <div className="relative w-full h-[220px] sm:h-[260px] bg-soft-gray">
-                                                    <Image src={room.image} alt={room.name} fill className="object-cover" />
+                                                <div className="relative w-full h-[220px] sm:h-[260px] bg-soft-gray flex items-center justify-center">
+                                                    {room.image ? (
+                                                        <Image src={room.image} alt={room.name} fill className="object-cover" />
+                                                    ) : (
+                                                        <span className="font-cinzel text-lg text-text-muted">{room.name}</span>
+                                                    )}
                                                     <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                                                     <div className="absolute bottom-0 left-0 right-0 p-5">
                                                         <div className="inline-block px-3 py-1 mb-2 border border-white/30 rounded-full bg-white/10 backdrop-blur-sm text-[10px] font-inter uppercase tracking-widest text-white">
@@ -1160,8 +1220,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4">
                                                         <div className="flex items-end gap-1.5">
                                                             <p className="text-[10px] font-inter text-text-muted uppercase tracking-wider">Starting from</p>
-                                                            <span className="font-cinzel text-xl font-semibold text-text-primary">{formatPrice(room.price)}</span>
-                                                            <span className="text-[10px] font-inter text-text-muted mb-0.5">/ Night</span>
+                                                            <span className="font-cinzel text-xl font-semibold text-text-primary">{isAmaraFarms ? `₹${amaraRates.wdAdult.toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
+                                                            <span className="text-[10px] font-inter text-text-muted mb-0.5">{isAmaraFarms ? `/ Person (Mon–Thu) · ₹${amaraRates.weAdult.toLocaleString('en-IN')} pp (Fri–Sun)` : "/ Night"}</span>
                                                         </div>
                                                         <ul className="flex flex-wrap gap-2">
                                                             {room.details.slice(0, 3).map((d: string, i: number) => (
@@ -1173,6 +1233,68 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            {/* Amara Farms: 1 or 2 Rooms Selector in Single Booking */}
+                                            {isAmaraFarms && (() => {
+                                                const twoRoomsBlocked = (() => {
+                                                    if (!checkInDate || !checkOutDate) return false;
+                                                    for (let d = new Date(checkInDate); d < checkOutDate; d.setDate(d.getDate() + 1)) {
+                                                        const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                                                        const booked = unitAvailability[ds] || 0;
+                                                        if (2 - booked < 2) return true;
+                                                    }
+                                                    return false;
+                                                })();
+                                                const switchRooms = (cnt: 1 | 2) => {
+                                                    setUnitCount(cnt);
+                                                    const minPerRoom = isAmaraFamily ? 4 : 2;
+                                                    const maxAPerRoom = isAmaraFamily ? 6 : 3;
+                                                    const maxKPerRoom = isAmaraFamily ? 4 : 3;
+                                                    const maxTPerRoom = isAmaraFamily ? 7 : 4;
+                                                    const nextMin = minPerRoom * cnt;
+                                                    const nextMaxT = maxTPerRoom * cnt;
+                                                    let nextK = Math.min(maxKPerRoom * cnt, kids);
+                                                    let nextA = Math.min(maxAPerRoom * cnt, Math.max(1, adults));
+                                                    if (nextA + nextK > nextMaxT) nextA = Math.max(1, nextMaxT - nextK);
+                                                    if (nextA + nextK < nextMin) nextA = Math.min(maxAPerRoom * cnt, nextMin - nextK);
+                                                    setAdults(nextA);
+                                                    setKids(nextK);
+                                                    if (checkInDate && checkOutDate) {
+                                                        if (cnt > 1) checkUnitAvailability(checkInDate, checkOutDate, cnt);
+                                                        else setAvailabilityWarning('');
+                                                    }
+                                                };
+                                                return (
+                                                    <div className="bg-white border border-border-light shadow-sm rounded-lg p-5">
+                                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                                            <div>
+                                                                <h3 className="font-cinzel text-sm font-semibold text-text-primary uppercase tracking-wider">Number of Rooms</h3>
+                                                                <p className="font-inter text-xs text-text-muted mt-0.5">2 {room.name}s available · Deposit ₹{(2000 * unitCount).toLocaleString('en-IN')}</p>
+                                                            </div>
+                                                            <div className="flex gap-2">
+                                                                {([1, 2] as const).map((cnt) => {
+                                                                    const dis = cnt === 2 && twoRoomsBlocked;
+                                                                    return (
+                                                                        <button
+                                                                            key={cnt}
+                                                                            type="button"
+                                                                            disabled={dis}
+                                                                            onClick={() => switchRooms(cnt)}
+                                                                            className={`px-4 py-2 rounded-lg text-xs font-inter font-semibold border transition-all ${
+                                                                                unitCount === cnt
+                                                                                    ? "bg-antique-gold text-white border-antique-gold shadow-sm"
+                                                                                    : "bg-white text-text-primary border-border-medium hover:border-antique-gold"
+                                                                            } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                                                        >
+                                                                            {cnt} Room{cnt > 1 ? "s" : ""}{dis ? " (Sold Out)" : ""}
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })()}
 
                                             {/* Inline Date Selection + Calendar + Your Stay for single-room */}
                                             <DateSelectionBar
@@ -1197,6 +1319,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 initialCheckIn={checkInDate}
                                                 initialCheckOut={checkOutDate}
                                                 isDisabled={isMaintenance}
+                                                totalUnits={isAmaraFarms ? 2 : undefined}
+                                                requestedUnits={isAmaraFarms ? unitCount : 1}
                                                 compact
                                             />
 
@@ -1207,12 +1331,12 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 </div>
                                                 <div className="p-5 border-b border-border-light">
                                                     <p className="font-inter text-xs uppercase tracking-widest text-text-muted mb-2">{room.theme}</p>
-                                                    <p className="font-inter text-xs text-text-primary leading-relaxed pb-3 border-b border-border-light mb-3 italic">{room.name}</p>
+                                                    <p className="font-inter text-xs text-text-primary leading-relaxed pb-3 border-b border-border-light mb-3 italic">{room.name}{unitCount > 1 ? ` × ${unitCount}` : ''}</p>
                                                     {(() => {
                                                         if (!checkInDate || nights <= 0) return (
                                                             <div className="flex justify-between items-center">
-                                                                <span className="font-inter text-xl text-text-primary">{formatPrice(room.price)}</span>
-                                                                <span className="font-inter text-[10px] text-text-muted">/ Night</span>
+                                                                <span className="font-inter text-xl text-text-primary">{isAmaraFarms ? `₹${(amaraRates.wdAdult * amaraMinGuests).toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
+                                                                <span className="font-inter text-[10px] text-text-muted">{isAmaraFarms ? `/ Night (${amaraMinGuests} guests)` : '/ Night'}</span>
                                                             </div>
                                                         );
                                                         const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1225,8 +1349,16 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                             const d = new Date(checkInDate); d.setDate(d.getDate() + i);
                                                             const dw = d.getDay();
                                                             const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                                                            const p = roomOverrides[dateStr] ? roomOverrides[dateStr] : (dw === 6 ? saP : (dw === 0 || dw === 5) ? weP : wdP);
-                                                            perNight.push({ day: DAY_NAMES[dw], price: p });
+                                                            if (isAmaraFarms) {
+                                                                const isWe = dw === 0 || dw === 5 || dw === 6;
+                                                                const ovDet = amaraRates.ovDetails?.[dateStr];
+                                                                const minR = isAmaraFamily ? 4 : 2;
+                                                                const dAdult = ovDet ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minR) / minR)) : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
+                                                                perNight.push({ day: `${DAY_NAMES[dw]} (${adults} × ₹${dAdult.toLocaleString('en-IN')})`, price: adults * dAdult });
+                                                            } else {
+                                                                const p = roomOverrides[dateStr] ? roomOverrides[dateStr] : (dw === 6 ? saP : (dw === 0 || dw === 5) ? weP : wdP);
+                                                                perNight.push({ day: DAY_NAMES[dw], price: p });
+                                                            }
                                                         }
                                                         return (
                                                             <div className="space-y-1.5">
@@ -1241,7 +1373,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                     })()}
                                                 </div>
                                                 <div className="p-5 border-b border-border-light space-y-3 font-inter text-sm text-text-primary">
-                                                    <div className="flex justify-between items-center"><span>Base Price</span><span>{formatPrice(roomPrice)}</span></div>
+                                                    <div className="flex justify-between items-center"><span>{isAmaraFarms ? "Stay (Adults)" : "Base Price"}</span><span>{formatPrice(effectiveRoomPrice)}</span></div>
+                                                    {effectiveExtraCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>{isAmaraFarms ? "Kids (5-12 yrs)" : "Extra Guests"}</span><span>{formatPrice(effectiveExtraCharges)}</span></div>}
                                                     <div className="flex justify-between items-center"><span>Taxes</span><span>{formatPrice(taxesAndFees)}</span></div>
                                                 </div>
                                                 <div className="p-5 bg-soft-gray/30">
@@ -1252,17 +1385,23 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 </div>
                                             </div>
 
+                                            {availabilityWarning && (
+                                                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-inter text-amber-800">
+                                                    {availabilityWarning}
+                                                </div>
+                                            )}
+
                                             {/* Book Now Button */}
                                             <button
                                                 onClick={() => handleRoomSelect(room)}
-                                                disabled={!checkInDate || !checkOutDate || nights <= 0 || hasBookedDateConflict}
+                                                disabled={!checkInDate || !checkOutDate || nights <= 0 || hasBookedDateConflict || (isAmaraFarms && Boolean(availabilityWarning))}
                                                 className={`w-full py-3.5 rounded-lg font-cinzel text-sm tracking-widest uppercase transition-all ${
-                                                    checkInDate && checkOutDate && nights > 0 && !hasBookedDateConflict
+                                                    checkInDate && checkOutDate && nights > 0 && !hasBookedDateConflict && !(isAmaraFarms && Boolean(availabilityWarning))
                                                         ? 'bg-gradient-to-r from-antique-gold to-dark-gold text-white hover:shadow-lg hover:shadow-antique-gold/20'
                                                         : 'bg-slate-100 text-slate-300 cursor-not-allowed border border-slate-200'
                                                 }`}
                                             >
-                                                {checkInDate && checkOutDate && nights > 0 && !hasBookedDateConflict ? 'Book Now' : 'Select dates to continue'}
+                                                {checkInDate && checkOutDate && nights > 0 && !hasBookedDateConflict && !(isAmaraFarms && Boolean(availabilityWarning)) ? 'Book Now' : 'Select dates to continue'}
                                             </button>
                                         </>
                                     );
@@ -1484,18 +1623,65 @@ export default function BookingClient({ property }: BookingClientProps) {
 
                                     {/* Total Number of Guests */}
                                     <div className="mb-6 p-4 border border-border-light rounded-lg bg-soft-gray/30">
+                                        {isAmaraFarms && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-border-light">
+                                                <span className="font-inter text-xs font-semibold text-text-primary uppercase tracking-wider">Rooms Selected</span>
+                                                <div className="flex gap-2">
+                                                    {([1, 2] as const).map((cnt) => (
+                                                        <button
+                                                            key={cnt}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setUnitCount(cnt);
+                                                                const minPerR = isAmaraFamily ? 4 : 2;
+                                                                const maxAPerR = isAmaraFamily ? 6 : 3;
+                                                                const maxKPerR = isAmaraFamily ? 4 : 3;
+                                                                const maxTPerR = isAmaraFamily ? 7 : 4;
+                                                                let nextK = Math.min(maxKPerR * cnt, kids);
+                                                                let nextA = Math.min(maxAPerR * cnt, Math.max(1, adults));
+                                                                if (nextA + nextK > maxTPerR * cnt) nextA = Math.max(1, maxTPerR * cnt - nextK);
+                                                                if (nextA + nextK < minPerR * cnt) nextA = Math.min(maxAPerR * cnt, minPerR * cnt - nextK);
+                                                                setAdults(nextA);
+                                                                setKids(nextK);
+                                                            }}
+                                                            className={`px-3 py-1 rounded-md text-xs font-inter font-semibold border transition-all ${
+                                                                unitCount === cnt
+                                                                    ? "bg-antique-gold text-white border-antique-gold"
+                                                                    : "bg-white text-text-secondary border-border-medium hover:border-antique-gold"
+                                                            }`}
+                                                        >
+                                                            {cnt} Room{cnt > 1 ? "s" : ""}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                         <h4 className="font-inter text-xs font-semibold text-text-primary uppercase tracking-wider mb-3">Total Number of Guests</h4>
-                                        <p className="font-inter text-[10px] text-text-muted mb-4">Base price includes up to {baseIncludedPersons} persons. Max {maxGuests} guests total (up to {maxAdultsCap} adults, {maxKidsCap} kids).</p>
+                                        <p className="font-inter text-[10px] text-text-muted mb-4">
+                                            {isAmaraFarms
+                                                ? `Minimum ${amaraMinGuests} guests · Max ${maxGuests} guests (up to ${maxAdultsCap} adults, ${maxKidsCap} kids) · Pure Per-Person Rates`
+                                                : `Base price includes up to ${baseIncludedPersons} persons. Max ${maxGuests} guests total (up to ${maxAdultsCap} adults, ${maxKidsCap} kids).`}
+                                        </p>
                                         <div className="flex flex-wrap gap-6">
                                             <div className="flex items-center gap-3">
                                                 <label className="font-inter text-xs text-text-secondary w-12">Adults</label>
-                                                <button type="button" onClick={() => setAdults(Math.max(1, adults - 1))} className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm">−</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAdults(Math.max(isAmaraFarms ? Math.max(1, amaraMinGuests - kids) : 1, adults - 1))}
+                                                    disabled={isAmaraFarms ? (adults <= 1 || adults + kids <= amaraMinGuests) : adults <= 1}
+                                                    className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed"
+                                                >−</button>
                                                 <span className="font-inter text-sm text-text-primary w-4 text-center">{adults}</span>
                                                 <button type="button" onClick={() => setAdults(Math.min(effectiveMaxAdults, adults + 1))} disabled={adults >= effectiveMaxAdults} className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed">+</button>
                                             </div>
                                             <div className="flex items-center gap-3">
                                                 <label className="font-inter text-xs text-text-secondary w-16">Kids (5-12)</label>
-                                                <button type="button" onClick={() => setKids(Math.max(0, kids - 1))} className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm">−</button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setKids(Math.max(isAmaraFarms ? Math.max(0, amaraMinGuests - adults) : 0, kids - 1))}
+                                                    disabled={isAmaraFarms ? (kids <= 0 || adults + kids <= amaraMinGuests) : kids <= 0}
+                                                    className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed"
+                                                >−</button>
                                                 <span className="font-inter text-sm text-text-primary w-4 text-center">{kids}</span>
                                                 <button type="button" onClick={() => { const newKids = Math.min(effectiveMaxKids, kids + 1); setKids(newKids); if (adults + newKids > maxGuests) setAdults(Math.max(1, maxGuests - newKids)); }} disabled={kids >= effectiveMaxKids || totalGuests >= maxGuests} className="w-7 h-7 rounded-full border border-border-medium flex items-center justify-center text-text-muted hover:border-antique-gold hover:text-antique-gold transition-all text-sm disabled:opacity-30 disabled:cursor-not-allowed">+</button>
                                             </div>
@@ -1503,7 +1689,13 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         {totalGuests >= maxGuests && (
                                             <p className="mt-2 text-[10px] font-inter text-amber-600 font-medium">Maximum {maxGuests} guests reached.</p>
                                         )}
-                                        {(extraAdults > 0 || extraKids > 0) && (
+                                        {isAmaraFarms && amaraStayPricing && (
+                                            <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
+                                                <p>Adults ({adults} × ₹{amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}{nights > 1 ? ` avg` : `/night`}): ₹{amaraStayPricing.adultTotal.toLocaleString("en-IN")}</p>
+                                                {kids > 0 && <p>Kids ({kids} × ₹{amaraRates.kidRate.toLocaleString("en-IN")}/night): ₹{amaraStayPricing.kidsTotal.toLocaleString("en-IN")}</p>}
+                                            </div>
+                                        )}
+                                        {!isAmaraFarms && (extraAdults > 0 || extraKids > 0) && (
                                             <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
                                                 {extraAdults > 0 && <p>Extra adults: {extraAdults} × ₹{(checkInOvDet?.extraAdult ?? extraAdultCharge).toLocaleString("en-IN")}/night = ₹{(extraAdultTotal).toLocaleString("en-IN")}/night</p>}
                                                 {extraKids > 0 && <p>Extra kids: {extraKids} × ₹{(checkInOvDet?.kidsPrice ?? kidsChargeNum).toLocaleString("en-IN")}/night = ₹{kidsTotal.toLocaleString("en-IN")}/night</p>}
@@ -1932,8 +2124,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 )}
 
                                 <div className="p-5 border-b border-border-light space-y-3 font-inter text-sm text-text-primary">
-                                    <div className="flex justify-between items-center"><span>Base Price</span><span>{formatPrice(roomPrice)}</span></div>
-                                    {extraCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>Extra Guests</span><span>{formatPrice(extraCharges)}</span></div>}
+                                    <div className="flex justify-between items-center"><span>{isAmaraFarms ? "Stay (Adults)" : "Base Price"}</span><span>{formatPrice(effectiveRoomPrice)}</span></div>
+                                    {effectiveExtraCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>{isAmaraFarms ? "Kids (5-12 yrs)" : "Extra Guests"}</span><span>{formatPrice(effectiveExtraCharges)}</span></div>}
                                     {petCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>Pets ({pets} × ₹{PET_CHARGE})</span><span>{formatPrice(petCharges)}</span></div>}
                                     {specialDiscount > 0 && <div className="flex justify-between items-center text-emerald-600 text-xs"><span>Discount</span><span>-{formatPrice(specialDiscount)}</span></div>}
                                     {discountAmount > 0 && <div className="flex justify-between items-center text-green-600 text-xs"><span>Discount ({appliedCoupon?.code})</span><span>-{formatPrice(discountAmount)}</span></div>}
@@ -2031,14 +2223,14 @@ export default function BookingClient({ property }: BookingClientProps) {
                                             <h4 className="font-cinzel font-semibold text-text-primary">{selectedRoom.name}{unitCount > 1 ? ` × ${unitCount}` : ""}</h4>
                                             <p className="text-xs text-text-muted font-inter">{adults * (isAmstelNest ? unitCount : 1)} adult{(adults * (isAmstelNest ? unitCount : 1)) > 1 ? "s" : ""}{kids > 0 ? `, ${kids * (isAmstelNest ? unitCount : 1)} kid${(kids * (isAmstelNest ? unitCount : 1)) > 1 ? "s" : ""}` : ""}</p>
                                         </div>
-                                        <span className="font-inter font-semibold text-text-primary">{formatPrice(roomPrice + extraCharges)}</span>
+                                        <span className="font-inter font-semibold text-text-primary">{formatPrice(effectiveRoomPrice + effectiveExtraCharges)}</span>
                                     </div>
                                 </div>
                             )}
 
                             {/* Pricing Breakdown */}
                             <div className="border-t border-border-light pt-4 space-y-2 font-inter text-sm">
-                                <div className="flex justify-between"><span className="text-text-secondary">Subtotal</span><span>{formatPrice(roomPrice + extraCharges)}</span></div>
+                                <div className="flex justify-between"><span className="text-text-secondary">Subtotal</span><span>{formatPrice(effectiveRoomPrice + effectiveExtraCharges + petCharges)}</span></div>
                                 {celebrationAddon && <div className="flex justify-between text-amber-700 text-xs"><span>Celebration Add-on</span><span>{formatPrice(CELEBRATION_ADDON_PRICE)}</span></div>}
                                 {mudBathAddon && <div className="flex justify-between text-amber-800 text-xs"><span>Mud Bath ({mudBathPersons} {mudBathPersons === 2 ? 'ppl' : 'person'})</span><span>{formatPrice(mudBathPrice)}</span></div>}
                                 {specialDiscount > 0 && <div className="flex justify-between text-emerald-600"><span>Discount</span><span>-{formatPrice(specialDiscount)}</span></div>}
@@ -2047,7 +2239,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 <div className="flex justify-between text-base font-bold pt-2"><span>Grand Total</span><span className="text-antique-gold">{formatPrice(totalAmount)}</span></div>
                                 <div className="flex justify-between text-xs text-sky-600 mt-1">
                                     <span>Refundable Security Deposit <span className="text-[10px] text-text-muted">(at check-in)</span></span>
-                                    <span>{"\u20B9"}{parseInt((property.securityDeposit || '3000').replace(/,/g, '')).toLocaleString('en-IN')}</span>
+                                    <span>{"\u20B9"}{(isAmaraFarms ? 2000 * unitCount : parseInt((property.securityDeposit || '3000').replace(/,/g, ''))).toLocaleString('en-IN')}</span>
                                 </div>
                                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mt-3">
                                     <div className="flex justify-between text-sm"><span className="text-amber-800 font-medium">Pay Now (80%)</span><span className="font-bold text-amber-900">{formatPrice(payNow)}</span></div>
@@ -2075,7 +2267,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 </div>
                                 <div className="border-t border-border-light pt-3">
                                     <h4 className="font-inter text-xs font-semibold text-text-primary mb-1">Security Deposit</h4>
-                                    <p className="font-inter text-[11px] text-text-secondary leading-relaxed">Security deposit of {"\u20B9"}{property.securityDeposit} is applicable and will be refunded per the property&apos;s refund timeline.</p>
+                                    <p className="font-inter text-[11px] text-text-secondary leading-relaxed">Security deposit of {"\u20B9"}{(isAmaraFarms ? 2000 * unitCount : parseInt((property.securityDeposit || '3000').replace(/,/g, ''))).toLocaleString('en-IN')} is applicable and will be refunded per the property&apos;s refund timeline.</p>
                                 </div>
                             </div>
                         </div>

@@ -99,7 +99,8 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
     const extraAdult = booking.extraAdultCharge || 0;
     const extraKids = booking.extraKidsCharge || 0;
     const extraPerson = booking.extraPersonCharge || 0;
-    const petCharges = (booking.numPets || 0) * 600;
+    const isAmaraBooking = (prop.slug || "").toLowerCase() === "amara-farms";
+    const petCharges = (booking.numPets || 0) * (isAmaraBooking ? 500 : 600);
 
     let displayAddons: { label: string; price: number }[] = [];
     let foodPreference = "";
@@ -182,7 +183,12 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
             <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Meals Included</p>
             <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">${prop.foodDetails || "Complimentary meals included with your stay."}${prop.foodType ? ` (${prop.foodType})` : ""}</p>
            </div>`
-        : "";
+        : isAmaraBooking
+            ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
+                <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Pure Veg Property · Dining</p>
+                <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">All stay rates are without food. Pure Veg ala carte food can be ordered directly at the venue.</p>
+               </div>`
+            : "";
 
     const mapsButton = mapsLink
         ? `<div style="text-align: center; margin-top: 24px;">
@@ -249,7 +255,7 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
                 ${row("Check-out", `${checkOutDate}  ·  ${checkOutTime}`)}
                 ${row("Duration", `${booking.numNights} Night${booking.numNights > 1 ? "s" : ""}`)}
                 ${(() => { const tA = booking.numGuests; const tK = (booking as any).numKids || 0; return row("Guests", `${tA} adult${tA > 1 ? "s" : ""}${tK > 0 ? `, ${tK} child${tK > 1 ? "ren" : ""}` : ""}`); })()}
-                ${((booking as any).numCottages > 1 || (booking as any).property?.slug === 'amstel-nest') ? row("Cottages", `${(booking as any).numCottages || 1}`) : ""}
+                ${((booking as any).numCottages > 1 || (booking as any).property?.slug === 'amstel-nest' || isAmaraBooking) ? row(isAmaraBooking ? "Rooms" : "Cottages", `${(booking as any).numCottages || 1}`) : ""}
                 ${divider()}
                 ${sectionTitle("Payment Summary")}
                 ${pricingRowsHtml}
@@ -271,7 +277,10 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
         <!-- Transportation Note -->
         <div style="margin-top: 20px; padding: 18px 22px; background: #f0f4f8; border-radius: 8px; border-left: 3px solid #2563eb;">
             <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: #2563eb; letter-spacing: 2px; text-transform: uppercase;">Local Transportation & Rickshaw</p>
-            <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">For local auto-rickshaw pre-booking and transportation assistance, please contact <strong>Mahesh</strong> at <a href="tel:+919284796472" style="color: #2563eb; text-decoration: underline; font-weight: 600;">+91 92847 96472</a>.</p>
+            ${isAmaraBooking
+                ? `<p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">For local auto-rickshaw pre-booking and transportation assistance (approx. ₹450–₹500 from Karjat Station), please contact <strong>Ashok</strong> at <a href="tel:+918983736999" style="color: #2563eb; text-decoration: underline; font-weight: 600;">+91 89837 36999</a>.</p>`
+                : `<p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">For local auto-rickshaw pre-booking and transportation assistance, please contact <strong>Mahesh</strong> at <a href="tel:+919284796472" style="color: #2563eb; text-decoration: underline; font-weight: 600;">+91 92847 96472</a>.</p>`
+            }
         </div>
 
         ${mapsButton}
@@ -280,7 +289,82 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
         <div style="margin-top: 28px; padding: 22px; background: white; border-radius: 10px; border: 1px solid ${BORDER};">
             <p style="margin: 0 0 16px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Resort Booking Terms & Conditions</p>
             ${(() => {
-                const sections = [
+                const sections = isAmaraBooking ? [
+                    {
+                        title: "Check-in & Check-out",
+                        items: [
+                            "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
+                            "Early check-in and late check-out are subject to availability and will be chargeable.",
+                        ],
+                    },
+                    {
+                        title: "Parking",
+                        items: [
+                            "Complimentary parking is available for all in-house guests.",
+                        ],
+                    },
+                    {
+                        title: "Meals & Dining (Pure Veg Property)",
+                        items: [
+                            "Amara Farms is a Pure Veg property. All stay rates are without food.",
+                            "Freshly prepared Pure Veg ala carte meals can be ordered directly at the venue.",
+                        ],
+                    },
+                    {
+                        title: "Driver Accommodation",
+                        items: [
+                            "Driver accommodation can be coordinated with reception as per availability at the venue.",
+                        ],
+                    },
+                    {
+                        title: "Common Swimming Pool Guidelines",
+                        items: [
+                            "Please use the common swimming pool responsibly and follow all safety instructions.",
+                            "Children must always be accompanied and supervised by an adult.",
+                            "Management will not be responsible for any accident, injury, or loss resulting from negligence or failure to follow safety guidelines.",
+                        ],
+                    },
+                    {
+                        title: "Comfort & Safety",
+                        items: [
+                            "To avoid insects entering the rooms, guests are requested to keep all doors and windows closed during evening hours.",
+                        ],
+                    },
+                    {
+                        title: "Electricity & Utilities (Inverter Backup)",
+                        items: [
+                            "Amara Farms provides inverter power backup (no generators). Occasional local area voltage or supply fluctuations may occur.",
+                        ],
+                    },
+                    {
+                        title: "Property Care",
+                        items: [
+                            "Guests are requested to maintain cleanliness and proper decorum throughout their stay.",
+                            "Shifting or moving any furniture, appliances, or property items without prior permission is strictly prohibited.",
+                        ],
+                    },
+                    {
+                        title: "Damages",
+                        items: [
+                            "Any damage caused to the property, furniture, appliances, fixtures, or amenities during the stay will be chargeable to the guest.",
+                        ],
+                    },
+                    {
+                        title: "Cancellation Policy",
+                        items: [
+                            "21 days or more before check-in: 10% deduction from the booking amount.",
+                            "11–20 days before check-in: 50% of the booking amount will be retained.",
+                            "Within 10 days of check-in: No refund will be applicable.",
+                            "Bookings made for festival dates, long weekends, and peak season periods are strictly non-refundable.",
+                        ],
+                    },
+                    {
+                        title: "Management Rights",
+                        items: [
+                            "The management reserves the right to refuse admission or cancel bookings in cases involving: Misconduct, Public nuisance, Illegal activities, Violation of resort rules, Damage to property.",
+                        ],
+                    },
+                ] : [
                     {
                         title: "Check-in & Check-out",
                         items: [

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Building, Home, Edit3, Power, Save, X, Loader2, IndianRupee, Ban, Check, Calendar, Plus, Trash2, Eye, Car, Sparkles, Gift } from "lucide-react";
 import { api } from "../../../lib/api";
 import CustomDatePicker from "../../components/CustomDatePicker";
-type Tab = "standalone" | "amstelnest" | "ambrose" | "digitaldiaries" | "addons";
+type Tab = "standalone" | "amstelnest" | "ambrose" | "amarafarms" | "digitaldiaries" | "addons";
 
 // Shared numeric input — defined outside component to keep stable React identity and prevent focus loss
 function NI({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
@@ -156,6 +156,17 @@ export default function PropertiesMgmtPage() {
     const startEdit = (key: string, prop: any, sub?: any) => {
         const { wd, we, sa } = getPrice(prop, sub);
         setEditId(key);
+        if (key.startsWith("amara-")) {
+            setEditPr({
+                weekday_base: String(wd?.extraAdultPrice || 1200),
+                weekend_base: String(we?.extraAdultPrice || 1800),
+                saturday_base: "",
+                weekday_extra: "",
+                extra_kid: String(wd?.kidsPrice || we?.kidsPrice || 800),
+                has_saturday: "",
+            });
+            return;
+        }
         setEditPr({
             weekday_base: String(wd?.basePrice || ""), weekend_base: String(we?.basePrice || ""), saturday_base: String(sa?.basePrice || ""),
             weekday_extra: String(wd?.extraAdultPrice || we?.extraAdultPrice || ""),
@@ -167,13 +178,22 @@ export default function PropertiesMgmtPage() {
     const saveEdit = async () => {
         if (!editId) return; setSaving(true);
         try {
+            const [type, id] = editId.split("-");
+            if (type === "amara") {
+                const body: any = {};
+                if (editPr.weekday_base) body.weekdayAdult = parseInt(editPr.weekday_base);
+                if (editPr.weekend_base) body.weekendAdult = parseInt(editPr.weekend_base);
+                if (editPr.extra_kid) body.kidsRate = parseInt(editPr.extra_kid);
+                await api.patch("/properties/amara/pricing", body);
+                setEditId(null); await load();
+                return;
+            }
             const body: any = {};
             if (editPr.weekday_base) body.weekday = parseInt(editPr.weekday_base);
             if (editPr.weekend_base) body.weekend = parseInt(editPr.weekend_base);
             if (editPr.saturday_base) body.saturday = parseInt(editPr.saturday_base);
             if (editPr.weekday_extra) body.extraGuest = parseInt(editPr.weekday_extra);
             if (editPr.extra_kid) body.extraKid = parseInt(editPr.extra_kid);
-            const [type, id] = editId.split("-");
             if (type === "sub") {
                 await api.patch(`/properties/sub/${id}/pricing`, body);
             } else {
@@ -187,6 +207,11 @@ export default function PropertiesMgmtPage() {
         if (!overrideId || !ovDate || !ovPrice) return alert("Enter date and price");
         try {
             const [type, id] = overrideId.split("-");
+            if (type === "amara") {
+                const r = await api.post("/properties/amara/date-pricing", { date: ovDate, adultRate: parseInt(ovPrice) });
+                setOvMsg(r.message || "Override saved!"); setTimeout(() => { setOverrideId(null); setOvMsg(""); setOvDate(""); setOvPrice(""); load(); }, 1200);
+                return;
+            }
             const endpoint = type === "sub" ? `/properties/sub/${id}/date-pricing` : `/properties/${id}/date-pricing`;
             const r = await api.post(endpoint, { date: ovDate, price: parseInt(ovPrice) });
             setOvMsg(r.message || "Override saved!"); setTimeout(() => { setOverrideId(null); setOvMsg(""); setOvDate(""); setOvPrice(""); load(); }, 1200);
@@ -252,8 +277,8 @@ export default function PropertiesMgmtPage() {
 
     const tabs: { key: Tab; label: string }[] = [
         { key: "standalone", label: "Standalone Villas" }, { key: "amstelnest", label: "Amstel Nest" },
-        { key: "ambrose", label: "Ambrose" }, { key: "digitaldiaries", label: "Digital Diaries" },
-        { key: "addons", label: "Add ons" },
+        { key: "ambrose", label: "Ambrose" }, { key: "amarafarms", label: "Amara Farms" },
+        { key: "digitaldiaries", label: "Digital Diaries" }, { key: "addons", label: "Add ons" },
     ];
 
     const getFiltered = () => {
@@ -261,6 +286,7 @@ export default function PropertiesMgmtPage() {
             case "standalone": return props.filter(p => p.type === "standalone" && p.slug !== "digital-diaries");
             case "amstelnest": return props.filter(p => p.slug === "amstel-nest" || (p.name || "").toLowerCase().includes("amstel"));
             case "ambrose": return props.filter(p => p.slug === "ambrose" || (p.name || "").toLowerCase().includes("ambrose"));
+            case "amarafarms": return props.filter(p => p.slug === "amara-farms" || (p.name || "").toLowerCase().includes("amara"));
             case "digitaldiaries": return props.filter(p => p.slug === "digital-diaries");
             default: return [];
         }
@@ -285,21 +311,22 @@ export default function PropertiesMgmtPage() {
     // Edit modal — centered popup overlay
     const renderEditModal = () => {
         if (!editId) return null;
-        const hasSat = !!editPr.has_saturday;
+        const isAmaraEdit = editId.startsWith("amara-");
+        const hasSat = !isAmaraEdit && !!editPr.has_saturday;
         const dayTypes = hasSat
             ? [{ key: "weekday", label: "Mon-Thu" }, { key: "weekend", label: "Fri/Sun" }, { key: "saturday", label: "Saturday" }]
-            : [{ key: "weekday", label: "Mon-Thu" }, { key: "weekend", label: "Fri/Sat/Sun" }];
+            : [{ key: "weekday", label: isAmaraEdit ? "Mon-Thu (₹ per adult)" : "Mon-Thu" }, { key: "weekend", label: isAmaraEdit ? "Fri/Sat/Sun (₹ per adult)" : "Fri/Sat/Sun" }];
         return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setEditId(null)}>
                 <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
                     <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-purple-50">
-                        <div><h3 className="font-bold text-slate-800">Edit Pricing</h3>{modalPropName && <p className="text-xs text-slate-500">{modalPropName}</p>}</div>
+                        <div><h3 className="font-bold text-slate-800">{isAmaraEdit ? "Edit Per-Person Pricing" : "Edit Pricing"}</h3>{modalPropName && <p className="text-xs text-slate-500">{modalPropName}</p>}</div>
                         <button onClick={() => setEditId(null)} className="p-1 hover:bg-slate-200 rounded-lg"><X size={18} className="text-slate-500" /></button>
                     </div>
                     <div className="px-6 py-5 space-y-4">
                         {dayTypes.map(dt => (<div key={dt.key} className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">{dt.label}</label><NI value={editPr[`${dt.key}_base`] || ""} onChange={v => setEditPr(prev => ({ ...prev, [`${dt.key}_base`]: v }))} /></div>))}
-                        <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">Extra Adult (per person)</label><NI value={editPr.weekday_extra || ""} onChange={v => setEditPr(prev => ({ ...prev, weekday_extra: v }))} /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">Extra Kid (per child)</label><NI value={editPr.extra_kid || ""} onChange={v => setEditPr(prev => ({ ...prev, extra_kid: v }))} /></div>
+                        {!isAmaraEdit && <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">Extra Adult (per person)</label><NI value={editPr.weekday_extra || ""} onChange={v => setEditPr(prev => ({ ...prev, weekday_extra: v }))} /></div>}
+                        <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">{isAmaraEdit ? "Kids (5-12 yrs, per child)" : "Extra Kid (per child)"}</label><NI value={editPr.extra_kid || ""} onChange={v => setEditPr(prev => ({ ...prev, extra_kid: v }))} /></div>
                     </div>
                     <div className="px-6 py-4 border-t border-slate-100 flex gap-3">
                         <button onClick={saveEdit} disabled={saving} className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-purple-600 text-white rounded-lg text-sm font-bold hover:bg-purple-700 disabled:opacity-50">{saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save</button>
@@ -325,7 +352,7 @@ export default function PropertiesMgmtPage() {
                             <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">Date</label>
                                 <CustomDatePicker date={ovDate ? new Date(ovDate + 'T00:00:00') : new Date()} onDateChange={(d) => { const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, '0'); const day = String(d.getDate()).padStart(2, '0'); setOvDate(`${y}-${m}-${day}`); }} />
                             </div>
-                            <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">Override Price</label><NI value={ovPrice} onChange={setOvPrice} placeholder="Price" /></div>
+                            <div className="space-y-1"><label className="text-xs font-bold text-slate-500 uppercase">{overrideId.startsWith("amara-") ? "Override Adult Rate (₹ per person)" : "Override Price"}</label><NI value={ovPrice} onChange={setOvPrice} placeholder="Price" /></div>
                         </>)}
                     </div>
                     {!ovMsg && <div className="px-6 py-4 border-t border-slate-100 flex gap-3">
@@ -340,15 +367,28 @@ export default function PropertiesMgmtPage() {
     // View Overrides modal — shows all date overrides with delete button
     const renderViewOverridesModal = () => {
         if (!viewOvKey || !viewOvProp) return null;
+        const isAmaraView = viewOvKey.startsWith("amara-");
         // Re-derive fresh data from props state so it updates after delete+reload
         const freshProp = props.find((p: any) => p.id === viewOvProp.id) || viewOvProp;
         const freshSub = viewOvSub ? (freshProp.subProperties || []).find((s: any) => s.id === viewOvSub.id) || viewOvSub : null;
-        const pricing = freshSub?.pricing?.length > 0 ? freshSub.pricing : (freshProp.pricing || []).filter((t: any) => freshSub ? t.subPropertyId === freshSub.id : !t.subPropertyId);
-        const overrides = pricing.filter((t: any) => t.overrideDate).sort((a: any, b: any) => new Date(a.overrideDate).getTime() - new Date(b.overrideDate).getTime());
+        const rawPricing = freshSub?.pricing?.length > 0 ? freshSub.pricing : (freshProp.pricing || []).filter((t: any) => freshSub ? t.subPropertyId === freshSub.id : !t.subPropertyId);
+        const allAmaraOverrides = isAmaraView ? (freshProp.pricing || []).filter((t: any) => t.overrideDate) : [];
+        const overrides = rawPricing.filter((t: any) => t.overrideDate).sort((a: any, b: any) => new Date(a.overrideDate).getTime() - new Date(b.overrideDate).getTime());
         const propName = freshSub?.name || freshProp.name;
-        const deleteOverride = async (id: number) => {
+        const deleteOverride = async (ov: any) => {
             if (!confirm("Delete this override?")) return;
-            try { await api.delete(`/properties/pricing/${id}`); await load(); } catch { alert("Failed to delete"); }
+            try {
+                if (isAmaraView) {
+                    const targetDateStr = String(ov.overrideDate).slice(0, 10);
+                    const matching = allAmaraOverrides.filter((r: any) => String(r.overrideDate).slice(0, 10) === targetDateStr);
+                    for (const row of matching) {
+                        await api.delete(`/properties/pricing/${row.id}`);
+                    }
+                } else {
+                    await api.delete(`/properties/pricing/${ov.id}`);
+                }
+                await load();
+            } catch { alert("Failed to delete"); }
         };
         return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => { setViewOvKey(null); setViewOvProp(null); setViewOvSub(null); }}>
@@ -369,8 +409,8 @@ export default function PropertiesMgmtPage() {
                                         <div key={ov.id} className="flex items-center justify-between py-2.5 px-3 bg-slate-50 rounded-lg border border-slate-100">
                                             <div><span className="text-sm font-bold text-slate-700">{dateStr}</span><span className="text-xs text-slate-400 ml-2">({ov.dayType})</span></div>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-sm font-bold text-slate-800">₹{ov.basePrice.toLocaleString("en-IN")}</span>
-                                                <button onClick={() => deleteOverride(ov.id)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400 hover:text-red-600 transition-colors"><Trash2 size={14} /></button>
+                                                <span className="text-sm font-bold text-slate-800">{isAmaraView ? `₹${(ov.extraAdultPrice || Math.round(ov.basePrice / 2)).toLocaleString("en-IN")} pp` : `₹${ov.basePrice.toLocaleString("en-IN")}`}</span>
+                                                <button onClick={() => deleteOverride(ov)} className="p-1.5 hover:bg-red-50 rounded-lg text-red-400 hover:text-red-600 transition-colors"><Trash2 size={14} /></button>
                                             </div>
                                         </div>
                                     );
@@ -388,10 +428,23 @@ export default function PropertiesMgmtPage() {
 
     // Build flat list of all staycation properties for Master Override
     const getAllStayProperties = () => {
-        const items: { key: string; name: string; type: "prop" | "sub"; id: number; prices: { weekday: number; weekend: number; saturday: number }; extraAdult: number; extraKid: number }[] = [];
+        const items: { key: string; name: string; type: "prop" | "sub" | "amara"; id: number; prices: { weekday: number; weekend: number; saturday: number }; extraAdult: number; extraKid: number }[] = [];
         for (const p of props) {
             if (p.type === "dd" || p.slug === "digital-diaries") continue;
-            if (p.slug === "ambrose" || p.slug === "amstel-nest") {
+            if (p.slug === "amara-farms") {
+                const basePricing = (p.pricing || []).filter((t: any) => !t.subPropertyId && !t.overrideDate);
+                const wdRow = basePricing.find((t: any) => t.dayType === "weekday");
+                const weRow = basePricing.find((t: any) => t.dayType === "weekend");
+                items.push({
+                    key: `amara-${p.id}`,
+                    name: "Amara Farms (Per-Person Rate)",
+                    type: "amara",
+                    id: p.id,
+                    prices: { weekday: wdRow?.extraAdultPrice || 1200, weekend: weRow?.extraAdultPrice || 1800, saturday: weRow?.extraAdultPrice || 1800 },
+                    extraAdult: wdRow?.extraAdultPrice || 1200,
+                    extraKid: wdRow?.kidsPrice || 800,
+                });
+            } else if (p.slug === "ambrose" || p.slug === "amstel-nest") {
                 for (const sp of (p.subProperties || [])) {
                     const parentLabel = p.slug === "ambrose" ? "Ambrose" : "Amstel Nest";
                     const spPricing = sp.pricing?.length > 0 ? sp.pricing : (p.pricing || []).filter((t: any) => t.subPropertyId === sp.id);
@@ -483,6 +536,16 @@ export default function PropertiesMgmtPage() {
             // If dates are selected, pass extra charges INTO each date-pricing call
             // so they apply only to those override rows, NOT to base pricing
             for (const s of saves) {
+                if (s.type === "amara") {
+                    const extra = extraMap[`${s.type}-${s.id}`];
+                    await api.post("/properties/amara/date-pricing", {
+                        date: s.date,
+                        adultRate: s.price,
+                        ...(extra?.extraKid !== undefined ? { kidsRate: extra.extraKid } : {}),
+                    });
+                    count++;
+                    continue;
+                }
                 const endpoint = s.type === "sub" ? `/properties/sub/${s.id}/date-pricing` : `/properties/${s.id}/date-pricing`;
                 const body: any = { date: s.date, price: s.price };
                 const extra = extraMap[`${s.type}-${s.id}`];
@@ -495,6 +558,14 @@ export default function PropertiesMgmtPage() {
             if (!hasDateOverrides && hasExtraEdits) {
                 for (const [key, extra] of Object.entries(extraMap)) {
                     const [type, idStr] = key.split("-");
+                    if (type === "amara") {
+                        const b: any = {};
+                        if (extra.extraGuest !== undefined) { b.weekdayAdult = extra.extraGuest; b.weekendAdult = extra.extraGuest; }
+                        if (extra.extraKid !== undefined) b.kidsRate = extra.extraKid;
+                        await api.patch("/properties/amara/pricing", b);
+                        count++;
+                        continue;
+                    }
                     const endpoint = type === "sub" ? `/properties/sub/${idStr}/pricing` : `/properties/${idStr}/pricing`;
                     const body: any = {};
                     if (extra.extraGuest !== undefined) body.extraGuest = extra.extraGuest;
@@ -522,7 +593,12 @@ export default function PropertiesMgmtPage() {
             const allOverrides: { name: string; date: string; price: number; dayType: string; id: number }[] = [];
             for (const p of props) {
                 if (p.type === "dd" || p.slug === "digital-diaries") continue;
-                if (p.slug === "ambrose" || p.slug === "amstel-nest") {
+                if (p.slug === "amara-farms") {
+                    const pricing = (p.pricing || []).filter((t: any) => !t.subPropertyId);
+                    for (const ov of pricing.filter((t: any) => t.overrideDate)) {
+                        allOverrides.push({ name: "Amara Farms (Per-Person)", date: ov.overrideDate, price: ov.extraAdultPrice || Math.round(ov.basePrice / 2), dayType: ov.dayType, id: ov.id });
+                    }
+                } else if (p.slug === "ambrose" || p.slug === "amstel-nest") {
                     for (const sp of (p.subProperties || [])) {
                         const parentLabel = p.slug === "ambrose" ? "Ambrose" : "Amstel Nest";
                         const pricing = sp.pricing?.length > 0 ? sp.pricing : (p.pricing || []).filter((t: any) => t.subPropertyId === sp.id);
@@ -746,6 +822,15 @@ export default function PropertiesMgmtPage() {
                         const currentPrice = item.prices[dt.type];
                         const newPrice = currentPrice + delta;
                         if (newPrice <= 0) continue;
+                        if (type === "amara") {
+                            await api.post("/properties/amara/date-pricing", {
+                                date: dateStr,
+                                adultRate: newPrice,
+                                ...(ekDelta !== 0 ? { kidsRate: item.extraKid + ekDelta } : {}),
+                            });
+                            count++;
+                            continue;
+                        }
                         const endpoint = type === "sub" ? `/properties/sub/${idStr}/date-pricing` : `/properties/${idStr}/date-pricing`;
                         const body: any = { date: dateStr, price: newPrice };
                         // Include extra charge deltas on the override row so they don't leak to base
@@ -765,6 +850,15 @@ export default function PropertiesMgmtPage() {
                         for (const dateStr of dates) {
                             const dt = getDayType(dateStr);
                             const currentPrice = item.prices[dt.type];
+                            if (type === "amara") {
+                                await api.post("/properties/amara/date-pricing", {
+                                    date: dateStr,
+                                    adultRate: currentPrice + eaDelta,
+                                    ...(ekDelta !== 0 ? { kidsRate: item.extraKid + ekDelta } : {}),
+                                });
+                                count++;
+                                continue;
+                            }
                             const endpoint = type === "sub" ? `/properties/sub/${idStr}/date-pricing` : `/properties/${idStr}/date-pricing`;
                             const body: any = { date: dateStr, price: currentPrice };
                             if (eaDelta !== 0) body.extraAdult = item.extraAdult + eaDelta;
@@ -777,6 +871,17 @@ export default function PropertiesMgmtPage() {
                     // No dates — update base pricing rows
                     for (const item of selected) {
                         const [type, idStr] = item.key.split("-");
+                        if (type === "amara") {
+                            const b: any = {};
+                            if (eaDelta !== 0) {
+                                b.weekdayAdult = item.prices.weekday + eaDelta;
+                                b.weekendAdult = item.prices.weekend + eaDelta;
+                            }
+                            if (ekDelta !== 0) b.kidsRate = item.extraKid + ekDelta;
+                            await api.patch("/properties/amara/pricing", b);
+                            count++;
+                            continue;
+                        }
                         const endpoint = type === "sub" ? `/properties/sub/${idStr}/pricing` : `/properties/${idStr}/pricing`;
                         const body: any = {};
                         if (eaDelta !== 0) body.extraGuest = item.extraAdult + eaDelta;
@@ -821,7 +926,12 @@ export default function PropertiesMgmtPage() {
                         const allOverrides: { name: string; date: string; price: number; dayType: string; id: number }[] = [];
                         for (const p of props) {
                             if (p.type === "dd" || p.slug === "digital-diaries") continue;
-                            if (p.slug === "ambrose" || p.slug === "amstel-nest") {
+                            if (p.slug === "amara-farms") {
+                    const pricing = (p.pricing || []).filter((t: any) => !t.subPropertyId);
+                    for (const ov of pricing.filter((t: any) => t.overrideDate)) {
+                        allOverrides.push({ name: "Amara Farms (Per-Person)", date: ov.overrideDate, price: ov.extraAdultPrice || Math.round(ov.basePrice / 2), dayType: ov.dayType, id: ov.id });
+                    }
+                } else if (p.slug === "ambrose" || p.slug === "amstel-nest") {
                                 for (const sp of (p.subProperties || [])) {
                                     const parentLabel = p.slug === "ambrose" ? "Ambrose" : "Amstel Nest";
                                     const pricing = sp.pricing?.length > 0 ? sp.pricing : (p.pricing || []).filter((t: any) => t.subPropertyId === sp.id);
@@ -1271,6 +1381,92 @@ export default function PropertiesMgmtPage() {
                 <div className="p-5">{renderPrShow(a, fam)}</div>
                 {renderCardBtns(`sub-${fam.id}`, () => toggleSub(fam.id), a, fam)}
             </div>)}
+        </div>);
+    };
+
+    /* ========= AMARA FARMS ========= */
+    const AmaraFarmsPage = () => {
+        const a = filtered[0]; if (!a) return <Empty />;
+        const { wd, we } = getPrice(a);
+        const wdAdult = wd?.extraAdultPrice || 1200;
+        const weAdult = we?.extraAdultPrice || 1800;
+        const kidsRate = wd?.kidsPrice || we?.kidsPrice || 800;
+        const subs = a.subProperties || [];
+        const ovCount = (a.pricing || []).filter((t: any) => !t.subPropertyId && t.overrideDate).length;
+
+        return (<div className="space-y-6">
+            {/* Master Per-Person Pricing Card */}
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-visible shadow-sm">
+                <div className="p-5 border-b border-slate-100 flex justify-between items-start">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-purple-50 text-purple-600"><Home size={20} /></div>
+                        <div>
+                            <h3 className="font-bold text-slate-800">Amara Farms — Per-Person Pricing (Excl. 5% GST)</h3>
+                            <p className="text-xs text-slate-500">4 total rooms (2 Couple Rooms + 2 Family Rooms) · Pure Veg · Without Food</p>
+                        </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${a.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{a.isActive ? "Active" : "Disabled"}</span>
+                </div>
+                <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+                        <p className="text-xs text-slate-500 font-medium">Mon-Thu (Weekday)</p>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{wdAdult.toLocaleString("en-IN")} <span className="text-xs font-medium text-slate-400">/ adult</span></p>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+                        <p className="text-xs text-slate-500 font-medium">Fri/Sat/Sun (Weekend)</p>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{weAdult.toLocaleString("en-IN")} <span className="text-xs font-medium text-slate-400">/ adult</span></p>
+                    </div>
+                    <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+                        <p className="text-xs text-slate-500 font-medium">Kids (5-12 yrs)</p>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{kidsRate.toLocaleString("en-IN")} <span className="text-xs font-medium text-slate-400">/ child</span></p>
+                    </div>
+                </div>
+                <div className="px-5 pb-4 flex flex-wrap gap-4 text-xs text-slate-500">
+                    <span>Pets: <strong className="text-slate-700">₹500 / pet (per trip)</strong></span>
+                    <span>Security Deposit: <strong className="text-slate-700">₹2,000 / room</strong></span>
+                    <span>Celebration Add-on: <strong className="text-slate-700">₹2,000</strong></span>
+                </div>
+                <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex gap-2 flex-wrap">
+                    <button onClick={() => { setModalPropName("Amara Farms (Per-Person)"); startEdit(`amara-${a.id}`, a); }}
+                        className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-600 hover:text-purple-600 hover:border-purple-200 shadow-sm"><Edit3 size={14} /> Edit Rates</button>
+                    <button onClick={() => { setModalPropName("Amara Farms (Per-Person)"); setOverrideId(`amara-${a.id}`); setOvDate(""); setOvPrice(""); setOvMsg(""); }}
+                        className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-indigo-600 hover:border-indigo-200 shadow-sm"><Calendar size={14} /> Override</button>
+                    <button onClick={() => { setViewOvKey(`amara-${a.id}`); setViewOvProp(a); setViewOvSub(null); }}
+                        className="flex-1 min-w-[90px] flex items-center justify-center gap-1.5 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-amber-600 hover:border-amber-200 shadow-sm">Overrides{ovCount > 0 && <span className="ml-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-full">{ovCount}</span>}</button>
+                    <button onClick={() => toggleProp(a)} className="flex items-center justify-center gap-1.5 py-2 px-3 border rounded-lg text-sm font-semibold shadow-sm bg-white border-red-200 text-red-600 hover:bg-red-50"><Power size={14} /></button>
+                </div>
+            </div>
+
+            {/* Room Types Derived Minimum Rates & Active Status */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {subs.map((sp: any) => {
+                    const isFam = sp.slug === "amarafamily" || (sp.name || "").toLowerCase().includes("family");
+                    const minGuests = isFam ? 4 : 2;
+                    return (
+                        <div key={sp.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                            <div className="p-5 border-b border-slate-100 flex justify-between items-start">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 rounded-lg flex items-center justify-center bg-purple-50 text-purple-600"><Home size={18} /></div>
+                                    <div>
+                                        <h3 className="font-bold text-slate-800">{sp.name}</h3>
+                                        <p className="text-xs text-slate-500">{sp.unitCount || 2} rooms · Min {minGuests} – Max {isFam ? 6 : 3} adults</p>
+                                    </div>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${sp.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{sp.isActive ? "Active" : "Disabled"}</span>
+                            </div>
+                            <div className="p-5 space-y-2">
+                                <div className="flex justify-between text-sm"><span className="text-slate-500">Min Room Charge (Mon-Thu)</span><span className="font-bold text-slate-800">₹{(wdAdult * minGuests).toLocaleString("en-IN")}</span></div>
+                                <div className="flex justify-between text-sm"><span className="text-slate-500">Min Room Charge (Fri/Sat/Sun)</span><span className="font-bold text-slate-800">₹{(weAdult * minGuests).toLocaleString("en-IN")}</span></div>
+                            </div>
+                            <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex justify-end">
+                                <button onClick={() => toggleSub(sp.id)} className={`flex items-center gap-1.5 py-2 px-4 border rounded-lg text-xs font-bold shadow-sm ${sp.isActive ? 'bg-white border-red-200 text-red-600 hover:bg-red-50' : 'bg-white border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}>
+                                    <Power size={13} /> {sp.isActive ? "Disable Room Type" : "Enable Room Type"}
+                                </button>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
         </div>);
     };
 
@@ -1745,6 +1941,7 @@ export default function PropertiesMgmtPage() {
             {loading ? <div className="flex flex-col items-center py-20"><Loader2 className="animate-spin text-purple-500" size={32} /><p className="text-sm text-slate-500 mt-3">Loading…</p></div>
                 : tab === "amstelnest" ? <AmstelNest />
                 : tab === "ambrose" ? <AmbrosePage />
+                : tab === "amarafarms" ? <AmaraFarmsPage />
                 : tab === "digitaldiaries" ? <DDPage />
                 : tab === "addons" ? <AddonsPage />
                 : filtered.length === 0 ? <Empty />

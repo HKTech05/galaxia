@@ -52,7 +52,7 @@ export default function FoodHistoryPage() {
 
     const [isDailyReportOpen, setIsDailyReportOpen] = useState(false);
     const [reportDate, setReportDate] = useState<string>(new Date().toISOString().split("T")[0]);
-    const [reportProperty, setReportProperty] = useState<"ambrose" | "amstel" | "both">("both");
+    const [reportProperty, setReportProperty] = useState<"ambrose" | "amstel" | "amara" | "both">("both");
     const [reportStatus, setReportStatus] = useState<"all" | "paid" | "unpaid">("all");
     const [reportRequests, setReportRequests] = useState<any[]>([]);
     const [loadingReportRequests, setLoadingReportRequests] = useState(false);
@@ -634,8 +634,10 @@ export default function FoodHistoryPage() {
                         return propName.includes("ambrose");
                     } else if (reportProperty === "amstel") {
                         return propName.includes("amstel");
+                    } else if (reportProperty === "amara") {
+                        return propName.includes("amara");
                     }
-                    return propName.includes("ambrose") || propName.includes("amstel");
+                    return propName.includes("ambrose") || propName.includes("amstel") || propName.includes("amara");
                 });
 
                 // Group unbilled hospitality requests by bookingId
@@ -648,7 +650,9 @@ export default function FoodHistoryPage() {
                         ? propName.includes("ambrose")
                         : reportProperty === "amstel"
                             ? propName.includes("amstel")
-                            : propName.includes("ambrose") || propName.includes("amstel");
+                            : reportProperty === "amara"
+                                ? propName.includes("amara")
+                                : propName.includes("ambrose") || propName.includes("amstel") || propName.includes("amara");
                             
                     if (!isMatchedProp) return;
                     
@@ -741,7 +745,7 @@ export default function FoodHistoryPage() {
                         doc.setFont("helvetica", "normal");
                         doc.setTextColor(100);
                         
-                        const propLabel = reportProperty === "ambrose" ? "Ambrose" : reportProperty === "amstel" ? "Amstel Nest" : "Ambrose + Amstel Nest";
+                        const propLabel = reportProperty === "ambrose" ? "Ambrose" : reportProperty === "amstel" ? "Amstel Nest" : reportProperty === "amara" ? "Amara Farms" : "Ambrose + Amstel Nest + Amara Farms";
                         doc.text(`Date: ${reportDate}  |  Property: ${propLabel}  |  Status: ${reportStatus.toUpperCase()}`, pageWidth / 2, 21, { align: "center" });
                         
                         doc.setFontSize(8);
@@ -828,9 +832,10 @@ export default function FoodHistoryPage() {
                                             onChange={e => setReportProperty(e.target.value as any)}
                                             className="w-full bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 transition-all"
                                         >
-                                            <option value="both">Ambrose + Amstel Nest</option>
+                                            <option value="both">All Properties (Ambrose + Amstel + Amara)</option>
                                             <option value="ambrose">Ambrose</option>
                                             <option value="amstel">Amstel Nest</option>
+                                            <option value="amara">Amara Farms</option>
                                         </select>
                                     </div>
                                     <div>

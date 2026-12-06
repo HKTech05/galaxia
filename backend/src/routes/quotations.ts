@@ -37,7 +37,7 @@ interface PricingEntry {
 
 async function fetchLivePricing(): Promise<Record<string, PricingEntry>> {
     const result: Record<string, PricingEntry> = {};
-    const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose"];
+    const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
 
     for (const slug of slugs) {
         try {
@@ -242,6 +242,81 @@ function calculateUnitPrice(
     return { nights, roomTotal, extraAdultTotal, extraKidsTotal, specialDiscount };
 }
 
+// Dedicated Amara Farms quotation price calculator (pure per-person Option A, Fri-Sun weekend, ₹500/pet)
+function calculateAmaraQuotePrice(data: {
+    propertyName: string;
+    villaName?: string;
+    villaQuantities?: Record<string, number>;
+    checkIn: string; checkOut: string;
+    adults: number; kids: number; pets: number; decoration: boolean;
+}, livePricing: Record<string, PricingEntry>) {
+    const start = new Date(data.checkIn + "T00:00:00");
+    const end = new Date(data.checkOut + "T00:00:00");
+    const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+
+    const totalUnits = (data.villaQuantities && Object.keys(data.villaQuantities).length > 0)
+        ? Object.values(data.villaQuantities).reduce((s, q) => s + (q > 0 ? q : 0), 0)
+        : 1;
+
+    const firstVilla = (data.villaName || Object.keys(data.villaQuantities || {})[0] || "Couple Room").toUpperCase();
+    const lp = livePricing[`Amara Farms/${firstVilla}`] || livePricing["Amara Farms/COUPLE ROOM"] || livePricing["Amara Farms"];
+    const minMult = firstVilla.includes("FAMILY") ? 4 : 2;
+
+    let totalRoomTotal = 0;
+    let totalExtraKids = 0;
+
+    for (let i = 0; i < nights; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        const day = d.getDay();
+        const isWe = day === 0 || day === 5 || day === 6;
+        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+        let adultRate = isWe ? 1800 : 1200;
+        let kidRate = 800;
+
+        if (lp?.dateOverrides?.[dateStr]) {
+            const ov = lp.dateOverrides[dateStr];
+            adultRate = ov.extraAdult > 0 ? ov.extraAdult : Math.round((ov.price || adultRate * minMult) / minMult);
+            if (ov.kidsCharge > 0) kidRate = ov.kidsCharge;
+        } else if (lp) {
+            if (isWe) {
+                const base = lp.weekend || 0;
+                adultRate = base > 0 ? Math.round(base / minMult) : 1800;
+            } else {
+                adultRate = lp.extraAdult > 0 ? lp.extraAdult : 1200;
+            }
+            if (lp.kidsCharge > 0) kidRate = lp.kidsCharge;
+        }
+
+        totalRoomTotal += (data.adults || 0) * adultRate;
+        totalExtraKids += (data.kids || 0) * kidRate;
+    }
+
+    const DECORATION_PRICE = 2000;
+    const petCharge = (data.pets || 0) * 500;
+    const baseAmount = Math.round(totalRoomTotal + totalExtraKids + petCharge);
+    const gstAmount = Math.round(baseAmount * 0.05);
+    const finalTotal = Math.round((baseAmount + gstAmount + (data.decoration ? DECORATION_PRICE : 0)) / 10) * 10;
+
+    return {
+        nights,
+        totalUnits: Math.max(1, totalUnits),
+        roomTotal: Math.round(totalRoomTotal),
+        extraAdultCharge: 0,
+        extraKidsCharge: Math.round(totalExtraKids),
+        decorationCharge: data.decoration ? DECORATION_PRICE : 0,
+        subtotal: baseAmount,
+        specialDiscount: 0,
+        gstAmount,
+        gst: gstAmount,
+        petCharge,
+        petCharges: petCharge,
+        totalAmount: finalTotal,
+        nightlyRoomRate: nights > 0 ? Math.round(totalRoomTotal / nights) : 0,
+    };
+}
+
 // Full pricing calc — supports multi-villa via villaQuantities
 function calculateQuotePrice(data: {
     propertyName: string;
@@ -250,6 +325,9 @@ function calculateQuotePrice(data: {
     checkIn: string; checkOut: string;
     adults: number; kids: number; pets: number; decoration: boolean;
 }, livePricing: Record<string, PricingEntry>) {
+    if ((data.propertyName || "").toLowerCase().includes("amara")) {
+        return calculateAmaraQuotePrice(data, livePricing);
+    }
 
     let totalRoomTotal = 0;
     let totalExtraAdult = 0;

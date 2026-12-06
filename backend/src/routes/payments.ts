@@ -108,10 +108,14 @@ router.post("/verify", async (req, res) => {
         if (expectedSignature === razorpay_signature) {
             // Track payment ID on pending payment for later correlation
             if (type === "dd" || type === "stay") {
-                prisma.pendingDdPayment.updateMany({
-                    where: { razorpayOrderId: razorpay_order_id, status: "pending" },
-                    data: { razorpayPaymentId: razorpay_payment_id },
-                }).catch(e => console.error(`[Pending${(type || '').toUpperCase()}] Failed to update payment ID (non-fatal):`, e));
+                try {
+                    await prisma.pendingDdPayment.updateMany({
+                        where: { razorpayOrderId: razorpay_order_id, status: "pending" },
+                        data: { razorpayPaymentId: razorpay_payment_id },
+                    });
+                } catch (e) {
+                    console.error(`[Pending${(type || '').toUpperCase()}] Failed to update payment ID (non-fatal):`, e);
+                }
             }
             return res.json({ verified: true, paymentId: razorpay_payment_id });
         } else {
@@ -529,12 +533,13 @@ async function processPendingStayBooking(pendingRecord: any, razorpayPaymentId: 
         );
 
         // Coupon handling
+        const isAmara = property.slug === "amara-farms";
         if (p.couponCode) {
             const coupon = await tx.coupon.findFirst({ where: { code: p.couponCode, isActive: true, expiryDate: { gte: new Date() } }, orderBy: { createdAt: "desc" } });
             if (coupon && coupon.isActive && coupon.currentUses < coupon.maxUses && new Date(coupon.expiryDate) >= new Date() && (coupon.applicableTo === 'all' || coupon.applicableTo === 'staycation')) {
                 couponId = coupon.id;
                 if (coupon.discountType === "percentage") {
-                    const petCharges = (p.numPets || 0) * 600;
+                    const petCharges = (p.numPets || 0) * (isAmara ? 500 : 600);
                     let addonsTotal = 0;
                     if (p.addons) {
                         const addonsArr = Array.isArray(p.addons) ? p.addons : [p.addons];
@@ -582,7 +587,7 @@ async function processPendingStayBooking(pendingRecord: any, razorpayPaymentId: 
                 totalAmount: p.totalAmount || 0,
                 advanceAmount: p.advanceAmount || 0,
                 balanceAmount: p.balanceAmount || 0,
-                securityDeposit: p.securityDeposit || 3000,
+                securityDeposit: p.securityDeposit !== undefined && p.securityDeposit !== null ? p.securityDeposit : (isAmara ? 2000 * (p.numCottages || 1) : 3000),
                 advancePaid: true,
                 advanceMethod: `Razorpay: ${razorpayPaymentId}`,
                 advancePaidAt: new Date(),
@@ -640,9 +645,11 @@ async function processPendingMultiStayBooking(pendingRecord: any, razorpayPaymen
 
     // For multi-villa, we create each booking individually
     // The items array contains villa metadata; full payloads are constructed from shared data
-    for (const item of items) {
+    for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
         try {
             // Build a single-booking payload from the multi data
+            const isAmaraItem = item.propertySlug === "amara-farms" || p.propertySlug === "amara-farms";
             const singlePayload: any = {
                 ...pendingRecord,
                 bookingPayload: {
@@ -666,7 +673,12 @@ async function processPendingMultiStayBooking(pendingRecord: any, razorpayPaymen
                     totalAmount: item.totalAmount || 0,
                     advanceAmount: item.advanceAmount || 0,
                     balanceAmount: item.balanceAmount || 0,
-                    securityDeposit: item.securityDeposit || 3000,
+                    securityDeposit: item.securityDeposit !== undefined && item.securityDeposit !== null
+                        ? item.securityDeposit
+                        : (isAmaraItem ? 2000 * (item.unitCount || 1) : 3000),
+                    couponCode: idx === 0 ? (item.couponCode ?? p.couponCode ?? undefined) : item.couponCode,
+                    discountAmount: idx === 0 ? (item.discountAmount ?? p.discountAmount ?? 0) : (item.discountAmount ?? 0),
+                    specialDiscount: idx === 0 ? (item.specialDiscount ?? p.specialDiscount ?? 0) : (item.specialDiscount ?? 0),
                     source: "website",
                     bookedVia: item.bookedVia || pendingRecord.bookingPayload?.bookedVia || null,
                     addons: item.addons || null,

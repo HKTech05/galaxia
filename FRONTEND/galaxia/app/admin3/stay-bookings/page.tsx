@@ -155,48 +155,63 @@ export default function StayBookingsPage() {
             newPartialFields.checkOutDate !== undefined) {
             
             const propertyName = editBooking?.propertyName || "";
-            let baseGuests = 2;
-            let extraAdultPrice = 0;
-            let kidsPrice = 0;
-
-            if (propertyName.includes("Hill View")) {
-                extraAdultPrice = 600;
-                kidsPrice = 400;
-                baseGuests = 2;
-            } else if (propertyName.includes("Mount View")) {
-                extraAdultPrice = 800;
-                kidsPrice = 500;
-                baseGuests = 2;
-            } else if (propertyName.includes("Heavenly")) {
-                extraAdultPrice = 800;
-                kidsPrice = 500;
-                baseGuests = 2;
-            } else if (propertyName.includes("La Paraiso")) {
-                extraAdultPrice = 1200;
-                kidsPrice = 800;
-                const startDay = checkIn.getDay();
-                const isWeekend = startDay === 0 || startDay === 5 || startDay === 6;
-                baseGuests = isWeekend ? 4 : 2;
-            } else if (propertyName.includes("Amstel")) {
-                extraAdultPrice = 2000;
-                kidsPrice = 1000;
-                baseGuests = 2;
-            } else if (propertyName.includes("Ambrose")) {
-                extraAdultPrice = 2000;
-                kidsPrice = 1000;
-                baseGuests = 4;
-            }
-
             const numGuests = Number(merged.numGuests) || 0;
             const numKids = Number(merged.numKids) || 0;
-            
-            const extraAdults = Math.max(0, numGuests - baseGuests);
-            const freeKidsSlots = Math.max(0, baseGuests - numGuests);
-            const extraKids = Math.max(0, numKids - freeKidsSlots);
 
-            extraAdultCharge = extraAdults * extraAdultPrice * nights;
-            extraKidsCharge = extraKids * kidsPrice * nights;
-            extraPersonCharge = extraAdultCharge + extraKidsCharge;
+            if (propertyName.includes("Amara")) {
+                let amaraTotal = 0;
+                for (let i = 0; i < nights; i++) {
+                    const d = new Date(checkIn);
+                    d.setDate(checkIn.getDate() + i);
+                    const day = d.getDay();
+                    const isWeekend = day === 0 || day === 5 || day === 6;
+                    amaraTotal += (numGuests * (isWeekend ? 1800 : 1200)) + (numKids * 800);
+                }
+                basePrice = Math.round(amaraTotal);
+                extraAdultCharge = 0;
+                extraKidsCharge = 0;
+                extraPersonCharge = 0;
+            } else {
+                let baseGuests = 2;
+                let extraAdultPrice = 0;
+                let kidsPrice = 0;
+
+                if (propertyName.includes("Hill View")) {
+                    extraAdultPrice = 600;
+                    kidsPrice = 400;
+                    baseGuests = 2;
+                } else if (propertyName.includes("Mount View")) {
+                    extraAdultPrice = 800;
+                    kidsPrice = 500;
+                    baseGuests = 2;
+                } else if (propertyName.includes("Heavenly")) {
+                    extraAdultPrice = 800;
+                    kidsPrice = 500;
+                    baseGuests = 2;
+                } else if (propertyName.includes("La Paraiso")) {
+                    extraAdultPrice = 1200;
+                    kidsPrice = 800;
+                    const startDay = checkIn.getDay();
+                    const isWeekend = startDay === 0 || startDay === 5 || startDay === 6;
+                    baseGuests = isWeekend ? 4 : 2;
+                } else if (propertyName.includes("Amstel")) {
+                    extraAdultPrice = 2000;
+                    kidsPrice = 1000;
+                    baseGuests = 2;
+                } else if (propertyName.includes("Ambrose")) {
+                    extraAdultPrice = 2000;
+                    kidsPrice = 1000;
+                    baseGuests = 4;
+                }
+
+                const extraAdults = Math.max(0, numGuests - baseGuests);
+                const freeKidsSlots = Math.max(0, baseGuests - numGuests);
+                const extraKids = Math.max(0, numKids - freeKidsSlots);
+
+                extraAdultCharge = extraAdults * extraAdultPrice * nights;
+                extraKidsCharge = extraKids * kidsPrice * nights;
+                extraPersonCharge = extraAdultCharge + extraKidsCharge;
+            }
         }
 
         // Addons Total
@@ -210,7 +225,7 @@ export default function StayBookingsPage() {
         }
 
         const discountAmount = Number(merged.discountAmount) || 0;
-        const petCharge = (Number(merged.numPets) || 0) * 600;
+        const petCharge = (Number(merged.numPets) || 0) * (editBooking?.propertyName?.includes("Amara") ? 500 : 600);
 
         const subtotal = Math.max(0, basePrice + extraPersonCharge + addonsTotal - discountAmount);
 
@@ -1742,12 +1757,12 @@ export default function StayBookingsPage() {
                                 </div>
                             </div>
 
-                            {/* Ambrose Villa Selector (Staycation ONLY) */}
-                            {editBooking && !editBooking.isDd && editBooking.propertyName?.includes('Ambrose') && (
+                            {/* Ambrose Villa / Amara Room Selector (Staycation ONLY) */}
+                            {editBooking && !editBooking.isDd && (editBooking.propertyName?.includes('Ambrose') || editBooking.propertyName?.includes('Amara')) && (
                                 <div>
-                                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Ambrose Villa Theme</h4>
+                                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">{editBooking.propertyName?.includes('Amara') ? 'Amara Farms Room Type' : 'Ambrose Villa Theme'}</h4>
                                     <div>
-                                        <label className="text-[10px] font-bold text-slate-500 uppercase">Villa Theme</label>
+                                        <label className="text-[10px] font-bold text-slate-500 uppercase">{editBooking.propertyName?.includes('Amara') ? 'Room Type' : 'Villa Theme'}</label>
                                         <select
                                             value={editForm.subPropertyId || ''}
                                             onChange={e => {
@@ -1756,11 +1771,15 @@ export default function StayBookingsPage() {
                                             }}
                                             className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white"
                                         >
-                                            <option value="">Select Villa Theme</option>
+                                            <option value="">{editBooking.propertyName?.includes('Amara') ? 'Select Room Type' : 'Select Villa Theme'}</option>
                                             {(() => {
-                                                const ambroseProp = transferProperties.find((p: any) => p.name.includes("Ambrose") || p.slug === "ambrose");
-                                                const ambroseVillas = ambroseProp ? ambroseProp.subProperties || [] : [];
-                                                return ambroseVillas.map((v: any) => (
+                                                const targetProp = transferProperties.find((p: any) =>
+                                                    editBooking.propertyName?.includes('Amara')
+                                                        ? (p.name.includes("Amara") || p.slug === "amara-farms")
+                                                        : (p.name.includes("Ambrose") || p.slug === "ambrose")
+                                                );
+                                                const subList = targetProp ? targetProp.subProperties || [] : [];
+                                                return subList.map((v: any) => (
                                                     <option key={v.id} value={v.id}>{v.name}</option>
                                                 ));
                                             })()}
@@ -2146,14 +2165,14 @@ export default function StayBookingsPage() {
                 isOpen={isManualBookingOpen}
                 onClose={() => setIsManualBookingOpen(false)}
                 onSuccess={fetchBookings}
-                properties={["Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Amstel Nest", "Ambrose"]}
+                properties={["Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Amstel Nest", "Ambrose", "Amara Farms"]}
             />
 
             <ManualBookingModal
                 isOpen={isCollabBookingOpen}
                 onClose={() => setIsCollabBookingOpen(false)}
                 onSuccess={fetchBookings}
-                properties={["Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Amstel Nest", "Ambrose"]}
+                properties={["Hill View", "Mount View", "Heavenly Villa", "La Paraiso", "Amstel Nest", "Ambrose", "Amara Farms"]}
                 isCollab={true}
             />
         </div>

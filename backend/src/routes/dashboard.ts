@@ -50,6 +50,7 @@ router.get("/", authMiddleware, requireRole("owner", "developer", "manager", "te
         const ambroseColors = ["#8b5cf6", "#a78bfa", "#c4b5fd", "#ddd6fe", "#ede9fe"];
         const ambroseVillas: Record<string, { sales: number; nights: number }> = {};
         const amstelVillas: Record<string, { sales: number; nights: number }> = {};
+        const amaraVillas: Record<string, { sales: number; nights: number }> = {};
         const standaloneVillas: Record<string, { sales: number; nights: number }> = {};
         const standaloneColors: Record<string, string> = {
             "Hill View": "#10b981",
@@ -71,6 +72,11 @@ router.get("/", authMiddleware, requireRole("owner", "developer", "manager", "te
                 if (!amstelVillas[villa]) amstelVillas[villa] = { sales: 0, nights: 0 };
                 amstelVillas[villa].sales += b.totalAmount;
                 amstelVillas[villa].nights += b.numNights;
+            } else if (propName === "Amara Farms" && b.subProperty) {
+                const room = b.subProperty.name;
+                if (!amaraVillas[room]) amaraVillas[room] = { sales: 0, nights: 0 };
+                amaraVillas[room].sales += b.totalAmount;
+                amaraVillas[room].nights += b.numNights;
             } else if (!b.subProperty) {
                 if (!standaloneVillas[propName]) standaloneVillas[propName] = { sales: 0, nights: 0 };
                 standaloneVillas[propName].sales += b.totalAmount;
@@ -79,6 +85,9 @@ router.get("/", authMiddleware, requireRole("owner", "developer", "manager", "te
         }
 
         const ambroseChart = Object.entries(ambroseVillas).map(([name, data], i) => ({
+            name, sales: data.sales, nights: data.nights, fill: ambroseColors[i % ambroseColors.length],
+        }));
+        const amaraChart = Object.entries(amaraVillas).map(([name, data], i) => ({
             name, sales: data.sales, nights: data.nights, fill: ambroseColors[i % ambroseColors.length],
         }));
         const amstelSales = Object.entries(amstelVillas).map(([villa, data]) => ({ villa, sales: data.sales }));
@@ -195,6 +204,7 @@ router.get("/", authMiddleware, requireRole("owner", "developer", "manager", "te
             },
             charts: {
                 ambrose: ambroseChart,
+                amaraFarms: amaraChart,
                 amstelSales,
                 amstelNights,
                 standaloneVillas: standaloneChart,
@@ -371,6 +381,39 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                         extraGuests: spBooking?.extraGuests || [],
                         balanceUpiId: spBalanceUpi?.id || null,
                         depositUpiId: spDepositUpi?.id || null,
+                        ...(p.slug === "amara-farms" ? {
+                            bookings: spBookings.map(sb => {
+                                const sbUpis = upiPayments.filter(upi => {
+                                    if (!upi.bookingRef || !sb.bookingRef) return false;
+                                    const uRef = upi.bookingRef.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^st/, "");
+                                    const bRef = sb.bookingRef.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^st/, "");
+                                    return uRef === bRef;
+                                });
+                                return {
+                                    id: sb.id,
+                                    bookingRef: sb.bookingRef,
+                                    guest: sb.customerName,
+                                    guests: sb.numGuests,
+                                    kids: sb.numKids,
+                                    numCottages: sb.numCottages || 1,
+                                    assignedUnit: sb.assignedUnit,
+                                    phone: sb.customerPhone ? decrypt(sb.customerPhone) : null,
+                                    status: sb.status,
+                                    checkedIn: sb.status === "checked_in",
+                                    checkInDate: new Date(sb.checkInDate).toLocaleDateString('en-IN'),
+                                    checkOutDate: new Date(sb.checkOutDate).toLocaleDateString('en-IN'),
+                                    isCheckinDay: new Date(sb.checkInDate).toISOString().split('T')[0] === todayStr,
+                                    isCheckoutDay: new Date(sb.checkOutDate).toISOString().split('T')[0] === todayStr,
+                                    balanceCollected: sb.balanceCollected || false,
+                                    balanceMode: sb.balanceMethod || "Online",
+                                    depositCollected: sb.depositCollected || false,
+                                    depositMode: sb.depositMethod || "UPI",
+                                    extraGuests: sb.extraGuests || [],
+                                    balanceUpiId: sbUpis.find(u => u.paymentType === "balance")?.id || null,
+                                    depositUpiId: sbUpis.find(u => u.paymentType === "deposit")?.id || null,
+                                };
+                            }),
+                        } : {}),
                     };
                 }),
                 checkedIn: isBooked && booking?.status === 'checked_in',

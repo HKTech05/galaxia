@@ -1,6 +1,7 @@
 import { Router } from "express";
 import prisma from "../lib/prisma";
 import { authMiddleware, AuthRequest, requireRole } from "../middleware/auth";
+import { AMARA_COUPLE_SLUG, AMARA_PROPERTY_SLUG, getAmaraPropertyAvailability } from "../lib/amaraFarms";
 
 const router = Router();
 
@@ -112,7 +113,7 @@ router.get("/all", authMiddleware, requireRole("owner", "developer", "manager"),
 
         const flattened: any[] = [];
         for (const p of properties) {
-            if (p.slug === "ambrose" || p.slug === "amstel-nest") {
+            if (p.slug === "ambrose" || p.slug === "amstel-nest" || p.slug === AMARA_PROPERTY_SLUG) {
                 // Return sub-properties as flattened items
                 for (const sp of p.subProperties) {
                     flattened.push({
@@ -120,7 +121,11 @@ router.get("/all", authMiddleware, requireRole("owner", "developer", "manager"),
                         id: `sp-${sp.id}`,
                         realId: sp.id,
                         entityType: 'subProperty',
-                        name: p.slug === 'ambrose' ? `${sp.name} (Ambrose)` : `${sp.name} (Amstelnest)`,
+                        name: p.slug === 'ambrose'
+                            ? `${sp.name} (Ambrose)`
+                            : p.slug === AMARA_PROPERTY_SLUG
+                                ? `${sp.name} (Amara Farms)`
+                                : `${sp.name} (Amstelnest)`,
                         subProperties: [], // already flattened
                     });
                 }
@@ -303,6 +308,128 @@ router.post("/sub/:id/date-pricing", authMiddleware, requireRole("owner", "devel
         return res.json({ success: true, message: `Price ₹${price} set for ${date}` });
     } catch (error) {
         console.error("Sub date pricing error:", error);
+        return res.status(500).json({ error: "Internal server error" });
+    }
+});
+
+// PATCH /api/properties/amara/pricing — Dedicated per-person pricing update for Amara Farms
+router.patch("/amara/pricing", authMiddleware, requireRole("owner", "developer"), async (req: AuthRequest, res) => {
+    try {
+        const { weekdayAdult, weekendAdult, kidsRate } = req.body;
+        const amara = await prisma.property.findUnique({
+            where: { slug: AMARA_PROPERTY_SLUG },
+            include: { subProperties: true },
+        });
+        if (!amara) return res.status(404).json({ error: "Amara Farms property not found" });
+
+        const upsertRate = async (subPropertyId: number | null, dayType: "weekday" | "weekend", adultRate: number | undefined, minMult: number, kidPrice: number | undefined) => {
+            if (adultRate === undefined && kidPrice === undefined) return;
+            const existing = await prisma.propertyPricing.findFirst({
+                where: { propertyId: amara.id, subPropertyId, dayType, overrideDate: null, isActive: true },
+            });
+            const dataUpdate: any = {};
+            if (adultRate !== undefined) {
+                dataUpdate.extraAdultPrice = adultRate;
+                dataUpdate.basePrice = adultRate * minMult;
+            }
+            if (kidPrice !== undefined) {
+                dataUpdate.kidsPrice = kidPrice;
+            }
+            if (existing) {
+                await prisma.propertyPricing.update({ where: { id: existing.id }, data: dataUpdate });
+            } else if (adultRate !== undefined) {
+                await prisma.propertyPricing.create({
+                    data: {
+                        propertyId: amara.id,
+                        subPropertyId,
+                        dayType,
+                        basePrice: adultRate * minMult,
+                        extraAdultPrice: adultRate,
+                        kidsPrice: kidPrice ?? 800,
+                        kidsAgeRange: "5-12 yrs",
+                    },
+                });
+            }
+        };
+
+        await upsertRate(null, "weekday", weekdayAdult, 2, kidsRate);
+        await upsertRate(null, "weekend", weekendAdult, 2, kidsRate);
+        for (const sp of amara.subProperties) {
+            const mult = sp.slug === AMARA_COUPLE_SLUG ? 2 : 4;
+            await upsertRate(sp.id, "weekday", weekdayAdult, mult, kidsRate);
+            await upsertRate(sp.id, "weekend", weekendAdult, mult, kidsRate);
+        }
+        return res.json({ success: true });
+    } catch (error) {
+        console.error("Amara pricing update error:", error);
+        return res.status(500).json({ error: "Internal server error" });
+    }
+});
+
+// POST /api/properties/amara/date-pricing — Dedicated per-person date override for Amara Farms
+router.post("/amara/date-pricing", authMiddleware, requireRole("owner", "developer"), async (req: AuthRequest, res) => {
+    try {
+        const { date, adultRate, kidsRate } = req.body;
+        if (!date || adultRate === undefined) {
+            return res.status(400).json({ error: "date and adultRate are required" });
+        }
+        const parsedAdult = parseInt(adultRate);
+        if (isNaN(parsedAdult) || parsedAdult <= 0) {
+            return res.status(400).json({ error: "Valid adultRate required" });
+        }
+        const parsedKid = kidsRate !== undefined ? parseInt(kidsRate) : undefined;
+        const overrideDate = new Date(date);
+        overrideDate.setUTCHours(0, 0, 0, 0);
+        const dow = overrideDate.getUTCDay();
+        const dayType = (dow === 5 || dow === 6 || dow === 0) ? "weekend" : "weekday";
+
+        const amara = await prisma.property.findUnique({
+            where: { slug: AMARA_PROPERTY_SLUG },
+            include: { subProperties: true },
+        });
+        if (!amara) return res.status(404).json({ error: "Amara Farms property not found" });
+
+        const targets: { subId: number | null; mult: number }[] = [
+            { subId: null, mult: 2 },
+            ...amara.subProperties.map(sp => ({ subId: sp.id, mult: sp.slug === AMARA_COUPLE_SLUG ? 2 : 4 })),
+        ];
+
+        for (const t of targets) {
+            const existing = await prisma.propertyPricing.findFirst({
+                where: { propertyId: amara.id, subPropertyId: t.subId, overrideDate, isActive: true },
+            });
+            if (existing) {
+                await prisma.propertyPricing.update({
+                    where: { id: existing.id },
+                    data: {
+                        basePrice: parsedAdult * t.mult,
+                        extraAdultPrice: parsedAdult,
+                        ...(parsedKid !== undefined ? { kidsPrice: parsedKid } : {}),
+                    },
+                });
+            } else {
+                const baseRow = await prisma.propertyPricing.findFirst({
+                    where: { propertyId: amara.id, subPropertyId: t.subId, dayType, overrideDate: null, isActive: true },
+                });
+                await prisma.propertyPricing.create({
+                    data: {
+                        propertyId: amara.id,
+                        subPropertyId: t.subId,
+                        dayType,
+                        basePrice: parsedAdult * t.mult,
+                        extraAdultPrice: parsedAdult,
+                        kidsPrice: parsedKid !== undefined ? parsedKid : (baseRow?.kidsPrice || 800),
+                        kidsAgeRange: baseRow?.kidsAgeRange || "5-12 yrs",
+                        personsLabel: baseRow?.personsLabel || null,
+                        overrideDate,
+                        specialLabel: `Override ${date}`,
+                    },
+                });
+            }
+        }
+        return res.json({ success: true, message: `Per-person override ₹${parsedAdult} pp set for ${date}` });
+    } catch (error) {
+        console.error("Amara date pricing error:", error);
         return res.status(500).json({ error: "Internal server error" });
     }
 });
@@ -629,6 +756,10 @@ router.get("/:slug/availability", async (req, res) => {
         } else {
             startDate = new Date();
             endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 2, 0);
+        }
+
+        if (property.slug === AMARA_PROPERTY_SLUG) {
+            return res.json(await getAmaraPropertyAvailability(property, startDate, endDate));
         }
 
         // Get booked dates

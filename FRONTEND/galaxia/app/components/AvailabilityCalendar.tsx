@@ -17,6 +17,7 @@ interface CalendarProps {
     initialCheckOut?: Date | null;
     isDisabled?: boolean;
     totalUnits?: number;
+    requestedUnits?: number;
     hidePrice?: boolean; // Hide prices (for multi-villa bookings with different prices)
     tall?: boolean;
 }
@@ -83,7 +84,7 @@ const getMaintenancePrice = (date: Date) => {
     return { price: "Maintenance", numPrice: 0, type: "booked" as const };
 };
 
-export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, hidePrice, tall = false }: CalendarProps) {
+export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, requestedUnits = 1, hidePrice, tall = false }: CalendarProps) {
     // Resolve slug to numeric ID if propertySlug is provided
     const [resolvedId, setResolvedId] = useState<number | null>(null);
     useEffect(() => {
@@ -333,6 +334,7 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                                                 const count = bookingCounts[dateStr] || 0;
                                                 const avail = totalUnits - count;
                                                 if (avail <= 0) return <span className="font-inter text-[7px] sm:text-[8px] text-red-500 font-bold block">Booked</span>;
+                                                if (avail < requestedUnits) return <span className="font-inter text-[7px] sm:text-[8px] text-amber-600 font-bold block">{avail} left</span>;
                                                 return (
                                                     <>
                                                         <span className={`font-inter text-[7px] sm:text-[8px] ${count >= 10 ? 'text-red-600' : count >= 5 ? 'text-amber-600' : 'text-emerald-600'} font-medium block`}>
