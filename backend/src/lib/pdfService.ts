@@ -733,17 +733,29 @@ export function generateQuotationPDF(data: {
     decoration?: boolean;
     foodType?: string;
     villaQuantities?: any;
+    stayType?: "night" | "one_day";
+    mealPlan?: "with_lunch" | "without_food";
+    mudBath?: boolean;
+    mudBathPersons?: number;
+    manualDiscount?: number;
 }, pricing: {
     nights: number;
     roomTotal: number;
     extraAdultCharge: number;
     extraKidsCharge: number;
     decorationCharge: number;
+    mudBathCharge?: number;
+    mudBathPersons?: number;
+    manualDiscount?: number;
     subtotal: number;
+    specialDiscount?: number;
     gstAmount: number;
     petCharge: number;
     totalAmount: number;
     nightlyRoomRate: number;
+    stayType?: "night" | "one_day";
+    mealPlan?: "with_lunch" | "without_food";
+    oneDayMealsIncluded?: boolean;
 }): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const doc = new PDFDocument({ size: "A4", margin: 0 });
@@ -760,8 +772,19 @@ export function generateQuotationPDF(data: {
         const checkOutDate = fmtDate(data.checkOut + "T00:00:00");
         const quoteDate = fmtShortDate(new Date());
 
+        const isOneDay = data.stayType === "one_day" || pricing.stayType === "one_day";
+        const effectiveMealPlan = data.mealPlan || pricing.mealPlan || "with_lunch";
+        const isAmaraQuote = propertyName.toLowerCase().includes("amara") && !propertyName.includes("+");
+        const isAmstelOrAmbrose = propertyName.includes("Amstel") || propertyName.includes("Ambrose");
+        const hasBamboosa = propertyName.toLowerCase().includes("bamboosa")
+            || (data.villaQuantities && typeof data.villaQuantities === "object"
+                && Object.entries(data.villaQuantities).some(([k, q]) => (Number(q) || 0) > 0 && k.toLowerCase().includes("bamboosa")));
+        const effectiveMealsIncluded = isOneDay
+            ? (Boolean(pricing.oneDayMealsIncluded) || (isAmstelOrAmbrose && (hasBamboosa || effectiveMealPlan !== "without_food")))
+            : isAmstelOrAmbrose;
+
         // Header
-        drawHeader(doc, "Staycation Quotation");
+        drawHeader(doc, isOneDay ? "1-Day Stay Quotation" : "Staycation Quotation");
 
         let y = 120;
         doc.fontSize(9).fill(GOLD).font("Helvetica-Bold").text("QUOTATION", 50, y, { characterSpacing: 2 });
@@ -776,6 +799,9 @@ export function generateQuotationPDF(data: {
         y = drawSectionTitle(doc, "Quotation Details", y);
         y = drawRow(doc, "Quote Reference", data.quoteId, y, { bold: true, color: GOLD });
         y = drawRow(doc, "Quote Date", quoteDate, y);
+        if (isOneDay) {
+            y = drawRow(doc, "Stay Type", "1-Day Stay (11:00 AM – 8:00 PM)", y, { bold: true });
+        }
         y = drawDivider(doc, y);
 
         // Customer Details
@@ -783,8 +809,7 @@ export function generateQuotationPDF(data: {
         y = drawRow(doc, "Name", data.customerName, y, { bold: true });
         if (data.customerPhone) y = drawRow(doc, "Phone", data.customerPhone, y);
         if (data.customerEmail) y = drawRow(doc, "Email", data.customerEmail, y);
-        const isAmstelOrAmbrose = propertyName.includes("Amstel") || propertyName.includes("Ambrose");
-        if (isAmstelOrAmbrose) {
+        if (effectiveMealsIncluded) {
             const regularCount = data.regularCount !== undefined ? data.regularCount : (data.foodType === "Jain" ? 0 : ((data.adults || 2) + (data.kids || 0)));
             const jainCount = data.jainCount !== undefined ? data.jainCount : (data.foodType === "Jain" ? ((data.adults || 2) + (data.kids || 0)) : 0);
             let foodPreference = "";
@@ -802,7 +827,6 @@ export function generateQuotationPDF(data: {
         y = drawDivider(doc, y);
 
         // Property
-        const isAmaraQuote = propertyName.toLowerCase().includes("amara");
         const quoteLocation = isAmaraQuote ? "Anand Wadi, Next to Kothimbe Village, Karjat" : "Karjat, Maharashtra, India";
         y = drawSectionTitle(doc, "Property", y);
         y = drawRow(doc, "Venue", propertyName, y, { bold: true });
@@ -811,9 +835,15 @@ export function generateQuotationPDF(data: {
 
         // Stay Details
         y = drawSectionTitle(doc, "Stay Details", y);
-        y = drawRow(doc, "Check-in", `${checkInDate}  |  1:00 PM`, y);
-        y = drawRow(doc, "Check-out", `${checkOutDate}  |  ${isAmaraQuote ? "10:00 AM" : "11:00 AM"}`, y);
-        y = drawRow(doc, "Duration", `${pricing.nights} Night${pricing.nights > 1 ? "s" : ""}`, y);
+        if (isOneDay) {
+            y = drawRow(doc, "Check-in", `${checkInDate}  |  11:00 AM`, y);
+            y = drawRow(doc, "Check-out", `${checkInDate}  |  8:00 PM (Same Day)`, y);
+            y = drawRow(doc, "Duration", "1 Day Stay", y);
+        } else {
+            y = drawRow(doc, "Check-in", `${checkInDate}  |  1:00 PM`, y);
+            y = drawRow(doc, "Check-out", `${checkOutDate}  |  ${isAmaraQuote ? "10:00 AM" : "11:00 AM"}`, y);
+            y = drawRow(doc, "Duration", `${pricing.nights} Night${pricing.nights > 1 ? "s" : ""}`, y);
+        }
         const totalAdults = data.adults;
         const totalKids = data.kids || 0;
         const guestsLabel = `${totalAdults} adult${totalAdults > 1 ? "s" : ""}${totalKids > 0 ? `, ${totalKids} child${totalKids > 1 ? "ren" : ""}` : ""}`;
@@ -830,8 +860,18 @@ export function generateQuotationPDF(data: {
                 }
             }
         }
-        if (data.jainCount && data.jainCount > 0) y = drawRow(doc, "Jain Meals", `${data.jainCount}`, y);
-        if (data.regularCount && data.regularCount > 0) y = drawRow(doc, "Regular Meals", `${data.regularCount}`, y);
+        if (isOneDay) {
+            const mealsDesc = effectiveMealsIncluded
+                ? (hasBamboosa && effectiveMealPlan === "without_food"
+                    ? "Only Lunch Included (Veg — Bamboosa)"
+                    : "Only Lunch Included (Veg)")
+                : (isAmaraQuote ? "Without Food (Pure Veg ala carte at venue)" : "Without Food");
+            y = drawRow(doc, "Meals", mealsDesc, y);
+        }
+        if (effectiveMealsIncluded) {
+            if (data.jainCount && data.jainCount > 0) y = drawRow(doc, "Jain Meals", `${data.jainCount}`, y);
+            if (data.regularCount && data.regularCount > 0) y = drawRow(doc, "Regular Meals", `${data.regularCount}`, y);
+        }
         y = drawDivider(doc, y);
 
         // Payment Summary
@@ -843,11 +883,22 @@ export function generateQuotationPDF(data: {
         if (pricing.extraKidsCharge > 0) {
             y = drawPaymentRow(doc, "Extra Child Charge", fmtCurrency(pricing.extraKidsCharge), y);
         }
+        if (pricing.specialDiscount && pricing.specialDiscount > 0) {
+            y = drawPaymentRow(doc, "Special Discount", `-${fmtCurrency(pricing.specialDiscount)}`, y, { color: "#16a34a" });
+        }
         if (pricing.decorationCharge > 0) {
             y = drawPaymentRow(doc, "Celebration Add-on", fmtCurrency(pricing.decorationCharge), y);
         }
+        if (pricing.mudBathCharge && pricing.mudBathCharge > 0) {
+            const mbPersons = (pricing.mudBathPersons || data.mudBathPersons) === 2 ? 2 : 1;
+            y = drawPaymentRow(doc, `Mud Bath (${mbPersons} ${mbPersons === 2 ? "ppl" : "person"}, 1 hr)`, fmtCurrency(pricing.mudBathCharge), y);
+        }
         if (pricing.petCharge > 0) {
             y = drawPaymentRow(doc, "Pet Charges", fmtCurrency(pricing.petCharge), y);
+        }
+        const effectiveManualDiscount = Number(pricing.manualDiscount ?? data.manualDiscount ?? 0);
+        if (effectiveManualDiscount > 0) {
+            y = drawPaymentRow(doc, "Discount", `-${fmtCurrency(effectiveManualDiscount)}`, y, { color: "#16a34a" });
         }
 
         // Gold line before total
@@ -857,23 +908,44 @@ export function generateQuotationPDF(data: {
         y += 10;
 
         // Important Information
-        y = drawInfoBlock(doc, "Terms & Conditions", isAmaraQuote ? [
-            "This quotation is valid for 7 days from the date of issue.",
-            "Prices are subject to change based on availability.",
-            "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue.",
-            "Amenities include Common Pool, Cricket Pitch, Badminton & Volleyball Courts, Swings, Sound System, Rain Dance, and Inverter Power Backup (no generators).",
-            "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
-            "80% payable online at booking. 20% payable at the venue.",
-            "Check-in: 1:00 PM | Check-out: 10:00 AM",
-            "Security deposit (Rs. 2,000 per room) is collected at venue and refunded at checkout.",
-        ] : [
-            "This quotation is valid for 7 days from the date of issue.",
-            "Prices are subject to change based on availability.",
-            "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
-            "80% payable online at booking. 20% payable at the venue.",
-            "Check-in: 1:00 PM | Check-out: 11:00 AM",
-            "Security deposit is collected at venue and refunded at checkout.",
-        ], y);
+        const tcItems = isOneDay
+            ? [
+                "This quotation is valid for 7 days from the date of issue.",
+                "Prices are subject to change based on availability.",
+                isAmaraQuote
+                    ? "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue."
+                    : effectiveMealsIncluded
+                        ? "Meals Included: Only Lunch (Veg) is included in this 1-Day Stay (no dinner or breakfast)."
+                        : "Meals: Without Food — no meals are included with this 1-Day Stay quotation.",
+                ...(isAmaraQuote ? ["Amenities include Common Pool, Cricket Pitch, Badminton & Volleyball Courts, Swings, Sound System, Rain Dance, and Inverter Power Backup (no generators)."] : []),
+                "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
+                "80% payable online at booking. 20% payable at the venue.",
+                "1-Day Stay Timings: Check-in 11:00 AM | Check-out 8:00 PM (Same Day). Unavailable on Saturdays & prime dates.",
+                isAmaraQuote
+                    ? "Security deposit (Rs. 2,000 per room) is collected at venue and refunded at checkout."
+                    : "Security deposit is collected at venue and refunded at checkout.",
+            ]
+            : isAmaraQuote
+                ? [
+                    "This quotation is valid for 7 days from the date of issue.",
+                    "Prices are subject to change based on availability.",
+                    "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue.",
+                    "Amenities include Common Pool, Cricket Pitch, Badminton & Volleyball Courts, Swings, Sound System, Rain Dance, and Inverter Power Backup (no generators).",
+                    "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
+                    "80% payable online at booking. 20% payable at the venue.",
+                    "Check-in: 1:00 PM | Check-out: 10:00 AM",
+                    "Security deposit (Rs. 2,000 per room) is collected at venue and refunded at checkout.",
+                ]
+                : [
+                    "This quotation is valid for 7 days from the date of issue.",
+                    "Prices are subject to change based on availability.",
+                    "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
+                    "80% payable online at booking. 20% payable at the venue.",
+                    "Check-in: 1:00 PM | Check-out: 11:00 AM",
+                    "Security deposit is collected at venue and refunded at checkout.",
+                ];
+
+        y = drawInfoBlock(doc, "Terms & Conditions", tcItems, y);
 
         // Footer
         drawFooter(doc, y, quoteLocation);

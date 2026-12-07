@@ -1,17 +1,99 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "../../lib/api";
 import { initiateRazorpayPayment } from "../../lib/razorpay";
 import {
     CalendarDays, Users, User, Phone, Mail, Home, UtensilsCrossed,
     PartyPopper, PawPrint, IndianRupee, Loader2, Check, AlertTriangle,
-    ChevronLeft, ChevronRight, Lock, LogIn, Building2, X, Tag
+    ChevronLeft, ChevronRight, Lock, LogIn, Building2, X, Tag, Droplets, Sun
 } from "lucide-react";
 import DateSelectionBar from "../components/DateSelectionBar";
 import AvailabilityCalendar from "../components/AvailabilityCalendar";
 import { useBookedDates } from "../hooks/useBookedDates";
+import {
+    StayMode, DayMealPlan,
+    ONE_DAY_BANNER_TITLE, ONE_DAY_WRITEUP,
+    addDaysToYmd, isSaturdayYmd, getOneDayRates, buildStayTypeAddon, isBamboosaIdentifier,
+} from "../../lib/stayPricing";
+
+function parseBaseGuests(label?: string | null, fallback = 2): number {
+    if (!label) return fallback;
+    const m = String(label).match(/\d+/);
+    if (!m) return fallback;
+    const n = parseInt(m[0], 10);
+    return !isNaN(n) && n > 0 ? n : fallback;
+}
+
+interface ResolvedUnitSpec {
+    propertyName: string;
+    villaName?: string;
+    liveKey: string;
+    isAmara: boolean;
+    amaraRoomType?: "couple" | "family";
+}
+
+function resolveUnitSpec(itemName: string, parentPropertyName: string): ResolvedUnitSpec {
+    const trimmed = (itemName || parentPropertyName || "").trim();
+    const upper = trimmed.toUpperCase();
+    const lower = trimmed.toLowerCase();
+    const parentLower = (parentPropertyName || "").toLowerCase();
+
+    if (lower.includes("couple room") || lower === "amaracouple" || (parentLower.includes("amara") && !lower.includes("family") && !["hill view", "mount view", "heavenly villa", "la paraiso", "standard cottage", "family cottage", "take-1", "alta", "santorini", "bamboosa", "cypress"].some(x => lower.includes(x)))) {
+        return { propertyName: "Amara Farms", villaName: "Couple Room", liveKey: "Amara Farms/COUPLE ROOM", isAmara: true, amaraRoomType: "couple" };
+    }
+    if (lower.includes("family room") || lower === "amarafamily") {
+        return { propertyName: "Amara Farms", villaName: "Family Room", liveKey: "Amara Farms/FAMILY ROOM", isAmara: true, amaraRoomType: "family" };
+    }
+    if (lower.includes("family cottage")) {
+        return { propertyName: "Amstel Nest", villaName: "Family Cottage", liveKey: "Amstel Nest/FAMILY COTTAGE", isAmara: false };
+    }
+    if (lower.includes("standard cottage")) {
+        return { propertyName: "Amstel Nest", villaName: "Standard Cottage", liveKey: "Amstel Nest/STANDARD COTTAGE", isAmara: false };
+    }
+    const ambroseMatch = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS"].find(v => upper === v || upper.includes(v));
+    if (ambroseMatch) {
+        return { propertyName: "Ambrose", villaName: ambroseMatch, liveKey: `Ambrose/${ambroseMatch}`, isAmara: false };
+    }
+    if (lower.includes("hill view") || lower.includes("hill-view")) return { propertyName: "Hill View", liveKey: "Hill View", isAmara: false };
+    if (lower.includes("mount view") || lower.includes("mount-view")) return { propertyName: "Mount View", liveKey: "Mount View", isAmara: false };
+    if (lower.includes("heavenly")) return { propertyName: "Heavenly Villa", liveKey: "Heavenly Villa", isAmara: false };
+    if (lower.includes("la paraiso") || lower.includes("paraiso")) return { propertyName: "La Paraiso", liveKey: "La Paraiso", isAmara: false };
+    if (parentLower.includes("amstel") && !parentLower.includes("+")) {
+        if (lower.includes("family")) {
+            return { propertyName: "Amstel Nest", villaName: "Family Cottage", liveKey: "Amstel Nest/FAMILY COTTAGE", isAmara: false };
+        }
+        return { propertyName: "Amstel Nest", villaName: "Standard Cottage", liveKey: "Amstel Nest/STANDARD COTTAGE", isAmara: false };
+    }
+
+    return { propertyName: parentPropertyName, villaName: itemName !== parentPropertyName ? itemName : undefined, liveKey: parentPropertyName, isAmara: false };
+}
+
+function makePricingKey(
+    propertyName: string,
+    villaQuantities: Record<string, number>,
+    checkInStr: string,
+    checkOutStr: string,
+    adults: number,
+    kids: number,
+    pets: number,
+    decoration: boolean,
+    couponCode?: string,
+    stayType: StayMode = "night",
+    mealPlan: DayMealPlan = "with_lunch",
+    mudBath = false,
+    mudBathPersons = 1,
+    manualDiscount = 0,
+) {
+    const activeVq = Object.entries(villaQuantities || {})
+        .filter(([, q]) => (Number(q) || 0) > 0)
+        .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify([
+        propertyName, activeVq, checkInStr, checkOutStr, adults, kids, pets, decoration, couponCode || "",
+        stayType, mealPlan, mudBath, mudBathPersons, manualDiscount,
+    ]);
+}
 
 // ── Property slug map ──
 const SLUG_MAP: Record<string, string> = {
@@ -71,7 +153,10 @@ function CustomerQuoteInner() {
     const [error, setError] = useState("");
     const [quoteData, setQuoteData] = useState<any>(null);
     const [quotePricing, setQuotePricing] = useState<any>(null);
+    const [serverPricingState, setServerPricingState] = useState<{ key: string; pricing: any } | null>(null);
     const [livePricing, setLivePricing] = useState<Record<string, any>>({});
+    const [propertyMeta, setPropertyMeta] = useState<Record<string, any>>({});
+    const calcSeqRef = useRef(0);
 
     // Editable form state
     const [firstName, setFirstName] = useState("");
@@ -88,6 +173,11 @@ function CustomerQuoteInner() {
     const [jainCount, setJainCount] = useState(0);
     const [propertyName, setPropertyName] = useState("");
     const [villaQuantities, setVillaQuantities] = useState<Record<string, number>>({});
+    const [stayType, setStayType] = useState<StayMode>("night");
+    const [mealPlan, setMealPlan] = useState<DayMealPlan>("with_lunch");
+    const [mudBath, setMudBath] = useState(false);
+    const [mudBathPersons, setMudBathPersons] = useState<1 | 2>(1);
+    const [manualDiscount, setManualDiscount] = useState(0);
 
     // Availability & Property ID
     const [availData, setAvailData] = useState<any>(null);
@@ -141,15 +231,51 @@ function CustomerQuoteInner() {
                 setLastName(nameParts.slice(1).join(" ") || "");
                 setPhone(d.customerPhone || "");
                 setEmail(d.customerEmail || "");
+                const loadedStayType: StayMode = d.stayType === "one_day" ? "one_day" : "night";
+                const loadedMealPlan: DayMealPlan = d.mealPlan === "without_food" ? "without_food" : "with_lunch";
+                const loadedMudBath = Boolean(d.mudBath);
+                const loadedMudBathPersons: 1 | 2 = Number(d.mudBathPersons) === 2 ? 2 : 1;
+                const loadedManualDiscount = Number(d.manualDiscount) || 0;
+                const effectiveCoStr = loadedStayType === "one_day" && d.checkIn
+                    ? (d.checkOut && d.checkOut > d.checkIn ? d.checkOut : addDaysToYmd(d.checkIn, 1))
+                    : (d.checkOut || "");
+
+                setStayType(loadedStayType);
+                setMealPlan(loadedMealPlan);
+                setMudBath(loadedMudBath);
+                setMudBathPersons(loadedMudBathPersons);
+                setManualDiscount(loadedManualDiscount);
                 setCheckIn(d.checkIn ? new Date(d.checkIn + "T00:00:00") : null);
-                setCheckOut(d.checkOut ? new Date(d.checkOut + "T00:00:00") : null);
+                setCheckOut(effectiveCoStr ? new Date(effectiveCoStr + "T00:00:00") : null);
                 setAdults(d.adults || 2);
                 setKids(d.kids || 0);
                 setPets(d.pets || 0);
                 setDecoration(d.decoration || false);
                 setRegularCount(d.regularCount !== undefined ? d.regularCount : (d.foodType === "Jain" ? 0 : ((d.adults || 2) + (d.kids || 0))));
                 setJainCount(d.jainCount !== undefined ? d.jainCount : (d.foodType === "Jain" ? ((d.adults || 2) + (d.kids || 0)) : 0));
-                if (d.villaQuantities) setVillaQuantities(d.villaQuantities);
+                const initialVq: Record<string, number> = (d.villaQuantities && Object.keys(d.villaQuantities).length > 0)
+                    ? d.villaQuantities
+                    : (d.villaName ? { [d.villaName]: 1 } : {});
+                if (Object.keys(initialVq).length > 0) setVillaQuantities(initialVq);
+                if (res?.pricing) {
+                    const initKey = makePricingKey(
+                        d.propertyName || "",
+                        initialVq,
+                        d.checkIn || "",
+                        effectiveCoStr,
+                        d.adults || 2,
+                        d.kids || 0,
+                        d.pets || 0,
+                        d.decoration || false,
+                        "",
+                        loadedStayType,
+                        loadedMealPlan,
+                        loadedMudBath,
+                        loadedMudBathPersons,
+                        loadedManualDiscount,
+                    );
+                    setServerPricingState({ key: initKey, pricing: res.pricing });
+                }
             } catch (err: any) {
                 setError(err?.message || "Failed to load quotation. It may have expired.");
             } finally { setLoading(false); }
@@ -190,11 +316,20 @@ function CustomerQuoteInner() {
         }
     }, [propertyName, villaQuantities]);
 
-    // ── Fetch live pricing ──
-    useEffect(() => {
+    // ── Fetch live pricing (authoritative endpoint linked to DB + overrides, with focus refresh) ──
+    const loadLivePricing = useCallback(async () => {
+        try {
+            const res = await api.get("/quotations/live-pricing");
+            if (res?.livePricing && Object.keys(res.livePricing).length > 0) {
+                setLivePricing(res.livePricing);
+                if (res.propertyMeta) setPropertyMeta(res.propertyMeta);
+                return;
+            }
+        } catch { }
+
         const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         const result: Record<string, any> = {};
-        Promise.all(slugs.map(async (slug) => {
+        await Promise.all(slugs.map(async (slug) => {
             try {
                 const data = await api.get(`/properties/${slug}/availability`);
                 if (!data?.pricing) return;
@@ -205,29 +340,39 @@ function CustomerQuoteInner() {
                 };
                 const propName = mapName[slug] || slug;
                 const buildEntry = (p: any) => {
-                    if (!p?.weekday && !p?.weekend) return null;
+                    if (!p?.weekday && !p?.weekend && !p?.saturday) return null;
                     const wd = p.weekday; const we = p.weekend; const sa = p.saturday;
+                    const wdPrice = wd?.price !== undefined ? Number(wd.price) : (we?.price !== undefined ? Number(we.price) : 0);
+                    const wePrice = we?.price !== undefined ? Number(we.price) : wdPrice;
+                    const saPrice = sa?.price !== undefined ? Number(sa.price) : wePrice;
+                    const wdExtra = wd?.extraAdult !== undefined ? Number(wd.extraAdult) : (we?.extraAdult !== undefined ? Number(we.extraAdult) : 1000);
+                    const weExtra = we?.extraAdult !== undefined ? Number(we.extraAdult) : wdExtra;
+                    const saExtra = sa?.extraAdult !== undefined ? Number(sa.extraAdult) : weExtra;
+                    const kidsVal = wd?.kidsPrice ?? we?.kidsPrice ?? wd?.kidsCharge ?? we?.kidsCharge ?? 500;
+                    const wdBg = parseBaseGuests(wd?.personsLabel, 2);
+                    const weBg = parseBaseGuests(we?.personsLabel, wdBg);
+                    const saBg = parseBaseGuests(sa?.personsLabel, weBg);
                     const entry: any = {
-                        weekday: wd ? parseInt(wd.price) : (we ? parseInt(we.price) : 0),
-                        weekend: we ? parseInt(we.price) : (wd ? parseInt(we.price) : 0),
-                        saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0)),
-                        extraAdult: wd?.extraAdult || we?.extraAdult || 1000,
-                        weekendExtraAdult: we?.extraAdult || wd?.extraAdult || 1000,
-                        kidsCharge: wd?.kidsPrice || we?.kidsPrice || wd?.kidsCharge || we?.kidsCharge || 500,
-                        baseGuests: wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2,
-                        weekendBaseGuests: we?.personsLabel ? parseInt(we.personsLabel) || (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2) : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2),
-                        saturdayBaseGuests: sa?.personsLabel ? parseInt(sa.personsLabel) || (we?.personsLabel ? parseInt(we.personsLabel) || 2 : 2) : (we?.personsLabel ? parseInt(we.personsLabel) || 2 : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2)),
+                        weekday: wdPrice,
+                        weekend: wePrice,
+                        saturday: saPrice,
+                        extraAdult: wdExtra,
+                        weekendExtraAdult: weExtra,
+                        saturdayExtraAdult: saExtra,
+                        kidsCharge: Number(kidsVal),
+                        baseGuests: wdBg,
+                        weekendBaseGuests: weBg,
+                        saturdayBaseGuests: saBg,
                     };
                     if (p.dateOverrides && Object.keys(p.dateOverrides).length > 0) {
                         entry.dateOverrides = {};
                         for (const [dateStr, price] of Object.entries(p.dateOverrides)) {
                             const det = p.dateOverrideDetails?.[dateStr];
-                            const ovGuests = det?.personsLabel ? (parseInt(String(det.personsLabel).replace(/[^0-9]/g, '')) || entry.baseGuests) : entry.baseGuests;
                             entry.dateOverrides[dateStr] = {
                                 price: Number(price),
-                                extraAdult: det?.extraAdult ?? entry.extraAdult,
-                                kidsCharge: det?.kidsPrice ?? entry.kidsCharge,
-                                baseGuests: ovGuests,
+                                extraAdult: det?.extraAdult !== undefined && det?.extraAdult !== null ? Number(det.extraAdult) : wdExtra,
+                                kidsCharge: det?.kidsPrice !== undefined && det?.kidsPrice !== null ? Number(det.kidsPrice) : Number(kidsVal),
+                                baseGuests: parseBaseGuests(det?.personsLabel, wdBg),
                             };
                         }
                     }
@@ -245,8 +390,23 @@ function CustomerQuoteInner() {
                     }
                 }
             } catch { }
-        })).then(() => setLivePricing(result));
+        }));
+        setLivePricing(result);
     }, []);
+
+    useEffect(() => {
+        loadLivePricing();
+        const onFocus = () => loadLivePricing();
+        const onVis = () => {
+            if (document.visibilityState === "visible") loadLivePricing();
+        };
+        window.addEventListener("focus", onFocus);
+        document.addEventListener("visibilitychange", onVis);
+        return () => {
+            window.removeEventListener("focus", onFocus);
+            document.removeEventListener("visibilitychange", onVis);
+        };
+    }, [loadLivePricing]);
 
     // Fetch DB property ID on propertyName load
     useEffect(() => {
@@ -292,228 +452,451 @@ function CustomerQuoteInner() {
         setDateConflict(conflict);
     }, [checkIn, checkOut, bookedDatesForPicker]);
 
-    // ── Price calculation ──
-    const livePrice = useCallback(() => {
-        if (!checkIn || !checkOut || !propertyName) return null;
-        const nights = Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 3600 * 24)));
-        if (nights <= 0) return null;
-
-        let roomTotal = 0, extraAdultTotal = 0, extraKidsTotal = 0, totalUnits = 0;
-
-        const calcUnit = (villaName?: string) => {
-            let uRoom = 0, uExA = 0, uExK = 0;
-            for (let i = 0; i < nights; i++) {
-                const d = new Date(checkIn); d.setDate(checkIn.getDate() + i);
-                const day = d.getDay();
-                const isSat = day === 6; const isWe = day === 0 || day === 5 || day === 6;
-
-                let basePrice = 0, extraAdultPrice = 0, kidsPrice = 0, baseGuests = 2;
-
-                let resolvedProperty = propertyName;
-                let resolvedVilla = villaName;
-                if (propertyName.includes(" + ")) {
-                    const nameToResolve = villaName || propertyName;
-                    if (nameToResolve === "Standard Cottage" || nameToResolve === "Family Cottage") {
-                        resolvedProperty = "Amstel Nest";
-                        resolvedVilla = nameToResolve;
-                    } else if (["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS"].includes(nameToResolve.toUpperCase())) {
-                        resolvedProperty = "Ambrose";
-                        resolvedVilla = nameToResolve;
-                    } else {
-                        resolvedProperty = nameToResolve;
-                        resolvedVilla = undefined;
-                    }
+    const activeUnitSpecs = (() => {
+        const list: { spec: ResolvedUnitSpec; qty: number }[] = [];
+        for (const [vName, rawQty] of Object.entries(villaQuantities)) {
+            const qty = Number(rawQty) || 0;
+            if (qty <= 0) continue;
+            list.push({ spec: resolveUnitSpec(vName, propertyName), qty });
+        }
+        if (list.length === 0 && propertyName) {
+            if (propertyName.includes(" + ")) {
+                for (const part of propertyName.split(" + ")) {
+                    const m = part.match(/^(.+?)\s*\((.+?)\)$/);
+                    list.push({ spec: m ? resolveUnitSpec(m[2], m[1]) : resolveUnitSpec(part, part), qty: 1 });
                 }
-
-                // Look up in livePricing first
-                let liveKey = "";
-                if (resolvedProperty.includes("Ambrose") && resolvedVilla) {
-                    liveKey = `Ambrose/${resolvedVilla.toUpperCase()}`;
-                } else if (resolvedProperty.includes("Amstel") && resolvedVilla) {
-                    liveKey = resolvedVilla.toLowerCase().includes("family")
-                        ? "Amstel Nest/FAMILY COTTAGE" : "Amstel Nest/STANDARD COTTAGE";
-                } else {
-                    for (const k of Object.keys(livePricing)) {
-                        if (resolvedProperty.includes(k)) { liveKey = k; break; }
-                    }
-                }
-
-                let lp = livePricing[liveKey];
-                if (!lp) {
-                    const upper = liveKey.toUpperCase();
-                    for (const [k, v] of Object.entries(livePricing)) {
-                        if (k.toUpperCase() === upper) { lp = v; break; }
-                    }
-                }
-                if (!lp && (resolvedProperty.includes("Amstel") || resolvedProperty.includes("Ambrose"))) {
-                    lp = livePricing[resolvedProperty.includes("Amstel") ? "Amstel Nest" : "Ambrose"];
-                }
-
-                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                // Priority 1: DB date overrides (fetched from API)
-                if (lp?.dateOverrides?.[dateStr]) {
-                    const dbOvr = lp.dateOverrides[dateStr];
-                    basePrice = dbOvr.price; extraAdultPrice = dbOvr.extraAdult; kidsPrice = dbOvr.kidsCharge; baseGuests = dbOvr.baseGuests;
-                } else if (lp) {
-                    // Priority 2: DB base prices (weekday/weekend/saturday)
-                    basePrice = isSat ? lp.saturday : (day === 0 || day === 5) ? lp.weekend : lp.weekday;
-                    extraAdultPrice = lp.extraAdult; kidsPrice = lp.kidsCharge;
-                    baseGuests = isSat ? (lp.saturdayBaseGuests || lp.weekendBaseGuests || lp.baseGuests) : (day === 0 || day === 5) ? (lp.weekendBaseGuests || lp.baseGuests) : lp.baseGuests;
-                } else {
-                    // Priority 3: Hardcoded fallback (safety net)
-                    const isFamily = (resolvedVilla || "").toLowerCase().includes("family");
-                    if (resolvedProperty.includes("Hill View")) { basePrice = isWe ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-                    else if (resolvedProperty.includes("Mount View")) { basePrice = isWe ? 4000 : 3000; extraAdultPrice = 800; kidsPrice = 500; }
-                    else if (resolvedProperty.includes("Heavenly")) { basePrice = isWe ? 4950 : 3950; extraAdultPrice = 800; kidsPrice = 500; }
-                    else if (resolvedProperty.includes("La Paraiso")) { basePrice = isWe ? 7500 : 4950; extraAdultPrice = 1200; kidsPrice = 800; baseGuests = isWe ? 4 : 2; }
-                    else if (resolvedProperty.includes("Amstel")) {
-                        if (isFamily) { basePrice = isSat ? 12000 : (day === 0 || day === 5) ? 10000 : 9000; baseGuests = 4; }
-                        else { basePrice = isSat ? 6950 : (day === 0 || day === 5) ? 5950 : 4950; baseGuests = 2; }
-                        extraAdultPrice = 2000; kidsPrice = 1000;
-                    }
-                    else if (resolvedProperty.includes("Ambrose")) {
-                        const vn = (resolvedVilla || "").toUpperCase();
-                        if (vn.includes("BAMBOOSA")) { basePrice = isSat ? 13000 : (day === 0 || day === 5) ? 11500 : 10500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 4; }
-                        else if (vn.includes("CYPRESS")) { basePrice = isWe ? 6500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 2; }
-                        else { basePrice = isSat ? 12500 : (day === 0 || day === 5) ? 10500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = isSat ? 4 : 2; }
-                    }
-                }
-
-                uRoom += basePrice;
-                const exA = Math.max(0, adults - baseGuests);
-                const freeKids = Math.max(0, baseGuests - adults);
-                const exK = Math.max(0, kids - freeKids);
-                uExA += exA * extraAdultPrice;
-                uExK += exK * kidsPrice;
+            } else {
+                list.push({ spec: resolveUnitSpec(propertyName, propertyName), qty: 1 });
             }
-            return { roomTotal: uRoom, extraAdultTotal: uExA, extraKidsTotal: uExK };
+        }
+        return list;
+    })();
+
+    const hasAmstelOrAmbroseUnit = activeUnitSpecs.some(u => u.spec.propertyName === "Amstel Nest" || u.spec.propertyName === "Ambrose");
+    const isMudBathEligible = hasAmstelOrAmbroseUnit && (
+        Boolean(quoteData?.mudBath) ||
+        activeUnitSpecs.some(u =>
+            (u.spec.propertyName === "Amstel Nest" || u.spec.propertyName === "Ambrose") &&
+            propertyMeta[u.spec.propertyName]?.mudBathEnabled !== false
+        )
+    );
+    const supportsOneDayFoodChoice = stayType === "one_day" && activeUnitSpecs.some(u =>
+        u.spec.propertyName === "Amstel Nest" ||
+        (u.spec.propertyName === "Ambrose" && !isBamboosaIdentifier(u.spec.villaName))
+    );
+    const hasBamboosaUnit = activeUnitSpecs.some(u => isBamboosaIdentifier(u.spec.villaName));
+    const isAmstelOrAmbrose = stayType === "night"
+        ? hasAmstelOrAmbroseUnit
+        : (hasBamboosaUnit || (supportsOneDayFoodChoice && mealPlan === "with_lunch"));
+
+    const oneDayUnavailableDates = (() => {
+        const set = new Set<string>();
+        if (stayType !== "one_day") return set;
+        for (const { spec } of activeUnitSpecs) {
+            let lp = livePricing[spec.liveKey];
+            if (!lp) {
+                const upper = spec.liveKey.toUpperCase();
+                for (const [k, v] of Object.entries(livePricing)) {
+                    if (k.toUpperCase() === upper) { lp = v; break; }
+                }
+            }
+            if (!lp) lp = livePricing[spec.propertyName];
+            if (lp?.dateOverrides) {
+                for (const ds of Object.keys(lp.dateOverrides)) set.add(ds);
+            }
+        }
+        const spP = (subPropertyId && availData?.subPropertyPricing) ? availData.subPropertyPricing[subPropertyId] : null;
+        if (spP?.dateOverrides) {
+            for (const ds of Object.keys(spP.dateOverrides)) set.add(ds);
+        }
+        if (availData?.pricing?.dateOverrides) {
+            for (const ds of Object.keys(availData.pricing.dateOverrides)) set.add(ds);
+        }
+        return set;
+    })();
+
+    const oneDayDateError = (() => {
+        if (stayType !== "one_day" || !checkIn) return null;
+        const ciYmd = toLocalDateStr(checkIn);
+        if (isSaturdayYmd(ciYmd)) return "1-Day Stay is not available on Saturdays. Please choose another date.";
+        if (oneDayUnavailableDates.has(ciYmd)) return "1-Day Stay is not available on prime / price-overridden dates. Please choose another date.";
+        return null;
+    })();
+
+    // ── Price calculation (synced 1:1 with backend quotations.ts + live DB pricing & overrides) ──
+    const currentInputKey = (propertyName && checkIn && (stayType === "one_day" || checkOut))
+        ? makePricingKey(
+            propertyName,
+            villaQuantities,
+            toLocalDateStr(checkIn),
+            stayType === "one_day" ? addDaysToYmd(toLocalDateStr(checkIn), 1) : toLocalDateStr(checkOut),
+            adults,
+            kids,
+            pets,
+            decoration,
+            couponData?.code || "",
+            stayType,
+            mealPlan,
+            isMudBathEligible ? mudBath : false,
+            (isMudBathEligible && mudBath) ? mudBathPersons : 1,
+            manualDiscount,
+        )
+        : "";
+
+    const livePrice = useCallback(() => {
+        if (!checkIn || !propertyName) return null;
+        const isOneDay = stayType === "one_day";
+        const effectiveCo = isOneDay ? new Date(addDaysToYmd(toLocalDateStr(checkIn), 1) + "T00:00:00") : checkOut;
+        if (!effectiveCo || effectiveCo <= checkIn) return null;
+        if (isOneDay && oneDayDateError) return null;
+        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((effectiveCo.getTime() - checkIn.getTime()) / (1000 * 3600 * 24)));
+
+        const unitSelections = activeUnitSpecs;
+        if (unitSelections.length === 0) return null;
+
+        const lookupLp = (spec: ResolvedUnitSpec) => {
+            if (livePricing[spec.liveKey]) return livePricing[spec.liveKey];
+            const upper = spec.liveKey.toUpperCase();
+            for (const [k, v] of Object.entries(livePricing)) {
+                if (k.toUpperCase() === upper) return v;
+            }
+            return livePricing[spec.propertyName];
         };
 
-        const { slug: resolvedPropSlug } = resolvePropertySlug(propertyName, villaQuantities);
-        const isAmaraQuote = resolvedPropSlug === "amara-farms";
+        const getUnitNightRates = (spec: ResolvedUnitSpec, dateStr: string, day: number) => {
+            const lp = lookupLp(spec);
+            const isSat = day === 6;
+            const isFriSun = day === 0 || day === 5;
+            const isWe = isSat || isFriSun;
+            if (lp) {
+                const dayBaseGuests = isSat ? (lp.saturdayBaseGuests || lp.weekendBaseGuests || lp.baseGuests || 2)
+                    : isFriSun ? (lp.weekendBaseGuests || lp.baseGuests || 2)
+                    : (lp.baseGuests || 2);
+                const ov = lp.dateOverrides?.[dateStr];
+                if (ov) {
+                    return {
+                        basePrice: ov.price,
+                        extraAdultPrice: ov.extraAdult ?? lp.extraAdult ?? 1000,
+                        kidsPrice: ov.kidsCharge ?? lp.kidsCharge ?? 500,
+                        baseGuests: ov.baseGuests ?? dayBaseGuests,
+                    };
+                }
+                return {
+                    basePrice: isSat ? lp.saturday : isFriSun ? lp.weekend : lp.weekday,
+                    extraAdultPrice: lp.extraAdult ?? 1000,
+                    kidsPrice: lp.kidsCharge ?? 500,
+                    baseGuests: dayBaseGuests,
+                };
+            }
 
-        if (isAmaraQuote) {
-            let coupleCnt = 0;
-            let familyCnt = 0;
-            for (const [k, q] of Object.entries(villaQuantities)) {
-                if (q <= 0) continue;
-                if (k.toLowerCase().includes("family")) familyCnt += q;
-                else coupleCnt += q;
+            let basePrice = 0, extraAdultPrice = 1000, kidsPrice = 500, baseGuests = 2;
+            if (spec.propertyName === "Hill View") {
+                const ov: Record<string, number> = { "2026-08-14": 4950, "2026-08-15": 4950, "2026-10-02": 4000, "2026-10-03": 4000 };
+                basePrice = ov[dateStr] ?? (isWe ? 3000 : 2000);
+                extraAdultPrice = 600; kidsPrice = 400; baseGuests = 2;
+            } else if (spec.propertyName === "Mount View") {
+                const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 10000 };
+                basePrice = ov[dateStr] ?? (isWe ? 4000 : 3000);
+                extraAdultPrice = dateStr === "2026-12-31" ? 3000 : 800;
+                kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
+                baseGuests = 2;
+            } else if (spec.propertyName === "Heavenly Villa") {
+                const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 12000 };
+                basePrice = ov[dateStr] ?? (isWe ? 4950 : 3950);
+                extraAdultPrice = dateStr === "2026-12-31" ? 3000 : 800;
+                kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
+                baseGuests = 2;
+            } else if (spec.propertyName === "La Paraiso") {
+                const ov: Record<string, number> = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 20000 };
+                basePrice = ov[dateStr] ?? (isWe ? 7500 : 4950);
+                extraAdultPrice = dateStr === "2026-12-31" ? 4000 : 1200;
+                kidsPrice = dateStr === "2026-12-31" ? 2000 : 800;
+                baseGuests = (ov[dateStr] || isWe) ? 4 : 2;
+            } else if (spec.propertyName === "Amstel Nest") {
+                const isFamily = (spec.villaName || "").toLowerCase().includes("family");
+                if (isFamily) {
+                    const ov: Record<string, number> = { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 24000 };
+                    basePrice = ov[dateStr] ?? (isSat ? 12000 : isFriSun ? 10000 : 9000);
+                    baseGuests = 4;
+                } else {
+                    const ov: Record<string, number> = { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 12000 };
+                    basePrice = ov[dateStr] ?? (isSat ? 6950 : isFriSun ? 5950 : 4950);
+                    baseGuests = 2;
+                }
+                extraAdultPrice = dateStr === "2026-12-31" ? 5000 : 2000;
+                kidsPrice = dateStr === "2026-12-31" ? 3000 : 1000;
+            } else if (spec.propertyName === "Ambrose") {
+                const vn = (spec.villaName || "").toUpperCase();
+                const isNov = dateStr >= "2026-11-08" && dateStr <= "2026-11-13";
+                if (vn.includes("BAMBOOSA")) {
+                    basePrice = dateStr === "2026-12-31" ? 30000 : isNov ? 13000 : (isSat ? 13000 : isFriSun ? 11500 : 10500);
+                    baseGuests = 4;
+                } else if (vn.includes("CYPRESS")) {
+                    basePrice = dateStr === "2026-12-31" ? 13000 : isNov ? 6500 : (isWe ? 6500 : 5500);
+                    baseGuests = 2;
+                } else {
+                    basePrice = dateStr === "2026-12-31" ? 24000 : isNov ? 12500 : (isSat ? 12500 : isFriSun ? 10500 : 5500);
+                    baseGuests = (dateStr === "2026-12-31" || isNov || isWe) ? 4 : 2;
+                }
+                extraAdultPrice = dateStr === "2026-12-31" ? 5000 : 2000;
+                kidsPrice = dateStr === "2026-12-31" ? 3000 : 1000;
             }
-            if (coupleCnt === 0 && familyCnt === 0) {
-                if ((propertyName || "").toLowerCase().includes("family")) familyCnt = 1;
-                else coupleCnt = 1;
+            return { basePrice, extraAdultPrice, kidsPrice, baseGuests };
+        };
+
+        const amaraSelections = unitSelections.filter(u => u.spec.isAmara);
+        const nonAmaraSelections = unitSelections.filter(u => !u.spec.isAmara);
+        const amaraUnits = amaraSelections.reduce((s, u) => s + u.qty, 0);
+        const nonAmaraUnits = nonAmaraSelections.reduce((s, u) => s + u.qty, 0);
+        const totalUnits = Math.max(1, amaraUnits + nonAmaraUnits);
+
+        let roomTotal = 0, extraAdultTotal = 0, extraKidsTotal = 0;
+        const specialDiscount = 0;
+
+        let coupleUnits = 0, familyUnits = 0;
+        for (const { spec, qty } of amaraSelections) {
+            if (spec.amaraRoomType === "family") familyUnits += qty;
+            else coupleUnits += qty;
+        }
+        const amaraMinBase = coupleUnits * 2 + familyUnits * 4;
+
+        if (nonAmaraSelections.length > 0) {
+            const nonAmaraAdults = amaraSelections.length > 0 ? Math.max(0, adults - amaraMinBase) : adults;
+            const amaraKidAbsorb = amaraSelections.length > 0 ? Math.max(0, amaraMinBase - adults) : 0;
+            const nonAmaraKids = amaraSelections.length > 0 ? Math.max(0, kids - amaraKidAbsorb) : kids;
+
+            if (isOneDay) {
+                const day = checkIn.getDay();
+                const expanded: { basePrice: number; baseGuests: number; extraAdultPrice: number; kidsPrice: number; idx: number; adultsAssigned: number; extraAdults: number; extraKids: number }[] = [];
+                let unitCounter = 0;
+                for (const { spec, qty } of nonAmaraSelections) {
+                    const propSlug = SLUG_MAP[spec.propertyName] || "";
+                    const subSlug = spec.villaName ? spec.villaName.toLowerCase().replace(/\s+/g, "-") : undefined;
+                    const lp = lookupLp(spec);
+                    const rates = getOneDayRates({
+                        propertySlug: propSlug,
+                        subSlug,
+                        dayOfWeek: day,
+                        mealPlan,
+                        livePricing: lp ? {
+                            weekday: lp.weekday,
+                            weekend: lp.weekend,
+                            extraAdult: lp.extraAdult,
+                            kidsPrice: lp.kidsCharge,
+                        } : undefined,
+                    });
+                    for (let q = 0; q < qty; q++) {
+                        roomTotal += rates.basePrice;
+                        expanded.push({
+                            basePrice: rates.basePrice,
+                            baseGuests: rates.baseGuests,
+                            extraAdultPrice: rates.extraAdultPrice,
+                            kidsPrice: rates.kidsPrice,
+                            idx: unitCounter++,
+                            adultsAssigned: 0,
+                            extraAdults: 0,
+                            extraKids: 0,
+                        });
+                    }
+                }
+                let remA = Math.max(0, nonAmaraAdults);
+                while (remA > 0) {
+                    let assigned = false;
+                    for (const u of expanded) {
+                        if (remA <= 0) break;
+                        if (u.adultsAssigned < u.baseGuests) { u.adultsAssigned++; remA--; assigned = true; }
+                    }
+                    if (!assigned) break;
+                }
+                if (remA > 0 && expanded.length > 0) {
+                    const sortedA = [...expanded].sort((a, b) => (a.extraAdultPrice - b.extraAdultPrice) || (a.idx - b.idx));
+                    let p = 0;
+                    while (remA > 0) { sortedA[p % sortedA.length].extraAdults++; remA--; p++; }
+                }
+                let remK = Math.max(0, nonAmaraKids);
+                for (const u of expanded) {
+                    if (remK <= 0) break;
+                    const free = Math.max(0, u.baseGuests - u.adultsAssigned);
+                    remK -= Math.min(remK, free);
+                }
+                if (remK > 0 && expanded.length > 0) {
+                    const sortedK = [...expanded].sort((a, b) => (a.kidsPrice - b.kidsPrice) || (a.idx - b.idx));
+                    let p = 0;
+                    while (remK > 0) { sortedK[p % sortedK.length].extraKids++; remK--; p++; }
+                }
+                for (const u of expanded) {
+                    extraAdultTotal += u.extraAdults * u.extraAdultPrice;
+                    extraKidsTotal += u.extraKids * u.kidsPrice;
+                }
+            } else {
+                for (let i = 0; i < nights; i++) {
+                    const d = new Date(checkIn);
+                    d.setDate(checkIn.getDate() + i);
+                    const day = d.getDay();
+                    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    let nightBaseGuests = 0, nightExtraAdultRate = 0, nightKidsRate = 0;
+                    for (const { spec, qty } of nonAmaraSelections) {
+                        const r = getUnitNightRates(spec, dateStr, day);
+                        roomTotal += r.basePrice * qty;
+                        nightBaseGuests += r.baseGuests * qty;
+                        nightExtraAdultRate = Math.max(nightExtraAdultRate, r.extraAdultPrice);
+                        nightKidsRate = Math.max(nightKidsRate, r.kidsPrice);
+                    }
+                    const exA = Math.max(0, nonAmaraAdults - nightBaseGuests);
+                    const freeKids = Math.max(0, nightBaseGuests - nonAmaraAdults);
+                    const exK = Math.max(0, nonAmaraKids - freeKids);
+                    extraAdultTotal += exA * nightExtraAdultRate;
+                    extraKidsTotal += exK * nightKidsRate;
+                }
             }
-            const minBase = coupleCnt * 2 + familyCnt * 4;
-            const billableAdults = Math.max(minBase, adults);
-            const freeKidSlots = Math.max(0, minBase - adults);
-            const billableKids = Math.max(0, kids - freeKidSlots);
-            const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
+        }
+
+        if (amaraSelections.length > 0) {
+            const effectiveAdults = nonAmaraSelections.length > 0 ? amaraMinBase : adults;
+            const billableAdults = Math.max(amaraMinBase, effectiveAdults);
+            const freeKidSlots = Math.max(0, amaraMinBase - effectiveAdults);
+            const billableKids = nonAmaraSelections.length > 0 ? 0 : Math.max(0, kids - freeKidSlots);
+            const primaryAmara = amaraSelections[0].spec;
+            const lp = lookupLp(primaryAmara) || livePricing["Amara Farms/COUPLE ROOM"] || livePricing["Amara Farms/FAMILY ROOM"] || livePricing["Amara Farms"];
+            const minMult = primaryAmara.amaraRoomType === "family" ? 4 : 2;
             for (let i = 0; i < nights; i++) {
-                const d = new Date(checkIn); d.setDate(checkIn.getDate() + i);
+                const d = new Date(checkIn);
+                d.setDate(checkIn.getDate() + i);
                 const day = d.getDay();
                 const isWe = day === 0 || day === 5 || day === 6;
                 const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                const ov = lp?.dateOverrides?.[dateStr];
-                const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
-                const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
+                let adultRate = isWe ? 1800 : 1200;
+                let kidRate = 800;
+                const ov = isOneDay ? undefined : lp?.dateOverrides?.[dateStr];
+                if (ov) {
+                    adultRate = ov.extraAdult > 0 ? ov.extraAdult : Math.round((ov.price || adultRate * minMult) / minMult);
+                    if (ov.kidsCharge >= 0) kidRate = ov.kidsCharge;
+                } else if (lp) {
+                    adultRate = isWe
+                        ? (lp.weekendExtraAdult > 0 ? lp.weekendExtraAdult : (lp.weekend > 0 ? Math.round(lp.weekend / minMult) : 1800))
+                        : (lp.extraAdult > 0 ? lp.extraAdult : 1200);
+                    if (lp.kidsCharge >= 0) kidRate = lp.kidsCharge;
+                }
                 roomTotal += billableAdults * adultRate;
                 extraKidsTotal += billableKids * kidRate;
             }
-            const qtySum = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || 1;
-            totalUnits = qtySum;
-        } else {
-            const hasVillas = Object.values(villaQuantities).some(q => q > 0);
-            if (hasVillas) {
-                for (const [vName, qty] of Object.entries(villaQuantities)) {
-                    if (qty <= 0) continue;
-                    const u = calcUnit(vName);
-                    roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
-                    extraKidsTotal += u.extraKidsTotal * qty; totalUnits += qty;
-                }
-            } else {
-                const u = calcUnit(); roomTotal = u.roomTotal; extraAdultTotal = u.extraAdultTotal;
-                extraKidsTotal = u.extraKidsTotal; totalUnits = 1;
-            }
         }
 
-        let specialDiscount = 0;
-        if (checkIn && checkOut && nights > 0) {
-            const totalGuests = adults + kids;
-            const pSlug = propertyName.toLowerCase();
-            // La Paraiso no longer needs specialDiscount — weekendBaseGuests=4 handles "Up to 4 persons"
-            if (pSlug.includes("ambrose")) {
-                const checkAmbroseDiscount = (vName: string, qty: number) => {
-                    const sSlug = vName.toLowerCase();
-                    const isAmbroseVilla = sSlug === "take-1" || sSlug === "alta" || sSlug === "santorini" || sSlug === "take 1";
-                    if (isAmbroseVilla) {
-                        let villaDiscount = 0;
-                        for (let i = 0; i < nights; i++) {
-                            const d = new Date(checkIn);
-                            d.setDate(checkIn.getDate() + i);
-                            const day = d.getDay();
-                            const isSaturday = day === 6;
-                            if (isSaturday && totalGuests === 4) {
-                                villaDiscount += 500 * qty;
-                            }
-                        }
-                        return villaDiscount;
-                    }
-                    return 0;
-                };
+        const isPureAmara = amaraUnits > 0 && nonAmaraUnits === 0;
+        const hasMudBathUnit = unitSelections.some(u => u.spec.propertyName === "Amstel Nest" || u.spec.propertyName === "Ambrose");
+        const mudBathCharge = (mudBath && hasMudBathUnit) ? (mudBathPersons === 2 ? 2000 : 1500) : 0;
 
-                const hasVillas = Object.values(villaQuantities).some(q => q > 0);
-                if (hasVillas) {
-                    for (const [vName, qty] of Object.entries(villaQuantities)) {
-                        if (qty <= 0) continue;
-                        specialDiscount += checkAmbroseDiscount(vName, qty);
-                    }
-                } else if (quoteData?.villaName) {
-                    specialDiscount += checkAmbroseDiscount(quoteData.villaName, 1);
-                } else if (quoteData?.data?.villaName) {
-                    specialDiscount += checkAmbroseDiscount(quoteData.data.villaName, 1);
-                }
-            }
-        }
+        const primaryProp = unitSelections[0]?.spec.propertyName || propertyName;
+        const meta = propertyMeta[primaryProp];
+        const celebrationPrice = meta?.celebrationPrice ?? 2000;
+        const gstPercent = meta?.gstPercent ?? 5;
 
-        const petCharges = pets * (isAmaraQuote ? 500 : 600);
+        const petCharges = pets * (isPureAmara ? 500 : 600);
         const subtotal = roomTotal + extraAdultTotal + extraKidsTotal + petCharges;
         const gstBase = Math.max(0, subtotal - specialDiscount);
-        const gst = Math.round(gstBase * 0.05);
-        let total = Math.round(subtotal - specialDiscount) + gst + (decoration ? 2000 : 0);
-        total = Math.round(total / 10) * 10;
-        const advance = Math.round(total * 0.8);
+        const gst = Math.round(gstBase * (gstPercent / 100));
+        const preDiscountTotal = gstBase + gst;
+        const decorationCharge = decoration ? celebrationPrice : 0;
+        const totalBeforeManual = preDiscountTotal + decorationCharge + mudBathCharge;
+        const effectiveManualDiscount = Math.min(Math.max(0, Math.round(manualDiscount || 0)), totalBeforeManual);
+        let total = Math.round(Math.max(0, totalBeforeManual - effectiveManualDiscount) / 10) * 10;
+        const advance = Math.round(Math.round(total * 0.8) / 10) * 10;
 
         return {
-            nights, totalUnits, roomTotal: Math.round(roomTotal), gst,
+            nights, totalUnits, stayType, mealPlan, roomTotal: Math.round(roomTotal), gst, gstAmount: gst,
             extraAdultCharge: Math.round(extraAdultTotal), extraKidsCharge: Math.round(extraKidsTotal),
-            decorationCharge: decoration ? 2000 : 0, petCharge: petCharges,
-            specialDiscount: Math.round(specialDiscount),
+            decorationCharge, mudBathCharge, mudBathPersons: mudBathCharge > 0 ? mudBathPersons : 0,
+            manualDiscount: effectiveManualDiscount,
+            petCharge: petCharges, petCharges,
+            subtotal: gstBase, preDiscountTotal,
+            specialDiscount,
+            couponDiscount: 0,
             totalAmount: total, advanceAmount: advance, balanceAmount: total - advance,
         };
-    }, [checkIn, checkOut, propertyName, adults, kids, pets, decoration, villaQuantities, availData, livePricing]);
+    }, [checkIn, checkOut, propertyName, adults, kids, pets, decoration, villaQuantities, stayType, mealPlan, mudBath, mudBathPersons, manualDiscount, oneDayDateError, livePricing, propertyMeta]);
 
-    const pricing = (() => {
+    useEffect(() => {
+        if (!propertyName || !checkIn || (stayType === "night" && (!checkOut || checkOut <= checkIn))) return;
+        if (stayType === "one_day" && oneDayDateError) return;
+        const ciStr = toLocalDateStr(checkIn);
+        const coStr = stayType === "one_day" ? addDaysToYmd(ciStr, 1) : toLocalDateStr(checkOut);
+        const reqKey = makePricingKey(
+            propertyName,
+            villaQuantities,
+            ciStr,
+            coStr,
+            adults,
+            kids,
+            pets,
+            decoration,
+            couponData?.code || "",
+            stayType,
+            mealPlan,
+            isMudBathEligible ? mudBath : false,
+            (isMudBathEligible && mudBath) ? mudBathPersons : 1,
+            manualDiscount,
+        );
+        const seq = ++calcSeqRef.current;
+        const timer = setTimeout(async () => {
+            try {
+                const activeVillas: Record<string, number> = {};
+                for (const [k, q] of Object.entries(villaQuantities)) {
+                    if ((Number(q) || 0) > 0) activeVillas[k] = Number(q);
+                }
+                const res = await api.post("/quotations/calculate", {
+                    propertyName,
+                    villaName: quoteData?.villaName,
+                    villaQuantities: Object.keys(activeVillas).length > 0 ? activeVillas : undefined,
+                    checkIn: ciStr,
+                    checkOut: coStr,
+                    adults,
+                    kids,
+                    pets,
+                    decoration,
+                    stayType,
+                    mealPlan,
+                    mudBath: isMudBathEligible ? mudBath : false,
+                    mudBathPersons: (isMudBathEligible && mudBath) ? mudBathPersons : 1,
+                    manualDiscount: Math.max(0, Math.round(manualDiscount || 0)),
+                    couponCode: couponData?.code || undefined,
+                });
+                if (seq === calcSeqRef.current && res?.pricing) {
+                    setServerPricingState({ key: reqKey, pricing: res.pricing });
+                }
+            } catch { }
+        }, 120);
+        return () => clearTimeout(timer);
+    }, [propertyName, quoteData?.villaName, villaQuantities, checkIn, checkOut, adults, kids, pets, decoration, couponData, livePricing, stayType, mealPlan, isMudBathEligible, mudBath, mudBathPersons, manualDiscount, oneDayDateError]);
+
+    const localPricing = (() => {
         const base = livePrice();
         if (!base) return null;
-        if (couponData) {
+        if (couponData && couponData.discountValue > 0) {
+            const preDiscountTotal = base.preDiscountTotal ?? (base.roomTotal + base.extraAdultCharge + base.extraKidsCharge + base.petCharge - (base.specialDiscount || 0) + base.gst);
             let discount = 0;
-            if (couponData.discountType === 'percentage') discount = Math.round(base.totalAmount * couponData.discountValue / 100);
+            if (couponData.discountType === 'percentage') discount = Math.round(preDiscountTotal * couponData.discountValue / 100);
             else discount = Math.round(couponData.discountValue);
-            discount = Math.min(discount, base.totalAmount);
-            const newTotal = base.totalAmount - discount;
-            const advance = Math.round(newTotal * 0.8);
-            return { ...base, couponDiscount: discount, totalAmount: newTotal, advanceAmount: advance, balanceAmount: newTotal - advance };
+            const addonsTotal = (base.decorationCharge || 0) + (base.mudBathCharge || 0);
+            discount = Math.min(discount, preDiscountTotal + addonsTotal);
+            const afterCoupon = Math.max(0, preDiscountTotal - discount + addonsTotal);
+            const effManual = Math.min(base.manualDiscount || 0, afterCoupon);
+            const newTotal = Math.round(Math.max(0, afterCoupon - effManual) / 10) * 10;
+            const advance = Math.round(Math.round(newTotal * 0.8) / 10) * 10;
+            return { ...base, couponDiscount: discount, manualDiscount: effManual, totalAmount: newTotal, advanceAmount: advance, balanceAmount: newTotal - advance };
         }
         return { ...base, couponDiscount: 0 };
     })();
+
+    const pricing = (serverPricingState && currentInputKey && serverPricingState.key === currentInputKey)
+        ? serverPricingState.pricing
+        : (localPricing || quotePricing);
 
     // ── Coupon handler ──
     const handleApplyCoupon = async () => {
         if (!couponCode.trim()) return;
         setCouponLoading(true); setCouponError("");
         try {
-            const res = await api.post("/coupons/validate", { code: couponCode.trim() });
+            const res = await api.post("/coupons/validate", { code: couponCode.trim(), type: "staycation" });
             setCouponData(res);
         } catch (err: any) {
             setCouponError(err?.message || "Invalid coupon");
@@ -563,7 +946,8 @@ function CustomerQuoteInner() {
             setBookingError("Please enter a valid 10-digit phone number."); return;
         }
         if (!firstName.trim()) { setBookingError("Please enter your first name."); return; }
-        if (!checkIn || !checkOut || !pricing) { setBookingError("Please select valid dates."); return; }
+        if (!checkIn || (stayType === "night" && !checkOut) || !pricing) { setBookingError("Please select valid dates."); return; }
+        if (oneDayDateError) { setBookingError(oneDayDateError); return; }
         if (dateConflict) { setBookingError("Selected dates are unavailable. Please choose different dates."); return; }
 
         setIsSubmitting(true); setBookingError("");
@@ -572,7 +956,9 @@ function CustomerQuoteInner() {
             const customerName = `${firstName} ${lastName}`.trim();
             const cleanPhone = phone.replace(/\D/g, '').slice(-10);
             const ciStr = `${checkIn.getFullYear()}-${String(checkIn.getMonth() + 1).padStart(2, '0')}-${String(checkIn.getDate()).padStart(2, '0')}`;
-            const coStr = `${checkOut.getFullYear()}-${String(checkOut.getMonth() + 1).padStart(2, '0')}-${String(checkOut.getDate()).padStart(2, '0')}`;
+            const coStr = stayType === "one_day"
+                ? addDaysToYmd(ciStr, 1)
+                : `${checkOut!.getFullYear()}-${String(checkOut!.getMonth() + 1).padStart(2, '0')}-${String(checkOut!.getDate()).padStart(2, '0')}`;
 
             // Find DB property ID & subPropertyId
             const { slug, subSlug } = resolvePropertySlug(propertyName, villaQuantities);
@@ -594,7 +980,20 @@ function CustomerQuoteInner() {
             // Build addons
             const addons: any[] = [];
             if (decoration) addons.push({ name: 'Celebration Add-on', price: 2000, description: 'Cake, balloons, and a banner' });
-            const isAmstelOrAmbrose = propertyName.includes("Amstel") || propertyName.includes("Ambrose");
+            if (mudBath && isMudBathEligible) {
+                const mbPrice = mudBathPersons === 2 ? 2000 : 1500;
+                addons.push({
+                    name: 'Mud Bath',
+                    price: mbPrice,
+                    persons: mudBathPersons,
+                    duration: '1 hour',
+                    description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)`
+                });
+            }
+            if (stayType === "one_day") {
+                const isBamboosaOnlyQuote = hasBamboosaUnit && !supportsOneDayFoodChoice;
+                addons.push(buildStayTypeAddon(mealPlan, isBamboosaOnlyQuote));
+            }
             if (isAmstelOrAmbrose) {
                 if (regularCount > 0) {
                     addons.push({ name: 'Food Preference', foodType: 'Regular', count: regularCount });
@@ -632,15 +1031,18 @@ function CustomerQuoteInner() {
                 ? 2000 * totalCottages
                 : (slug === "amstel-nest" || slug === "hill-view") ? 2000 : 3000;
 
+            const hasCouponApplied = Boolean(couponData?.code);
+            const manualDiscVal = pricing.manualDiscount || 0;
             const bookingPayload = {
                 customerName, customerPhone: cleanPhone, customerEmail: email,
                 propertyId: fetchedPropId, subPropertyId: resolvedSubId,
                 numGuests: adults, numKids: kids, numPets: pets,
                 numCottages: totalCottages,
                 checkInDate: ciStr, checkOutDate: coStr,
+                ...(stayType === "one_day" ? { stayType: "one_day" as const } : {}),
                 nightlyRate: pricing.nights > 0 ? Math.round(pricing.roomTotal / pricing.nights) : 0,
                 basePrice: pricing.roomTotal,
-                extraPersonCharge: pricing.extraAdultCharge + pricing.extraKidsCharge,
+                extraPersonCharge: stayType === "one_day" ? 0 : (pricing.extraAdultCharge + pricing.extraKidsCharge),
                 extraAdultCharge: pricing.extraAdultCharge,
                 extraKidsCharge: pricing.extraKidsCharge,
                 gstAmount: pricing.gst,
@@ -651,6 +1053,10 @@ function CustomerQuoteInner() {
                 advancePaid: true,
                 source: "quotation",
                 couponCode: couponData?.code || null,
+                discountAmount: hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal,
+                specialDiscount: hasCouponApplied
+                    ? ((pricing.specialDiscount || 0) + manualDiscVal)
+                    : (pricing.specialDiscount || 0),
                 addons: addons.length > 0 ? addons : null,
             };
 
@@ -726,7 +1132,6 @@ function CustomerQuoteInner() {
         </div>
     );
 
-    const isAmstelOrAmbrose = propertyName === "Amstel Nest" || propertyName === "Ambrose";
     const nights = pricing?.nights || 0;
 
     return (
@@ -758,6 +1163,32 @@ function CustomerQuoteInner() {
                                 <Home size={14} /> Property
                             </h2>
                             <p className="text-xl font-bold text-[#1a1a2e]" style={{ fontFamily: "'Playfair Display', serif" }}>{propertyName}</p>
+                            {stayType === "one_day" && (
+                                <div className="mt-3 p-3.5 rounded-xl bg-amber-50/70 border border-[#C4A265]/40 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1a1a2e]">
+                                            <Sun size={14} className="text-[#C4A265]" /> {ONE_DAY_BANNER_TITLE}
+                                        </span>
+                                        {supportsOneDayFoodChoice ? (
+                                            <div className="inline-flex rounded-lg border border-[#C4A265]/40 bg-white p-0.5">
+                                                <button type="button" onClick={() => setMealPlan("with_lunch")}
+                                                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${mealPlan === "with_lunch" ? "bg-[#1a1a2e] text-[#C4A265]" : "text-[#555] hover:text-[#1a1a2e]"}`}>
+                                                    With Food
+                                                </button>
+                                                <button type="button" onClick={() => setMealPlan("without_food")}
+                                                    className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${mealPlan === "without_food" ? "bg-[#1a1a2e] text-[#C4A265]" : "text-[#555] hover:text-[#1a1a2e]"}`}>
+                                                    Without Food
+                                                </button>
+                                            </div>
+                                        ) : hasBamboosaUnit ? (
+                                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-[#C4A265]/30 text-[#1a1a2e]">Lunch Included (Veg)</span>
+                                        ) : (
+                                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white border border-[#e8e5dd] text-[#555]">Without Food</span>
+                                        )}
+                                    </div>
+                                    <p className="text-[11px] text-[#555]">{ONE_DAY_WRITEUP}</p>
+                                </div>
+                            )}
                             {Object.entries(villaQuantities).filter(([, q]) => q > 0).length > 0 && (
                                 <div className="mt-3 space-y-2">
                                     {Object.entries(villaQuantities).filter(([, q]) => q > 0).map(([name, qty]) => (
@@ -790,6 +1221,9 @@ function CustomerQuoteInner() {
                                 checkIn={checkIn ? toLocalDateStr(checkIn) : undefined}
                                 checkOut={checkOut ? toLocalDateStr(checkOut) : undefined}
                                 disabledDates={bookedDatesForPicker.size > 0 ? bookedDatesForPicker : undefined}
+                                oneDayMode={stayType === "one_day"}
+                                disableSaturdays={stayType === "one_day"}
+                                unavailableDates={stayType === "one_day" ? oneDayUnavailableDates : undefined}
                                 onDatesChange={(ci, co) => {
                                     setCheckIn(new Date(ci + "T00:00:00"));
                                     setCheckOut(new Date(co + "T00:00:00"));
@@ -802,43 +1236,107 @@ function CustomerQuoteInner() {
                                 const { slug, isFamily } = resolvePropertySlug(propertyName, villaQuantities);
                                 const isAmstel = slug === "amstel-nest";
 
+                                const activeVUpper = (Object.keys(villaQuantities).find(k => villaQuantities[k] > 0) || "").toUpperCase();
+                                const liveKeyForCalendar = (() => {
+                                    if (slug === "amstel-nest") return isFamily ? "Amstel Nest/FAMILY COTTAGE" : "Amstel Nest/STANDARD COTTAGE";
+                                    if (slug === "amara-farms") return isFamily ? "Amara Farms/FAMILY ROOM" : "Amara Farms/COUPLE ROOM";
+                                    if (slug === "ambrose") {
+                                        const amb = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS"].find(v => activeVUpper.includes(v)) || "TAKE-1";
+                                        return `Ambrose/${amb}`;
+                                    }
+                                    const mapSlug: Record<string, string> = {
+                                        "hill-view": "Hill View", "mount-view": "Mount View",
+                                        "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso",
+                                    };
+                                    return mapSlug[slug] || propertyName;
+                                })();
+                                const lp = livePricing[liveKeyForCalendar] || livePricing[SLUG_MAP[propertyName] ? propertyName : liveKeyForCalendar.split("/")[0]];
+
                                 const spPricing = (subPropertyId && availData?.subPropertyPricing) ? availData.subPropertyPricing[subPropertyId] : null;
 
-                                let wdPrice = spPricing?.weekday?.price || availData?.pricing?.weekday?.price;
-                                let wePrice = spPricing?.weekend?.price || availData?.pricing?.weekend?.price;
-                                let saPrice = spPricing?.saturday?.price || availData?.pricing?.saturday?.price;
-                                let dateOverrides = (spPricing?.dateOverrides && Object.keys(spPricing.dateOverrides).length > 0) ? spPricing.dateOverrides : (availData?.pricing?.dateOverrides || {});
+                                let wdPrice: string | undefined = lp?.weekday !== undefined ? String(lp.weekday) : (spPricing?.weekday?.price || availData?.pricing?.weekday?.price);
+                                let wePrice: string | undefined = lp?.weekend !== undefined ? String(lp.weekend) : (spPricing?.weekend?.price || availData?.pricing?.weekend?.price);
+                                let saPrice: string | undefined = lp?.saturday !== undefined ? String(lp.saturday) : (spPricing?.saturday?.price || availData?.pricing?.saturday?.price);
+
+                                let dateOverrides: Record<string, number> | undefined;
+                                if (lp) {
+                                    dateOverrides = {};
+                                    if (lp.dateOverrides) {
+                                        for (const [ds, ov] of Object.entries(lp.dateOverrides as Record<string, any>)) {
+                                            dateOverrides[ds] = typeof ov === "object" && ov !== null ? Number(ov.price) : Number(ov);
+                                        }
+                                    }
+                                } else if (spPricing?.dateOverrides && Object.keys(spPricing.dateOverrides).length > 0) {
+                                    dateOverrides = spPricing.dateOverrides;
+                                } else if (availData?.pricing) {
+                                    dateOverrides = availData.pricing.dateOverrides || {};
+                                }
 
                                 if (isAmstel) {
                                     if (!wdPrice) wdPrice = isFamily ? "9,000" : "4,950";
                                     if (!wePrice) wePrice = isFamily ? "10,000" : "5,950";
                                     if (!saPrice) saPrice = isFamily ? "12,000" : "6,950";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) {
-                                        dateOverrides = isFamily ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000 } : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 };
+                                    if (dateOverrides === undefined) {
+                                        dateOverrides = isFamily
+                                            ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 24000 }
+                                            : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 12000 };
                                     }
                                 } else if (slug === "hill-view") {
-                                    if (!wdPrice) wdPrice = "2,500"; if (!wePrice) wePrice = "3,950";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) dateOverrides = { "2026-08-14": 4950, "2026-08-15": 4950, "2026-10-02": 4950, "2026-10-03": 4950 };
+                                    if (!wdPrice) wdPrice = "2,000"; if (!wePrice) wePrice = "3,000"; if (!saPrice) saPrice = "3,000";
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 4950, "2026-08-15": 4950, "2026-10-02": 4000, "2026-10-03": 4000 };
                                 } else if (slug === "mount-view") {
-                                    if (!wdPrice) wdPrice = "3,500"; if (!wePrice) wePrice = "4,950";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950 };
+                                    if (!wdPrice) wdPrice = "3,000"; if (!wePrice) wePrice = "4,000"; if (!saPrice) saPrice = "4,000";
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 10000 };
                                 } else if (slug === "heavenly-villa") {
-                                    if (!wdPrice) wdPrice = "3,950"; if (!wePrice) wePrice = "4,950";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950 };
+                                    if (!wdPrice) wdPrice = "3,950"; if (!wePrice) wePrice = "4,950"; if (!saPrice) saPrice = "4,950";
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 12000 };
                                 } else if (slug === "la-paraiso") {
-                                    if (!wdPrice) wdPrice = "4,960"; if (!wePrice) wePrice = "7,500"; if (!saPrice) saPrice = "8,500";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) dateOverrides = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500 };
+                                    if (!wdPrice) wdPrice = "4,950"; if (!wePrice) wePrice = "7,500"; if (!saPrice) saPrice = "7,500";
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 20000 };
                                 } else if (slug === "amara-farms") {
                                     if (!wdPrice) wdPrice = isFamily ? "4,800" : "2,400";
                                     if (!wePrice) wePrice = isFamily ? "7,200" : "3,600";
+                                    if (!saPrice) saPrice = wePrice;
+                                    if (dateOverrides === undefined) dateOverrides = {};
                                 } else if (slug === "ambrose") {
-                                    if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "6,500";
-                                    if (!dateOverrides || Object.keys(dateOverrides).length === 0) {
-                                        const activeV = Object.keys(villaQuantities).find(k => villaQuantities[k] > 0)?.toLowerCase() || "";
-                                        if (activeV.includes("bamboosa")) dateOverrides = { "2026-08-14": 12500, "2026-08-15": 14000, "2026-10-02": 12500, "2026-10-03": 14000 };
-                                        else if (activeV.includes("cypress")) dateOverrides = { "2026-08-14": 7500, "2026-08-15": 7500, "2026-10-02": 7500, "2026-10-03": 7500 };
-                                        else dateOverrides = { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 9500 };
+                                    if (activeVUpper.includes("BAMBOOSA")) {
+                                        if (!wdPrice) wdPrice = "10,500"; if (!wePrice) wePrice = "11,500"; if (!saPrice) saPrice = "13,000";
+                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 13000, "2026-11-09": 13000, "2026-11-10": 13000, "2026-11-11": 13000, "2026-11-12": 13000, "2026-11-13": 13000, "2026-12-31": 30000 };
+                                    } else if (activeVUpper.includes("CYPRESS")) {
+                                        if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "6,500"; if (!saPrice) saPrice = "6,500";
+                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 6500, "2026-11-09": 6500, "2026-11-10": 6500, "2026-11-11": 6500, "2026-11-12": 6500, "2026-11-13": 6500, "2026-12-31": 13000 };
+                                    } else {
+                                        if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "10,500"; if (!saPrice) saPrice = "12,500";
+                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 12500, "2026-11-09": 12500, "2026-11-10": 12500, "2026-11-11": 12500, "2026-11-12": 12500, "2026-11-13": 12500, "2026-12-31": 24000 };
                                     }
+                                }
+
+                                let calWdPrice = wdPrice;
+                                let calWePrice = wePrice;
+                                if (stayType === "one_day") {
+                                    const subSlugForOneDay = (() => {
+                                        if (slug === "amstel-nest") return isFamily ? "family-cottage" : "standard-cottage";
+                                        if (slug === "ambrose") {
+                                            return ["take-1", "alta", "santorini", "bamboosa", "cypress"].find(v => activeVUpper.toLowerCase().includes(v)) || "take-1";
+                                        }
+                                        return undefined;
+                                    })();
+                                    const wd1 = getOneDayRates({
+                                        propertySlug: slug,
+                                        subSlug: subSlugForOneDay,
+                                        dayOfWeek: 1,
+                                        mealPlan,
+                                        livePricing: lp ? { weekday: lp.weekday, weekend: lp.weekend, extraAdult: lp.extraAdult, kidsPrice: lp.kidsCharge } : undefined,
+                                    });
+                                    const we1 = getOneDayRates({
+                                        propertySlug: slug,
+                                        subSlug: subSlugForOneDay,
+                                        dayOfWeek: 0,
+                                        mealPlan,
+                                        livePricing: lp ? { weekday: lp.weekday, weekend: lp.weekend, extraAdult: lp.extraAdult, kidsPrice: lp.kidsCharge } : undefined,
+                                    });
+                                    calWdPrice = String(wd1.basePrice);
+                                    calWePrice = String(we1.basePrice);
                                 }
 
                                 return (
@@ -846,8 +1344,8 @@ function CustomerQuoteInner() {
                                         propertyId={dbPropertyId}
                                         propertySlug={slug}
                                         subPropertyId={subPropertyId}
-                                        weekdayPrice={wdPrice}
-                                        weekendPrice={wePrice}
+                                        weekdayPrice={calWdPrice}
+                                        weekendPrice={calWePrice}
                                         saturdayPrice={saPrice}
                                         dateOverrides={dateOverrides}
                                         primeDatePrice={availData?.pricing?.primeDates || ""}
@@ -855,14 +1353,34 @@ function CustomerQuoteInner() {
                                         initialCheckOut={checkOut}
                                         compact
                                         totalUnits={activeSubPropertyUnits}
+                                        oneDayMode={stayType === "one_day"}
+                                        disableSaturdays={stayType === "one_day"}
+                                        unavailableDates={stayType === "one_day" ? oneDayUnavailableDates : undefined}
                                     />
                                 );
                             })()}
-                            {checkIn && checkOut && (
-                                <div className="flex items-center justify-between bg-white border border-[#e8e5dd] rounded-xl px-4 py-3 shadow-sm">
-                                    <div className="text-xs"><span className="text-[#555]">Check-in:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkIn)}</strong></div>
-                                    <div className="text-xs text-[#C4A265] font-bold">{nights} night{nights > 1 ? 's' : ''}</div>
-                                    <div className="text-xs"><span className="text-[#555]">Check-out:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkOut)}</strong></div>
+                            {checkIn && (stayType === "one_day" || checkOut) && (
+                                stayType === "one_day" ? (
+                                    <div className="flex items-center justify-between bg-white border border-[#e8e5dd] rounded-xl px-4 py-3 shadow-sm">
+                                        <div className="text-xs"><span className="text-[#555]">Check-in:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkIn)} · 11:00 AM</strong></div>
+                                        <div className="text-xs text-[#C4A265] font-bold">1 Day Stay</div>
+                                        <div className="text-xs"><span className="text-[#555]">Check-out:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkIn)} · 8:00 PM</strong></div>
+                                    </div>
+                                ) : checkOut && (
+                                    <div className="flex items-center justify-between bg-white border border-[#e8e5dd] rounded-xl px-4 py-3 shadow-sm">
+                                        <div className="text-xs"><span className="text-[#555]">Check-in:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkIn)}</strong></div>
+                                        <div className="text-xs text-[#C4A265] font-bold">{nights} night{nights > 1 ? 's' : ''}</div>
+                                        <div className="text-xs"><span className="text-[#555]">Check-out:</span> <strong className="text-[#1a1a2e]">{fmtDateStr(checkOut)}</strong></div>
+                                    </div>
+                                )
+                            )}
+                            {oneDayDateError && (
+                                <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 shadow-sm">
+                                    <AlertTriangle size={18} className="text-red-500 mt-0.5 shrink-0" />
+                                    <div>
+                                        <p className="text-sm font-bold text-red-700">1-Day Stay unavailable on this date</p>
+                                        <p className="text-xs text-red-600 mt-1">{oneDayDateError}</p>
+                                    </div>
                                 </div>
                             )}
                             {dateConflict && (
@@ -923,6 +1441,37 @@ function CustomerQuoteInner() {
                                     </button>
                                 </div>
                             </div>
+                            {isMudBathEligible && (
+                                <div className="mt-4 p-4 rounded-xl bg-amber-50/50 border border-[#C4A265]/40">
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <p className="text-xs font-bold text-[#1a1a2e] flex items-center gap-1.5">
+                                                <Droplets size={14} className="text-[#C4A265]" /> Mud Bath Experience
+                                            </p>
+                                            <p className="text-[11px] text-[#555] mt-0.5">1-hour therapeutic mud bath session · ₹1,500 (1 person) / ₹2,000 (2 people)</p>
+                                        </div>
+                                        <button type="button" onClick={() => setMudBath(!mudBath)}
+                                            className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${mudBath
+                                                ? "bg-[#C4A265]/15 border-[#C4A265] text-[#1a1a2e]"
+                                                : "bg-[#faf9f6] border-[#e8e5dd] text-[#555] hover:border-[#C4A265]/50"}`}>
+                                            {mudBath ? `Added (+₹${mudBathPersons === 2 ? "2,000" : "1,500"}) ✓` : "+₹1,500 / ₹2,000"}
+                                        </button>
+                                    </div>
+                                    {mudBath && (
+                                        <div className="mt-3 pt-3 border-t border-[#C4A265]/20 flex items-center gap-2">
+                                            <span className="text-[11px] font-semibold text-[#555] mr-1">Guests:</span>
+                                            <button type="button" onClick={() => setMudBathPersons(1)}
+                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${mudBathPersons === 1 ? "bg-[#1a1a2e] border-[#1a1a2e] text-[#C4A265]" : "bg-white border-[#e8e5dd] text-[#555]"}`}>
+                                                1 Person · ₹1,500
+                                            </button>
+                                            <button type="button" onClick={() => setMudBathPersons(2)}
+                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${mudBathPersons === 2 ? "bg-[#1a1a2e] border-[#1a1a2e] text-[#C4A265]" : "bg-white border-[#e8e5dd] text-[#555]"}`}>
+                                                2 People · ₹2,000
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                             {isAmstelOrAmbrose && (
                                 <div className="mt-4 grid grid-cols-2 gap-4">
                                     <GuestCounter label="Regular Veg Meals" value={regularCount} onChange={setRegularCount} min={0} max={30} />
@@ -943,9 +1492,11 @@ function CustomerQuoteInner() {
                                         <div className="flex justify-between"><span className="text-[#555]">Base Price</span><span className="font-bold text-[#1a1a2e]">{fmtCurrency(pricing.roomTotal + pricing.gst)}</span></div>
                                         {pricing.extraAdultCharge > 0 && <div className="flex justify-between"><span className="text-[#555]">Extra Adults</span><span className="font-semibold text-[#1a1a2e]">{fmtCurrency(pricing.extraAdultCharge)}</span></div>}
                                         {pricing.extraKidsCharge > 0 && <div className="flex justify-between"><span className="text-[#555]">Extra Kids</span><span className="font-semibold text-[#1a1a2e]">{fmtCurrency(pricing.extraKidsCharge)}</span></div>}
-                                        {pricing.specialDiscount > 0 && <div className="flex justify-between text-[#16a34a] font-semibold"><span className="text-[#16a34a]">Discount</span><span>-{fmtCurrency(pricing.specialDiscount)}</span></div>}
+                                        {pricing.specialDiscount > 0 && <div className="flex justify-between text-[#16a34a] font-semibold"><span className="text-[#16a34a]">Special Discount</span><span>-{fmtCurrency(pricing.specialDiscount)}</span></div>}
                                         {pricing.decorationCharge > 0 && <div className="flex justify-between"><span className="text-[#555]">Celebration</span><span className="font-semibold text-[#1a1a2e]">{fmtCurrency(pricing.decorationCharge)}</span></div>}
+                                        {pricing.mudBathCharge > 0 && <div className="flex justify-between"><span className="text-[#555]">Mud Bath ({(pricing.mudBathPersons || mudBathPersons) === 2 ? '2 ppl' : '1 person'}, 1 hr)</span><span className="font-semibold text-[#1a1a2e]">{fmtCurrency(pricing.mudBathCharge)}</span></div>}
                                         {pricing.petCharge > 0 && <div className="flex justify-between"><span className="text-[#555]">Pets</span><span className="font-semibold text-[#1a1a2e]">{fmtCurrency(pricing.petCharge)}</span></div>}
+                                        {(pricing.manualDiscount > 0) && <div className="flex justify-between text-[#16a34a] font-semibold"><span className="text-[#16a34a]">Discount</span><span>-{fmtCurrency(pricing.manualDiscount)}</span></div>}
                                     </div>
 
                                     <div className="border-t border-[#C4A265]/30 mt-4 pt-4">
@@ -1003,14 +1554,18 @@ function CustomerQuoteInner() {
                             )}
 
                             <button onClick={handleBookNow}
-                                disabled={!pricing || dateConflict || isSubmitting}
+                                disabled={!pricing || dateConflict || Boolean(oneDayDateError) || isSubmitting}
                                 className="w-full mt-6 flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-xl text-sm font-bold tracking-wide transition-all shadow-sm
                                     bg-[#1a1a2e] text-[#C4A265] hover:bg-[#2a2a4e] disabled:opacity-40 disabled:cursor-not-allowed">
                                 {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : isLoggedIn ? <Lock size={16} /> : <LogIn size={16} />}
                                 {isSubmitting ? "Processing..." : isLoggedIn ? `Pay ${pricing ? fmtCurrency(pricing.advanceAmount) : ''} & Book` : "Login & Book"}
                             </button>
 
-                            <p className="mt-3 text-[10px] text-center text-[#888]">Non-refundable • Check-in: 1 PM • Check-out: {propertyName.toLowerCase().includes("amara") ? "10 AM" : "11 AM"}</p>
+                            <p className="mt-3 text-[10px] text-center text-[#888]">
+                                {stayType === "one_day"
+                                    ? "Non-refundable • Check-in: 11 AM • Check-out: 8 PM (Same Day)"
+                                    : `Non-refundable • Check-in: 1 PM • Check-out: ${propertyName.toLowerCase().includes("amara") ? "10 AM" : "11 AM"}`}
+                            </p>
                         </div>
                     </div>
                 </div>

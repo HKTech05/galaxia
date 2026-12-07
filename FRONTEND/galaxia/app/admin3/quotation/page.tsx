@@ -1,11 +1,81 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { api } from "../../../lib/api";
 import {
+    StayMode, DayMealPlan,
+    ONE_DAY_BANNER_TITLE, ONE_DAY_WRITEUP,
+    addDaysToYmd, isSaturdayYmd, getOneDayRates, isBamboosaIdentifier, formatYmdLocal,
+} from "../../../lib/stayPricing";
+import CustomDatePicker from "../../components/CustomDatePicker";
+import {
     ScrollText, Download, Send, CalendarDays, Users, User, Phone, Mail,
-    Home, UtensilsCrossed, PartyPopper, PawPrint, IndianRupee, Loader2, Check, ChevronDown, Building2
+    Home, UtensilsCrossed, PartyPopper, PawPrint, IndianRupee, Loader2, Check, ChevronDown, Building2,
+    Droplets, Tag, Sun, Moon, AlertTriangle, X
 } from "lucide-react";
+
+function parseBaseGuests(label?: string | null, fallback = 2): number {
+    if (!label) return fallback;
+    const m = String(label).match(/\d+/);
+    if (!m) return fallback;
+    const n = parseInt(m[0], 10);
+    return !isNaN(n) && n > 0 ? n : fallback;
+}
+
+interface ResolvedUnitSpec {
+    propertyName: string;
+    villaName?: string;
+    liveKey: string;
+    isAmara: boolean;
+    amaraRoomType?: "couple" | "family";
+}
+
+function resolveUnitSpec(itemName: string, parentPropertyName: string): ResolvedUnitSpec {
+    const trimmed = (itemName || parentPropertyName || "").trim();
+    const upper = trimmed.toUpperCase();
+    const lower = trimmed.toLowerCase();
+    const parentLower = (parentPropertyName || "").toLowerCase();
+
+    if (lower.includes("couple room") || lower === "amaracouple" || (parentLower.includes("amara") && !lower.includes("family") && !["hill view", "mount view", "heavenly villa", "la paraiso", "standard cottage", "family cottage", "take-1", "alta", "santorini", "bamboosa", "cypress"].some(x => lower.includes(x)))) {
+        return { propertyName: "Amara Farms", villaName: "Couple Room", liveKey: "Amara Farms/COUPLE ROOM", isAmara: true, amaraRoomType: "couple" };
+    }
+    if (lower.includes("family room") || lower === "amarafamily") {
+        return { propertyName: "Amara Farms", villaName: "Family Room", liveKey: "Amara Farms/FAMILY ROOM", isAmara: true, amaraRoomType: "family" };
+    }
+    // Explicit Amstel Nest sub-properties first (prevents hijacking other units in Multiple Properties mode)
+    if (lower.includes("family cottage")) {
+        return { propertyName: "Amstel Nest", villaName: "Family Cottage", liveKey: "Amstel Nest/FAMILY COTTAGE", isAmara: false };
+    }
+    if (lower.includes("standard cottage")) {
+        return { propertyName: "Amstel Nest", villaName: "Standard Cottage", liveKey: "Amstel Nest/STANDARD COTTAGE", isAmara: false };
+    }
+    const ambroseMatch = ["TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS"].find(v => upper === v || upper.includes(v));
+    if (ambroseMatch) {
+        return { propertyName: "Ambrose", villaName: ambroseMatch, liveKey: `Ambrose/${ambroseMatch}`, isAmara: false };
+    }
+    if (lower.includes("hill view") || lower.includes("hill-view")) return { propertyName: "Hill View", liveKey: "Hill View", isAmara: false };
+    if (lower.includes("mount view") || lower.includes("mount-view")) return { propertyName: "Mount View", liveKey: "Mount View", isAmara: false };
+    if (lower.includes("heavenly")) return { propertyName: "Heavenly Villa", liveKey: "Heavenly Villa", isAmara: false };
+    if (lower.includes("la paraiso") || lower.includes("paraiso")) return { propertyName: "La Paraiso", liveKey: "La Paraiso", isAmara: false };
+    if (parentLower.includes("amstel") && !parentLower.includes("+")) {
+        if (lower.includes("family")) {
+            return { propertyName: "Amstel Nest", villaName: "Family Cottage", liveKey: "Amstel Nest/FAMILY COTTAGE", isAmara: false };
+        }
+        return { propertyName: "Amstel Nest", villaName: "Standard Cottage", liveKey: "Amstel Nest/STANDARD COTTAGE", isAmara: false };
+    }
+
+    return { propertyName: parentPropertyName, villaName: itemName !== parentPropertyName ? itemName : undefined, liveKey: parentPropertyName, isAmara: false };
+}
+
+const PROPERTY_SLUG_MAP: Record<string, string> = {
+    "Hill View": "hill-view",
+    "Mount View": "mount-view",
+    "Heavenly Villa": "heavenly-villa",
+    "La Paraiso": "la-paraiso",
+    "Amstel Nest": "amstel-nest",
+    "Ambrose": "ambrose",
+    "Amara Farms": "amara-farms",
+};
 
 // ── Correct property/villa mapping from database ──
 const PROPERTIES = [
@@ -53,6 +123,12 @@ export default function QuotationPage() {
     const [regularCount, setRegularCount] = useState(2);
     const [jainCount, setJainCount] = useState(0);
     const [decoration, setDecoration] = useState(false);
+    const [stayType, setStayType] = useState<StayMode>("night");
+    const [mealPlan, setMealPlan] = useState<DayMealPlan>("with_lunch");
+    const [mudBath, setMudBath] = useState(false);
+    const [mudBathPersons, setMudBathPersons] = useState<1 | 2>(1);
+    const [manualDiscount, setManualDiscount] = useState(0);
+    const [showDiscountInput, setShowDiscountInput] = useState(false);
 
     useEffect(() => {
         setRegularCount(adults + kids);
@@ -72,12 +148,55 @@ export default function QuotationPage() {
     const [successMsg, setSuccessMsg] = useState("");
     const [pricing, setPricing] = useState<any>(null);
     const [livePricing, setLivePricing] = useState<Record<string, any>>({});
+    const [propertyMeta, setPropertyMeta] = useState<Record<string, any>>({});
+    const calcSeqRef = useRef(0);
     const [quotationType, setQuotationType] = useState<"regular" | "multiple">("regular");
     // Multi-property selections: key = "PropertyName" or "PropertyName/VillaName", value = quantity
     const [multiSelections, setMultiSelections] = useState<Record<string, number>>({});
 
     const selectedProp = PROPERTIES.find(p => p.name === selectedProperty);
     const isMultiVilla = selectedProp?.type === "multi";
+    const hasIncludedMeals = quotationType === "regular"
+        ? (selectedProperty === "Amstel Nest" || selectedProperty === "Ambrose")
+        : Object.entries(multiSelections).some(([k, q]) => q > 0 && (k.includes("Amstel") || k.includes("Ambrose")));
+
+    const isMudBathEligible = quotationType === "regular"
+        ? (selectedProperty === "Amstel Nest" || selectedProperty === "Ambrose")
+        : Object.entries(multiSelections).some(([k, q]) => q > 0 && (k.includes("Amstel") || k.includes("Ambrose")));
+
+    useEffect(() => {
+        if (!isMudBathEligible && mudBath) setMudBath(false);
+    }, [isMudBathEligible, mudBath]);
+
+    const supportsFoodChoice = useMemo(() => {
+        if (stayType !== "one_day") return false;
+        if (quotationType === "regular") {
+            if (selectedProperty === "Amstel Nest") return true;
+            if (selectedProperty === "Ambrose") {
+                const picked = Object.entries(villaQuantities).filter(([, q]) => q > 0).map(([k]) => k);
+                if (picked.length === 0) return true;
+                return picked.some(v => !isBamboosaIdentifier(v));
+            }
+            return false;
+        }
+        return Object.entries(multiSelections).some(([k, q]) =>
+            q > 0 && (k.includes("Amstel") || (k.includes("Ambrose") && !isBamboosaIdentifier(k)))
+        );
+    }, [stayType, quotationType, selectedProperty, villaQuantities, multiSelections]);
+
+    const hasBamboosaSelected = useMemo(() => {
+        if (quotationType === "regular") {
+            return selectedProperty === "Ambrose" && Object.entries(villaQuantities).some(([k, q]) => q > 0 && isBamboosaIdentifier(k));
+        }
+        return Object.entries(multiSelections).some(([k, q]) => q > 0 && isBamboosaIdentifier(k));
+    }, [quotationType, selectedProperty, villaQuantities, multiSelections]);
+
+    const hasOneDayLunchIncluded = useMemo(() => {
+        if (hasBamboosaSelected) return true;
+        return supportsFoodChoice && mealPlan === "with_lunch";
+    }, [hasBamboosaSelected, supportsFoodChoice, mealPlan]);
+
+    const showMealsInputs = stayType === "night" ? hasIncludedMeals : hasOneDayLunchIncluded;
 
     // ── Reset villa quantities when property changes ──
     useEffect(() => {
@@ -90,11 +209,20 @@ export default function QuotationPage() {
         }
     }, [selectedProperty]);
 
-    // ── Fetch live pricing ──
-    useEffect(() => {
+    // ── Fetch live pricing (authoritative endpoint linked to DB + overrides, with focus refresh) ──
+    const loadLivePricing = useCallback(async () => {
+        try {
+            const res = await api.get("/quotations/live-pricing");
+            if (res?.livePricing && Object.keys(res.livePricing).length > 0) {
+                setLivePricing(res.livePricing);
+                if (res.propertyMeta) setPropertyMeta(res.propertyMeta);
+                return;
+            }
+        } catch { }
+
         const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         const result: Record<string, any> = {};
-        Promise.all(slugs.map(async (slug) => {
+        await Promise.all(slugs.map(async (slug) => {
             try {
                 const data = await api.get(`/properties/${slug}/availability`);
                 if (!data?.pricing) return;
@@ -105,30 +233,39 @@ export default function QuotationPage() {
                 };
                 const propName = mapName[slug] || slug;
                 const buildEntry = (p: any) => {
-                    if (!p?.weekday && !p?.weekend) return null;
+                    if (!p?.weekday && !p?.weekend && !p?.saturday) return null;
                     const wd = p.weekday; const we = p.weekend; const sa = p.saturday;
+                    const wdPrice = wd?.price !== undefined ? Number(wd.price) : (we?.price !== undefined ? Number(we.price) : 0);
+                    const wePrice = we?.price !== undefined ? Number(we.price) : wdPrice;
+                    const saPrice = sa?.price !== undefined ? Number(sa.price) : wePrice;
+                    const wdExtra = wd?.extraAdult !== undefined ? Number(wd.extraAdult) : (we?.extraAdult !== undefined ? Number(we.extraAdult) : 1000);
+                    const weExtra = we?.extraAdult !== undefined ? Number(we.extraAdult) : wdExtra;
+                    const saExtra = sa?.extraAdult !== undefined ? Number(sa.extraAdult) : weExtra;
+                    const kidsVal = wd?.kidsPrice ?? we?.kidsPrice ?? wd?.kidsCharge ?? we?.kidsCharge ?? 500;
+                    const wdBg = parseBaseGuests(wd?.personsLabel, 2);
+                    const weBg = parseBaseGuests(we?.personsLabel, wdBg);
+                    const saBg = parseBaseGuests(sa?.personsLabel, weBg);
                     const entry: any = {
-                        weekday: wd ? parseInt(wd.price) : (we ? parseInt(we.price) : 0),
-                        weekend: we ? parseInt(we.price) : (wd ? parseInt(we.price) : 0),
-                        saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : (wd ? parseInt(wd.price) : 0)),
-                        extraAdult: wd?.extraAdult || we?.extraAdult || 1000,
-                        weekendExtraAdult: we?.extraAdult || wd?.extraAdult || 1000,
-                        kidsCharge: wd?.kidsPrice || we?.kidsPrice || wd?.kidsCharge || we?.kidsCharge || 500,
-                        baseGuests: wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2,
-                        weekendBaseGuests: we?.personsLabel ? parseInt(we.personsLabel) || (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2) : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2),
-                        saturdayBaseGuests: sa?.personsLabel ? parseInt(sa.personsLabel) || (we?.personsLabel ? parseInt(we.personsLabel) || 2 : 2) : (we?.personsLabel ? parseInt(we.personsLabel) || 2 : (wd?.personsLabel ? parseInt(wd.personsLabel) || 2 : 2)),
+                        weekday: wdPrice,
+                        weekend: wePrice,
+                        saturday: saPrice,
+                        extraAdult: wdExtra,
+                        weekendExtraAdult: weExtra,
+                        saturdayExtraAdult: saExtra,
+                        kidsCharge: Number(kidsVal),
+                        baseGuests: wdBg,
+                        weekendBaseGuests: weBg,
+                        saturdayBaseGuests: saBg,
                     };
-                    // Parse dateOverrides from API response
                     if (p.dateOverrides && Object.keys(p.dateOverrides).length > 0) {
                         entry.dateOverrides = {} as Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }>;
                         for (const [dateStr, price] of Object.entries(p.dateOverrides)) {
                             const det = p.dateOverrideDetails?.[dateStr];
-                            const ovGuests = det?.personsLabel ? (parseInt(String(det.personsLabel).replace(/[^0-9]/g, '')) || entry.baseGuests) : entry.baseGuests;
                             entry.dateOverrides[dateStr] = {
                                 price: Number(price),
-                                extraAdult: det?.extraAdult ?? entry.extraAdult,
-                                kidsCharge: det?.kidsPrice ?? entry.kidsCharge,
-                                baseGuests: ovGuests,
+                                extraAdult: det?.extraAdult !== undefined && det?.extraAdult !== null ? Number(det.extraAdult) : wdExtra,
+                                kidsCharge: det?.kidsPrice !== undefined && det?.kidsPrice !== null ? Number(det.kidsPrice) : Number(kidsVal),
+                                baseGuests: parseBaseGuests(det?.personsLabel, wdBg),
                             };
                         }
                     }
@@ -146,182 +283,25 @@ export default function QuotationPage() {
                     }
                 }
             } catch { }
-        })).then(() => setLivePricing(result));
+        }));
+        setLivePricing(result);
     }, []);
 
-    // ── Calculate price (client-side preview) ──
-    const calculatePrice = useCallback(() => {
-        if (!checkIn || !checkOut) return null;
-        const start = new Date(checkIn + "T00:00:00");
-        const end = new Date(checkOut + "T00:00:00");
-        if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) return null;
-        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
-
-        let roomTotal = 0, extraAdultTotal = 0, extraKidsTotal = 0, specialDiscount = 0, totalUnits = 0;
-
-        const calcUnit = (propName: string, villaName?: string) => {
-            let unitRoom = 0, unitExA = 0, unitExK = 0, unitDiscount = 0;
-            for (let i = 0; i < nights; i++) {
-                const d = new Date(start); d.setDate(start.getDate() + i);
-                const day = d.getDay();
-                const isSat = day === 6; const isWe = day === 0 || day === 5 || day === 6;
-                let basePrice = 0, extraAdultPrice = 0, kidsPrice = 0, baseGuests = 2;
-                let liveKey = "";
-                if (propName.includes("Ambrose") && villaName) liveKey = `Ambrose/${villaName.toUpperCase()}`;
-                else if (propName.includes("Amstel") && villaName) liveKey = villaName.toLowerCase().includes("family") ? "Amstel Nest/FAMILY COTTAGE" : "Amstel Nest/STANDARD COTTAGE";
-                else { for (const k of Object.keys(livePricing)) { if (propName.includes(k)) { liveKey = k; break; } } }
-                let lp = livePricing[liveKey];
-                if (!lp) { for (const [k, v] of Object.entries(livePricing)) { if (k.toUpperCase() === liveKey.toUpperCase()) { lp = v; break; } } }
-                if (!lp && (propName.includes("Amstel") || propName.includes("Ambrose"))) lp = livePricing[propName.includes("Amstel") ? "Amstel Nest" : "Ambrose"];
-                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                // Priority 1: DB date overrides (fetched from API)
-                if (lp?.dateOverrides?.[dateStr]) {
-                    const dbOvr = lp.dateOverrides[dateStr];
-                    basePrice = dbOvr.price; extraAdultPrice = dbOvr.extraAdult; kidsPrice = dbOvr.kidsCharge; baseGuests = dbOvr.baseGuests;
-                } else if (lp) {
-                    // Priority 2: DB base prices (weekday/weekend/saturday)
-                    basePrice = isSat ? lp.saturday : (day === 0 || day === 5) ? lp.weekend : lp.weekday;
-                    extraAdultPrice = lp.extraAdult; kidsPrice = lp.kidsCharge;
-                    baseGuests = isSat ? (lp.saturdayBaseGuests || lp.weekendBaseGuests || lp.baseGuests) : (day === 0 || day === 5) ? (lp.weekendBaseGuests || lp.baseGuests) : lp.baseGuests;
-                } else {
-                    // Priority 3: Hardcoded fallback (safety net — should rarely be reached)
-                    const isFamily = (villaName || "").toLowerCase().includes("family");
-                    if (propName.includes("Hill View")) { basePrice = isWe ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-                    else if (propName.includes("Mount View")) { basePrice = isWe ? 4000 : 3000; extraAdultPrice = 800; kidsPrice = 500; }
-                    else if (propName.includes("Heavenly")) { basePrice = isWe ? 4950 : 3950; extraAdultPrice = 800; kidsPrice = 500; }
-                    else if (propName.includes("La Paraiso")) { basePrice = isWe ? 7500 : 4950; extraAdultPrice = 1200; kidsPrice = 800; baseGuests = isWe ? 4 : 2; }
-                    else if (propName.includes("Amstel")) {
-                        if (isFamily) { basePrice = isSat ? 12000 : (day === 0 || day === 5) ? 10000 : 9000; baseGuests = 4; }
-                        else { basePrice = isSat ? 6950 : (day === 0 || day === 5) ? 5950 : 4950; baseGuests = 2; }
-                        extraAdultPrice = 2000; kidsPrice = 1000;
-                    }
-                    else if (propName.includes("Ambrose")) {
-                        const vn = (villaName || "").toUpperCase();
-                        if (vn.includes("BAMBOOSA")) { basePrice = isSat ? 13000 : (day === 0 || day === 5) ? 11500 : 10500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 4; }
-                        else if (vn.includes("CYPRESS")) { basePrice = isWe ? 6500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 2; }
-                        else { basePrice = isSat ? 12500 : (day === 0 || day === 5) ? 10500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = isSat ? 4 : 2; }
-                    }
-                }
-                unitRoom += basePrice;
-                const exA = Math.max(0, adults - baseGuests);
-                const freeKids = Math.max(0, baseGuests - adults);
-                const exK = Math.max(0, kids - freeKids);
-                unitExA += exA * extraAdultPrice; unitExK += exK * kidsPrice;
-            }
-            return { roomTotal: unitRoom, extraAdultTotal: unitExA, extraKidsTotal: unitExK, specialDiscount: unitDiscount };
+    useEffect(() => {
+        loadLivePricing();
+        const onFocus = () => loadLivePricing();
+        const onVis = () => {
+            if (document.visibilityState === "visible") loadLivePricing();
         };
-
-        const calcAmaraPerPerson = (minBase: number) => {
-            const lp = livePricing["Amara Farms"] || livePricing["Amara Farms/COUPLE ROOM"];
-            const billableAdults = Math.max(minBase, adults);
-            const freeKidSlots = Math.max(0, minBase - adults);
-            const billableKids = Math.max(0, kids - freeKidSlots);
-            let adultTotal = 0, kidsTotal = 0;
-            for (let i = 0; i < nights; i++) {
-                const d = new Date(start); d.setDate(start.getDate() + i);
-                const day = d.getDay();
-                const isWe = day === 0 || day === 5 || day === 6;
-                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                const ov = lp?.dateOverrides?.[dateStr];
-                const adultRate = ov?.extraAdult ?? (isWe ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
-                const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
-                adultTotal += billableAdults * adultRate;
-                kidsTotal += billableKids * kidRate;
-            }
-            return { adultTotal, kidsTotal };
+        window.addEventListener("focus", onFocus);
+        document.addEventListener("visibilitychange", onVis);
+        return () => {
+            window.removeEventListener("focus", onFocus);
+            document.removeEventListener("visibilitychange", onVis);
         };
+    }, [loadLivePricing]);
 
-        let amaraCountedInMulti = false;
-        if (quotationType === "multiple") {
-            const hasSelections = Object.values(multiSelections).some(q => q > 0);
-            if (!hasSelections) return null;
-            const amaraMinBase = Object.entries(multiSelections)
-                .filter(([k, q]) => q > 0 && k.includes("Amara"))
-                .reduce((sum, [k, q]) => sum + q * (k.toLowerCase().includes("family") ? 4 : 2), 0);
-            for (const [key, qty] of Object.entries(multiSelections)) {
-                if (qty <= 0) continue;
-                const parts = key.split("/");
-                if (parts[0].includes("Amara")) {
-                    if (!amaraCountedInMulti) {
-                        const amaraP = calcAmaraPerPerson(amaraMinBase);
-                        roomTotal += amaraP.adultTotal;
-                        extraKidsTotal += amaraP.kidsTotal;
-                        amaraCountedInMulti = true;
-                    }
-                    totalUnits += qty;
-                    continue;
-                }
-                const u = calcUnit(parts[0], parts.length > 1 ? parts[1] : undefined);
-                roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
-                extraKidsTotal += u.extraKidsTotal * qty; specialDiscount += u.specialDiscount * qty; totalUnits += qty;
-            }
-        } else {
-            if (!selectedProperty) return null;
-            if (selectedProperty.includes("Amara")) {
-                let qtySum = 0;
-                let amaraMinBase = 0;
-                for (const [vName, qty] of Object.entries(villaQuantities)) {
-                    if ((qty || 0) <= 0) continue;
-                    qtySum += qty;
-                    amaraMinBase += qty * (vName.toLowerCase().includes("family") ? 4 : 2);
-                }
-                if (qtySum <= 0) return null;
-                const amaraP = calcAmaraPerPerson(amaraMinBase);
-                roomTotal = amaraP.adultTotal;
-                extraKidsTotal = amaraP.kidsTotal;
-                totalUnits = qtySum;
-            } else if (isMultiVilla && Object.values(villaQuantities).some(q => q > 0)) {
-                for (const [vName, qty] of Object.entries(villaQuantities)) {
-                    if (qty <= 0) continue;
-                    const u = calcUnit(selectedProperty, vName);
-                    roomTotal += u.roomTotal * qty; extraAdultTotal += u.extraAdultTotal * qty;
-                    extraKidsTotal += u.extraKidsTotal * qty; specialDiscount += u.specialDiscount * qty; totalUnits += qty;
-                }
-            } else if (!isMultiVilla) {
-                const u = calcUnit(selectedProperty);
-                roomTotal = u.roomTotal; extraAdultTotal = u.extraAdultTotal; extraKidsTotal = u.extraKidsTotal; specialDiscount = u.specialDiscount; totalUnits = 1;
-            } else return null;
-        }
-
-        const hasAmara = (quotationType === "regular" && selectedProperty.includes("Amara"))
-            || (quotationType === "multiple" && Object.entries(multiSelections).some(([k, q]) => q > 0 && k.includes("Amara")));
-        const petCharge = pets * (hasAmara ? 500 : 600);
-        const subtotal = roomTotal + extraAdultTotal + extraKidsTotal + petCharge;
-        const baseAmount = Math.round(subtotal - specialDiscount);
-        const gstAmount = Math.round(baseAmount * 0.05);
-        let total = baseAmount + gstAmount + (decoration ? 2000 : 0);
-        total = Math.round(total / 10) * 10;
-        return {
-            nights, totalUnits, roomTotal: Math.round(roomTotal),
-            extraAdultCharge: Math.round(extraAdultTotal), extraKidsCharge: Math.round(extraKidsTotal),
-            decorationCharge: decoration ? 2000 : 0, subtotal: baseAmount, gstAmount,
-            petCharge, totalAmount: total, specialDiscount
-        };
-    }, [quotationType, selectedProperty, villaQuantities, multiSelections, checkIn, checkOut, adults, kids, pets, decoration, livePricing, isMultiVilla]);
-
-    useEffect(() => { setPricing(calculatePrice()); }, [calculatePrice]);
-
-    // ── Generate quote ──
-    const generateQuote = async () => {
-        if (!customerName.trim()) { alert("Customer name is required"); return null; }
-        if (!customerPhone.trim()) { alert("Customer phone is required"); return null; }
-        if (!checkIn || !checkOut) { alert("Please fill dates"); return null; }
-        if (quotationType === "regular" && !selectedProperty) { alert("Please select a property"); return null; }
-        if (quotationType === "regular" && isMultiVilla && !Object.values(villaQuantities).some(q => q > 0)) {
-            alert("Please select at least one villa/cottage"); return null;
-        }
-        if (quotationType === "multiple" && !Object.values(multiSelections).some(q => q > 0)) {
-            alert("Please select at least one property/villa"); return null;
-        }
-
-        const body: any = {
-            customerName, customerPhone, customerEmail: customerEmail || undefined,
-            checkIn, checkOut, adults, kids, pets,
-            regularCount,
-            jainCount,
-            decoration,
-        };
-
+    const buildSelectionPayload = useCallback(() => {
         if (quotationType === "multiple") {
             const parts: string[] = [];
             const vq: Record<string, number> = {};
@@ -331,14 +311,365 @@ export default function QuotationPage() {
                 vq[sp.length > 1 ? sp[1] : sp[0]] = qty;
                 parts.push(sp.length > 1 ? `${sp[0]} (${sp[1]})` : sp[0]);
             }
-            body.propertyName = parts.join(" + ");
-            body.villaQuantities = vq;
+            if (parts.length === 0) return null;
+            return { propertyName: parts.join(" + "), villaQuantities: vq };
+        }
+        if (!selectedProperty) return null;
+        if (isMultiVilla) {
+            const hasVillas = Object.values(villaQuantities).some(q => q > 0);
+            if (!hasVillas) return null;
+            return { propertyName: selectedProperty, villaQuantities };
+        }
+        return { propertyName: selectedProperty, villaQuantities: undefined };
+    }, [quotationType, selectedProperty, villaQuantities, multiSelections, isMultiVilla]);
+
+    const oneDayUnavailableDates = useMemo(() => {
+        const set = new Set<string>();
+        const sel = buildSelectionPayload();
+        if (!sel) return set;
+        const specs: ResolvedUnitSpec[] = [];
+        if (sel.villaQuantities && Object.keys(sel.villaQuantities).length > 0) {
+            for (const [itemName, q] of Object.entries(sel.villaQuantities)) {
+                if ((Number(q) || 0) > 0) specs.push(resolveUnitSpec(itemName, sel.propertyName));
+            }
         } else {
-            body.propertyName = selectedProperty;
-            if (isMultiVilla) body.villaQuantities = villaQuantities;
+            specs.push(resolveUnitSpec(sel.propertyName, sel.propertyName));
+        }
+        for (const spec of specs) {
+            let lp = livePricing[spec.liveKey];
+            if (!lp) {
+                const upper = spec.liveKey.toUpperCase();
+                for (const [k, v] of Object.entries(livePricing)) {
+                    if (k.toUpperCase() === upper) { lp = v; break; }
+                }
+            }
+            if (!lp) lp = livePricing[spec.propertyName];
+            if (lp?.dateOverrides) {
+                for (const ds of Object.keys(lp.dateOverrides)) set.add(ds);
+            }
+        }
+        return set;
+    }, [buildSelectionPayload, livePricing]);
+
+    const oneDayDateError = useMemo(() => {
+        if (stayType !== "one_day" || !checkIn) return null;
+        if (isSaturdayYmd(checkIn)) return "1-Day Stay is not available on Saturdays. Please switch to Night Stay or select another date.";
+        if (oneDayUnavailableDates.has(checkIn)) return "1-Day Stay is not available on prime / price-overridden dates.";
+        return null;
+    }, [stayType, checkIn, oneDayUnavailableDates]);
+
+    // ── Local synced preview calculation (mirrored 1:1 with backend quotations.ts) ──
+    const calculatePrice = useCallback(() => {
+        const isOneDay = stayType === "one_day";
+        if (!checkIn) return null;
+        if (isOneDay && oneDayDateError) return null;
+        const effectiveCheckOut = isOneDay ? addDaysToYmd(checkIn, 1) : checkOut;
+        if (!effectiveCheckOut) return null;
+
+        const start = new Date(checkIn + "T00:00:00");
+        const end = new Date(effectiveCheckOut + "T00:00:00");
+        if (isNaN(start.getTime()) || isNaN(end.getTime()) || (!isOneDay && end <= start)) return null;
+        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+
+        const sel = buildSelectionPayload();
+        if (!sel) return null;
+
+        const unitSelections: { spec: ResolvedUnitSpec; qty: number }[] = [];
+        if (sel.villaQuantities && Object.keys(sel.villaQuantities).length > 0) {
+            for (const [itemName, rawQty] of Object.entries(sel.villaQuantities)) {
+                const qty = Number(rawQty) || 0;
+                if (qty <= 0) continue;
+                unitSelections.push({ spec: resolveUnitSpec(itemName, sel.propertyName), qty });
+            }
+        } else {
+            unitSelections.push({ spec: resolveUnitSpec(sel.propertyName, sel.propertyName), qty: 1 });
+        }
+        if (unitSelections.length === 0) return null;
+
+        const lookupLp = (spec: ResolvedUnitSpec) => {
+            if (livePricing[spec.liveKey]) return livePricing[spec.liveKey];
+            const upper = spec.liveKey.toUpperCase();
+            for (const [k, v] of Object.entries(livePricing)) {
+                if (k.toUpperCase() === upper) return v;
+            }
+            return livePricing[spec.propertyName];
+        };
+
+        const getUnitNightRates = (spec: ResolvedUnitSpec, dateStr: string, day: number) => {
+            const lp = lookupLp(spec);
+            const isSat = day === 6;
+            const isFriSun = day === 0 || day === 5;
+            const isWe = isSat || isFriSun;
+            if (lp) {
+                const dayBaseGuests = isSat ? (lp.saturdayBaseGuests || lp.weekendBaseGuests || lp.baseGuests || 2)
+                    : isFriSun ? (lp.weekendBaseGuests || lp.baseGuests || 2)
+                    : (lp.baseGuests || 2);
+                const ov = lp.dateOverrides?.[dateStr];
+                if (ov) {
+                    return {
+                        basePrice: ov.price,
+                        extraAdultPrice: ov.extraAdult ?? lp.extraAdult ?? 1000,
+                        kidsPrice: ov.kidsCharge ?? lp.kidsCharge ?? 500,
+                        baseGuests: ov.baseGuests ?? dayBaseGuests,
+                    };
+                }
+                return {
+                    basePrice: isSat ? lp.saturday : isFriSun ? lp.weekend : lp.weekday,
+                    extraAdultPrice: lp.extraAdult ?? 1000,
+                    kidsPrice: lp.kidsCharge ?? 500,
+                    baseGuests: dayBaseGuests,
+                };
+            }
+            let basePrice = 0, extraAdultPrice = 1000, kidsPrice = 500, baseGuests = 2;
+            if (spec.propertyName === "Hill View") { basePrice = isWe ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
+            else if (spec.propertyName === "Mount View") { basePrice = isWe ? 4000 : 3000; extraAdultPrice = 800; kidsPrice = 500; }
+            else if (spec.propertyName === "Heavenly Villa") { basePrice = isWe ? 4950 : 3950; extraAdultPrice = 800; kidsPrice = 500; }
+            else if (spec.propertyName === "La Paraiso") { basePrice = isWe ? 7500 : 4950; extraAdultPrice = 1200; kidsPrice = 800; baseGuests = isWe ? 4 : 2; }
+            else if (spec.propertyName === "Amstel Nest") {
+                if ((spec.villaName || "").toLowerCase().includes("family")) { basePrice = isSat ? 12000 : isFriSun ? 10000 : 9000; baseGuests = 4; }
+                else { basePrice = isSat ? 6950 : isFriSun ? 5950 : 4950; baseGuests = 2; }
+                extraAdultPrice = 2000; kidsPrice = 1000;
+            } else if (spec.propertyName === "Ambrose") {
+                const vn = (spec.villaName || "").toUpperCase();
+                if (vn.includes("BAMBOOSA")) { basePrice = isSat ? 13000 : isFriSun ? 11500 : 10500; baseGuests = 4; }
+                else if (vn.includes("CYPRESS")) { basePrice = isWe ? 6500 : 5500; baseGuests = 2; }
+                else { basePrice = isSat ? 12500 : isFriSun ? 10500 : 5500; baseGuests = isWe ? 4 : 2; }
+                extraAdultPrice = 2000; kidsPrice = 1000;
+            }
+            return { basePrice, extraAdultPrice, kidsPrice, baseGuests };
+        };
+
+        const amaraSelections = unitSelections.filter(u => u.spec.isAmara);
+        const nonAmaraSelections = unitSelections.filter(u => !u.spec.isAmara);
+        const amaraUnits = amaraSelections.reduce((s, u) => s + u.qty, 0);
+        const nonAmaraUnits = nonAmaraSelections.reduce((s, u) => s + u.qty, 0);
+        const totalUnits = Math.max(1, amaraUnits + nonAmaraUnits);
+
+        let roomTotal = 0, extraAdultTotal = 0, extraKidsTotal = 0;
+        const specialDiscount = 0;
+
+        let coupleUnits = 0, familyUnits = 0;
+        for (const { spec, qty } of amaraSelections) {
+            if (spec.amaraRoomType === "family") familyUnits += qty;
+            else coupleUnits += qty;
+        }
+        const amaraMinBase = coupleUnits * 2 + familyUnits * 4;
+
+        if (nonAmaraSelections.length > 0) {
+            const nonAmaraAdults = amaraSelections.length > 0 ? Math.max(0, adults - amaraMinBase) : adults;
+            const amaraKidAbsorb = amaraSelections.length > 0 ? Math.max(0, amaraMinBase - adults) : 0;
+            const nonAmaraKids = amaraSelections.length > 0 ? Math.max(0, kids - amaraKidAbsorb) : kids;
+
+            if (isOneDay) {
+                const d = new Date(checkIn + "T12:00:00");
+                const day = d.getDay();
+                const expanded: { basePrice: number; baseGuests: number; extraAdultPrice: number; kidsPrice: number; idx: number; adultsAssigned: number; extraAdults: number; extraKids: number }[] = [];
+                let unitCounter = 0;
+                for (const { spec, qty } of nonAmaraSelections) {
+                    const propSlug = PROPERTY_SLUG_MAP[spec.propertyName] || "";
+                    const subSlug = spec.villaName ? spec.villaName.toLowerCase().replace(/\s+/g, "-") : undefined;
+                    const lp = lookupLp(spec);
+                    const rates = getOneDayRates({
+                        propertySlug: propSlug,
+                        subSlug,
+                        dayOfWeek: day,
+                        mealPlan,
+                        livePricing: lp ? {
+                            weekday: lp.weekday,
+                            weekend: lp.weekend,
+                            extraAdult: lp.extraAdult,
+                            kidsPrice: lp.kidsCharge,
+                        } : undefined,
+                    });
+                    for (let q = 0; q < qty; q++) {
+                        roomTotal += rates.basePrice;
+                        expanded.push({
+                            basePrice: rates.basePrice,
+                            baseGuests: rates.baseGuests,
+                            extraAdultPrice: rates.extraAdultPrice,
+                            kidsPrice: rates.kidsPrice,
+                            idx: unitCounter++,
+                            adultsAssigned: 0,
+                            extraAdults: 0,
+                            extraKids: 0,
+                        });
+                    }
+                }
+                let remA = Math.max(0, nonAmaraAdults);
+                while (remA > 0) {
+                    let assigned = false;
+                    for (const u of expanded) {
+                        if (remA <= 0) break;
+                        if (u.adultsAssigned < u.baseGuests) { u.adultsAssigned++; remA--; assigned = true; }
+                    }
+                    if (!assigned) break;
+                }
+                if (remA > 0 && expanded.length > 0) {
+                    const sortedA = [...expanded].sort((a, b) => (a.extraAdultPrice - b.extraAdultPrice) || (a.idx - b.idx));
+                    let p = 0;
+                    while (remA > 0) { sortedA[p % sortedA.length].extraAdults++; remA--; p++; }
+                }
+                let remK = Math.max(0, nonAmaraKids);
+                for (const u of expanded) {
+                    if (remK <= 0) break;
+                    const free = Math.max(0, u.baseGuests - u.adultsAssigned);
+                    remK -= Math.min(remK, free);
+                }
+                if (remK > 0 && expanded.length > 0) {
+                    const sortedK = [...expanded].sort((a, b) => (a.kidsPrice - b.kidsPrice) || (a.idx - b.idx));
+                    let p = 0;
+                    while (remK > 0) { sortedK[p % sortedK.length].extraKids++; remK--; p++; }
+                }
+                for (const u of expanded) {
+                    extraAdultTotal += u.extraAdults * u.extraAdultPrice;
+                    extraKidsTotal += u.extraKids * u.kidsPrice;
+                }
+            } else {
+                for (let i = 0; i < nights; i++) {
+                    const d = new Date(start); d.setDate(start.getDate() + i);
+                    const day = d.getDay();
+                    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    let nightBaseGuests = 0, nightExtraAdultRate = 0, nightKidsRate = 0;
+                    for (const { spec, qty } of nonAmaraSelections) {
+                        const r = getUnitNightRates(spec, dateStr, day);
+                        roomTotal += r.basePrice * qty;
+                        nightBaseGuests += r.baseGuests * qty;
+                        nightExtraAdultRate = Math.max(nightExtraAdultRate, r.extraAdultPrice);
+                        nightKidsRate = Math.max(nightKidsRate, r.kidsPrice);
+                    }
+                    const exA = Math.max(0, nonAmaraAdults - nightBaseGuests);
+                    const freeKids = Math.max(0, nightBaseGuests - nonAmaraAdults);
+                    const exK = Math.max(0, nonAmaraKids - freeKids);
+                    extraAdultTotal += exA * nightExtraAdultRate;
+                    extraKidsTotal += exK * nightKidsRate;
+                }
+            }
         }
 
+        if (amaraSelections.length > 0) {
+            const effectiveAdults = nonAmaraSelections.length > 0 ? amaraMinBase : adults;
+            const billableAdults = Math.max(amaraMinBase, effectiveAdults);
+            const freeKidSlots = Math.max(0, amaraMinBase - effectiveAdults);
+            const billableKids = nonAmaraSelections.length > 0 ? 0 : Math.max(0, kids - freeKidSlots);
+            const primaryAmara = amaraSelections[0].spec;
+            const lp = lookupLp(primaryAmara) || livePricing["Amara Farms/COUPLE ROOM"] || livePricing["Amara Farms/FAMILY ROOM"] || livePricing["Amara Farms"];
+            const minMult = primaryAmara.amaraRoomType === "family" ? 4 : 2;
+            for (let i = 0; i < nights; i++) {
+                const d = new Date(start); d.setDate(start.getDate() + i);
+                const day = d.getDay();
+                const isWe = day === 0 || day === 5 || day === 6;
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                let adultRate = isWe ? 1800 : 1200;
+                let kidRate = 800;
+                const ov = isOneDay ? undefined : lp?.dateOverrides?.[dateStr];
+                if (ov) {
+                    adultRate = ov.extraAdult > 0 ? ov.extraAdult : Math.round((ov.price || adultRate * minMult) / minMult);
+                    if (ov.kidsCharge >= 0) kidRate = ov.kidsCharge;
+                } else if (lp) {
+                    adultRate = isWe ? (lp.weekendExtraAdult > 0 ? lp.weekendExtraAdult : (lp.weekend > 0 ? Math.round(lp.weekend / minMult) : 1800)) : (lp.extraAdult > 0 ? lp.extraAdult : 1200);
+                    if (lp.kidsCharge >= 0) kidRate = lp.kidsCharge;
+                }
+                roomTotal += billableAdults * adultRate;
+                extraKidsTotal += billableKids * kidRate;
+            }
+        }
+
+        const isPureAmara = amaraUnits > 0 && nonAmaraUnits === 0;
+        const hasMudBathUnit = unitSelections.some(u => u.spec.propertyName === "Amstel Nest" || u.spec.propertyName === "Ambrose");
+        const mudBathCharge = (mudBath && hasMudBathUnit) ? (mudBathPersons === 2 ? 2000 : 1500) : 0;
+
+        const primaryProp = unitSelections[0]?.spec.propertyName || sel.propertyName;
+        const meta = propertyMeta[primaryProp];
+        const celebrationPrice = meta?.celebrationPrice ?? 2000;
+        const gstPercent = meta?.gstPercent ?? 5;
+
+        const petCharge = pets * (isPureAmara ? 500 : 600);
+        const subtotal = roomTotal + extraAdultTotal + extraKidsTotal + petCharge;
+        const baseAmount = Math.round(subtotal - specialDiscount);
+        const gstAmount = Math.round(baseAmount * (gstPercent / 100));
+        const decorationCharge = decoration ? celebrationPrice : 0;
+        const totalBeforeDiscount = baseAmount + gstAmount + decorationCharge + mudBathCharge;
+        const effectiveManualDiscount = Math.min(Math.max(0, Math.round(manualDiscount || 0)), totalBeforeDiscount);
+        let total = Math.max(0, totalBeforeDiscount - effectiveManualDiscount);
+        total = Math.round(total / 10) * 10;
+        return {
+            nights, totalUnits, stayType, mealPlan, roomTotal: Math.round(roomTotal),
+            extraAdultCharge: Math.round(extraAdultTotal), extraKidsCharge: Math.round(extraKidsTotal),
+            decorationCharge, mudBathCharge, mudBathPersons: mudBathCharge > 0 ? mudBathPersons : 0,
+            manualDiscount: effectiveManualDiscount,
+            subtotal: baseAmount, gstAmount,
+            petCharge, totalAmount: total, specialDiscount
+        };
+    }, [buildSelectionPayload, checkIn, checkOut, adults, kids, pets, decoration, mudBath, mudBathPersons, manualDiscount, stayType, mealPlan, oneDayDateError, livePricing, propertyMeta]);
+
+    useEffect(() => {
+        const local = calculatePrice();
+        setPricing(local);
+        if (!local) return;
+        const sel = buildSelectionPayload();
+        if (!sel) return;
+        const effectiveCheckOut = stayType === "one_day" ? addDaysToYmd(checkIn, 1) : checkOut;
+        const seq = ++calcSeqRef.current;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await api.post("/quotations/calculate", {
+                    propertyName: sel.propertyName,
+                    villaQuantities: sel.villaQuantities,
+                    checkIn,
+                    checkOut: effectiveCheckOut,
+                    adults,
+                    kids,
+                    pets,
+                    decoration,
+                    stayType,
+                    mealPlan,
+                    mudBath: isMudBathEligible ? mudBath : false,
+                    mudBathPersons: mudBath && isMudBathEligible ? mudBathPersons : 1,
+                    manualDiscount: Math.max(0, Math.round(manualDiscount || 0)),
+                });
+                if (seq === calcSeqRef.current && res?.pricing) {
+                    setPricing(res.pricing);
+                }
+            } catch { }
+        }, 120);
+        return () => clearTimeout(timer);
+    }, [calculatePrice, buildSelectionPayload, checkIn, checkOut, adults, kids, pets, decoration, stayType, mealPlan, mudBath, mudBathPersons, isMudBathEligible, manualDiscount]);
+
+    // ── Generate quote ──
+    const generateQuote = async () => {
+        if (!customerName.trim()) { alert("Customer name is required"); return null; }
+        if (!customerPhone.trim()) { alert("Customer phone is required"); return null; }
+        if (!checkIn || (stayType === "night" && !checkOut)) { alert("Please fill dates"); return null; }
+        if (oneDayDateError) { alert(oneDayDateError); return null; }
+        if (quotationType === "regular" && !selectedProperty) { alert("Please select a property"); return null; }
+        if (quotationType === "regular" && isMultiVilla && !Object.values(villaQuantities).some(q => q > 0)) {
+            alert("Please select at least one villa/cottage"); return null;
+        }
+        if (quotationType === "multiple" && !Object.values(multiSelections).some(q => q > 0)) {
+            alert("Please select at least one property/villa"); return null;
+        }
+
+        const sel = buildSelectionPayload();
+        if (!sel) return null;
+
+        const effectiveCheckOut = stayType === "one_day" ? addDaysToYmd(checkIn, 1) : checkOut;
+        const body: any = {
+            customerName, customerPhone, customerEmail: customerEmail || undefined,
+            propertyName: sel.propertyName,
+            ...(sel.villaQuantities ? { villaQuantities: sel.villaQuantities } : {}),
+            checkIn, checkOut: effectiveCheckOut, adults, kids, pets,
+            regularCount: showMealsInputs ? regularCount : 0,
+            jainCount: showMealsInputs ? jainCount : 0,
+            decoration,
+            stayType,
+            mealPlan,
+            mudBath: isMudBathEligible ? mudBath : false,
+            mudBathPersons: (isMudBathEligible && mudBath) ? mudBathPersons : 1,
+            manualDiscount: Math.max(0, Math.round(manualDiscount || 0)),
+        };
+
         const res = await api.post("/quotations/generate", body);
+        if (res?.pricing) setPricing(res.pricing);
         setLastQuoteId(res.quoteId);
         setLastBookingUrl(res.bookingUrl);
         return res;
@@ -448,6 +779,51 @@ export default function QuotationPage() {
                         <h2 className="text-sm font-black text-slate-700 uppercase tracking-wider mb-4 flex items-center gap-2">
                             <Home size={15} className="text-purple-500" /> Stay Details
                         </h2>
+                        {/* Stay Mode Selector */}
+                        <div className="mb-4 flex gap-2">
+                            <button type="button" onClick={() => setStayType("night")}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold border-2 transition-all ${stayType === "night"
+                                    ? "bg-purple-50 border-purple-300 text-purple-700" : "bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300"}`}>
+                                <Moon size={14} /> Night Stay
+                            </button>
+                            <button type="button" onClick={() => {
+                                setStayType("one_day");
+                                if (checkIn) setCheckOut(addDaysToYmd(checkIn, 1));
+                            }}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold border-2 transition-all ${stayType === "one_day"
+                                    ? "bg-amber-50 border-amber-300 text-amber-800" : "bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300"}`}>
+                                <Sun size={14} /> 1 Day Stay (11 AM – 8 PM)
+                            </button>
+                        </div>
+                        {stayType === "one_day" && (
+                            <div className="mb-4 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p className="text-xs font-black text-amber-900">{ONE_DAY_BANNER_TITLE}</p>
+                                        <p className="text-[11px] text-amber-700 mt-0.5">{ONE_DAY_WRITEUP}</p>
+                                    </div>
+                                    {supportsFoodChoice ? (
+                                        <div className="inline-flex rounded-lg border border-amber-300 bg-white p-0.5">
+                                            <button type="button" onClick={() => setMealPlan("with_lunch")}
+                                                className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${mealPlan === "with_lunch" ? "bg-amber-600 text-white" : "text-slate-600 hover:text-slate-800"}`}>
+                                                With Food
+                                            </button>
+                                            <button type="button" onClick={() => setMealPlan("without_food")}
+                                                className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${mealPlan === "without_food" ? "bg-amber-600 text-white" : "text-slate-600 hover:text-slate-800"}`}>
+                                                Without Food
+                                            </button>
+                                        </div>
+                                    ) : hasBamboosaSelected ? (
+                                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-800">Lunch Included (Veg)</span>
+                                    ) : (
+                                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600">Without Food</span>
+                                    )}
+                                </div>
+                                {supportsFoodChoice && mealPlan === "with_lunch" && (
+                                    <p className="text-[11px] font-semibold text-amber-800">Only Lunch (Veg) is included in 1-Day Stay With Food.</p>
+                                )}
+                            </div>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             {quotationType === "regular" ? (
                                 <>
@@ -540,16 +916,64 @@ export default function QuotationPage() {
                                 </div>
                             )}
 
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 mb-1.5">Check-in *</label>
-                                <input type="date" value={checkIn} onChange={e => setCheckIn(e.target.value)} min={todayStr}
-                                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:border-purple-400 focus:outline-none" />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-bold text-slate-500 mb-1.5">Check-out *</label>
-                                <input type="date" value={checkOut} onChange={e => setCheckOut(e.target.value)} min={checkIn || todayStr}
-                                    className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:border-purple-400 focus:outline-none" />
-                            </div>
+                            {stayType === "one_day" ? (
+                                <>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1.5">Stay Date * (Mon–Fri &amp; Sun)</label>
+                                        <CustomDatePicker
+                                            date={checkIn ? new Date(checkIn + "T12:00:00") : new Date()}
+                                            disableSaturdays={true}
+                                            unavailableDates={oneDayUnavailableDates}
+                                            onDateChange={(d) => {
+                                                const ymd = formatYmdLocal(d);
+                                                if (ymd < todayStr) {
+                                                    alert("Please choose today or a future date.");
+                                                    return;
+                                                }
+                                                setCheckIn(ymd);
+                                                setCheckOut(addDaysToYmd(ymd, 1));
+                                            }}
+                                            className="w-full justify-start border-2 border-slate-200 rounded-xl px-4 py-2.5"
+                                        />
+                                        {!checkIn && <p className="text-[11px] text-amber-700 mt-1 font-medium">Pick an eligible date (Saturdays &amp; prime dates blocked)</p>}
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1.5">Same-Day Timings</label>
+                                        <div className="border-2 border-amber-200 bg-amber-50/50 rounded-xl px-4 py-2.5 text-sm font-bold text-amber-900 flex items-center gap-2 h-[42px]">
+                                            <Sun size={14} className="text-amber-600" /> 11:00 AM – 8:00 PM
+                                        </div>
+                                    </div>
+                                    {oneDayDateError && (
+                                        <div className="sm:col-span-2 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-xs font-bold text-red-700">
+                                            <AlertTriangle size={15} className="shrink-0" />
+                                            <span>{oneDayDateError}</span>
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1.5">Check-in *</label>
+                                        <input type="date" value={checkIn} onChange={e => {
+                                            const ci = e.target.value;
+                                            setCheckIn(ci);
+                                            if (ci && (!checkOut || checkOut <= ci)) {
+                                                const d = new Date(ci + "T00:00:00");
+                                                if (!isNaN(d.getTime())) {
+                                                    d.setDate(d.getDate() + 1);
+                                                    setCheckOut(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+                                                }
+                                            }
+                                        }} min={todayStr}
+                                            className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:border-purple-400 focus:outline-none" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-500 mb-1.5">Check-out *</label>
+                                        <input type="date" value={checkOut} onChange={e => setCheckOut(e.target.value)} min={checkIn || todayStr}
+                                            className="w-full border-2 border-slate-200 rounded-xl px-4 py-2.5 text-sm font-medium focus:border-purple-400 focus:outline-none" />
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -564,7 +988,7 @@ export default function QuotationPage() {
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4">
                             <NumberInput label="Pets" value={pets} onChange={setPets} min={0} max={5} icon={<PawPrint size={14} />} />
-                            {!(quotationType === "regular" && selectedProperty.includes("Amara")) && (
+                            {showMealsInputs && (
                                 <>
                                     <NumberInput label="Regular Veg" value={regularCount} onChange={setRegularCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
                                     <NumberInput label="Jain Veg" value={jainCount} onChange={setJainCount} min={0} max={30} icon={<UtensilsCrossed size={14} />} />
@@ -579,6 +1003,37 @@ export default function QuotationPage() {
                                 </button>
                             </div>
                         </div>
+                        {isMudBathEligible && (
+                            <div className="mt-4 p-4 rounded-xl bg-amber-50/50 border-2 border-amber-200/70">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p className="text-xs font-black text-amber-900 flex items-center gap-1.5">
+                                            <Droplets size={14} className="text-amber-700" /> Mud Bath Experience (Amstel Nest &amp; Ambrose)
+                                        </p>
+                                        <p className="text-[11px] text-amber-700 mt-0.5">1-hour therapeutic mud bath session · ₹1,500 (1p) / ₹2,000 (2p)</p>
+                                    </div>
+                                    <button type="button" onClick={() => setMudBath(!mudBath)}
+                                        className={`px-4 py-2 rounded-xl text-xs font-bold border-2 transition-all ${mudBath
+                                            ? "bg-amber-600 border-amber-600 text-white shadow-sm"
+                                            : "bg-white border-amber-300 text-amber-800 hover:bg-amber-50"}`}>
+                                        {mudBath ? `Added (+₹${mudBathPersons === 2 ? "2,000" : "1,500"}) ✓` : "Add Mud Bath"}
+                                    </button>
+                                </div>
+                                {mudBath && (
+                                    <div className="mt-3 pt-3 border-t border-amber-200/70 flex items-center gap-2">
+                                        <span className="text-[11px] font-bold text-amber-900 mr-1">Guests:</span>
+                                        <button type="button" onClick={() => setMudBathPersons(1)}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${mudBathPersons === 1 ? "bg-amber-700 border-amber-700 text-white" : "bg-white border-amber-300 text-amber-800"}`}>
+                                            1 Person · ₹1,500
+                                        </button>
+                                        <button type="button" onClick={() => setMudBathPersons(2)}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${mudBathPersons === 2 ? "bg-amber-700 border-amber-700 text-white" : "bg-white border-amber-300 text-amber-800"}`}>
+                                            2 People · ₹2,000
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -591,13 +1046,60 @@ export default function QuotationPage() {
 
                         {pricing ? (
                             <div className="space-y-2.5">
-                                <PriceRow label="Room Total" value={fmtCurrency(pricing.roomTotal)} sub={`${pricing.nights} night${pricing.nights > 1 ? 's' : ''}${pricing.totalUnits > 1 ? ` × ${pricing.totalUnits} units` : ''}`} bold />
+                                <PriceRow
+                                    label="Room Total"
+                                    value={fmtCurrency(pricing.roomTotal)}
+                                    sub={stayType === "one_day"
+                                        ? `1 Day Stay${pricing.totalUnits > 1 ? ` × ${pricing.totalUnits} units` : ''}`
+                                        : `${pricing.nights} night${pricing.nights > 1 ? 's' : ''}${pricing.totalUnits > 1 ? ` × ${pricing.totalUnits} units` : ''}`}
+                                    bold
+                                />
                                 <PriceRow label="GST" value={fmtCurrency(pricing.gstAmount)} />
                                 {pricing.extraAdultCharge > 0 && <PriceRow label="Extra Adults" value={fmtCurrency(pricing.extraAdultCharge)} />}
                                 {pricing.extraKidsCharge > 0 && <PriceRow label="Extra Kids" value={fmtCurrency(pricing.extraKidsCharge)} />}
-                                {pricing.specialDiscount > 0 && <PriceRow label="Discount" value={`-${fmtCurrency(pricing.specialDiscount)}`} />}
+                                {pricing.specialDiscount > 0 && <PriceRow label="Special Discount" value={`-${fmtCurrency(pricing.specialDiscount)}`} green />}
                                 {pricing.decorationCharge > 0 && <PriceRow label="Celebration Add-on" value={fmtCurrency(pricing.decorationCharge)} />}
+                                {pricing.mudBathCharge > 0 && (
+                                    <PriceRow
+                                        label={`Mud Bath (${(pricing.mudBathPersons || mudBathPersons) === 2 ? '2 ppl' : '1 person'}, 1 hr)`}
+                                        value={fmtCurrency(pricing.mudBathCharge)}
+                                    />
+                                )}
                                 {pricing.petCharge > 0 && <PriceRow label="Pet Charges" value={fmtCurrency(pricing.petCharge)} />}
+                                {pricing.manualDiscount > 0 && (
+                                    <PriceRow label="Manual Discount" value={`-${fmtCurrency(pricing.manualDiscount)}`} green />
+                                )}
+
+                                {/* Manual Discount control right above Grand Total */}
+                                <div className="pt-1">
+                                    {(!showDiscountInput && manualDiscount <= 0) ? (
+                                        <button type="button" onClick={() => setShowDiscountInput(true)}
+                                            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold border-2 border-dashed border-purple-300 text-purple-700 bg-purple-50/50 hover:bg-purple-50 transition-all">
+                                            <Tag size={13} /> Manual Discount
+                                        </button>
+                                    ) : (
+                                        <div className="p-3 rounded-xl border-2 border-dashed border-purple-300 bg-purple-50/50 space-y-2">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[11px] font-bold text-purple-800 flex items-center gap-1">
+                                                    <Tag size={12} /> Manual Discount (₹)
+                                                </label>
+                                                <button type="button" onClick={() => { setManualDiscount(0); setShowDiscountInput(false); }}
+                                                    className="p-0.5 rounded text-purple-500 hover:text-red-600 transition-colors" title="Remove discount">
+                                                    <X size={14} />
+                                                </button>
+                                            </div>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                value={manualDiscount === 0 ? "" : manualDiscount}
+                                                onChange={e => setManualDiscount(Math.max(0, parseInt(e.target.value || "0", 10) || 0))}
+                                                placeholder="Enter discount amount ₹"
+                                                className="w-full border border-purple-200 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-800 bg-white focus:border-purple-400 focus:outline-none"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+
                                 <div className="border-t-2 border-emerald-200 pt-3 mt-3">
                                     <div className="flex justify-between items-center">
                                         <span className="text-base font-black text-slate-800">Grand Total</span>
@@ -608,18 +1110,18 @@ export default function QuotationPage() {
                         ) : (
                             <div className="text-center py-8 text-slate-400">
                                 <CalendarDays size={32} className="mx-auto mb-2 opacity-50" />
-                                <p className="text-sm font-medium">Select property & dates to see pricing</p>
+                                <p className="text-sm font-medium">{oneDayDateError || "Select property & dates to see pricing"}</p>
                             </div>
                         )}
 
                         <div className="mt-6 space-y-3">
                             <button onClick={handleDownloadPDF}
-                                disabled={!pricing || !customerName.trim() || !customerPhone.trim() || pdfLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !customerPhone.trim() || pdfLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Download PDF
                             </button>
                             <button onClick={handleSendWhatsApp}
-                                disabled={!pricing || !customerName.trim() || !customerPhone.trim() || sendLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !customerPhone.trim() || sendLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {sendLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Generate Quote & Send
                             </button>
@@ -659,14 +1161,14 @@ function NumberInput({ label, value, onChange, min, max, icon }: {
     );
 }
 
-function PriceRow({ label, value, sub, bold }: { label: string; value: string; sub?: string; bold?: boolean }) {
+function PriceRow({ label, value, sub, bold, green }: { label: string; value: string; sub?: string; bold?: boolean; green?: boolean }) {
     return (
         <div className="flex justify-between items-start">
             <div>
-                <span className={`text-sm ${bold ? "font-bold text-slate-700" : "text-slate-500"}`}>{label}</span>
+                <span className={`text-sm ${green ? "font-semibold text-emerald-700" : bold ? "font-bold text-slate-700" : "text-slate-500"}`}>{label}</span>
                 {sub && <p className="text-[11px] text-slate-400 font-medium">{sub}</p>}
             </div>
-            <span className={`text-sm ${bold ? "font-bold text-slate-800" : "font-semibold text-slate-700"}`}>{value}</span>
+            <span className={`text-sm ${green ? "font-bold text-emerald-600" : bold ? "font-bold text-slate-800" : "font-semibold text-slate-700"}`}>{value}</span>
         </div>
     );
 }
