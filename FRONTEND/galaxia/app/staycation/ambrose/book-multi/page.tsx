@@ -1945,12 +1945,12 @@ export default function BookMultiPage() {
                             <div className="mb-5 pb-5 border-b border-border-light">
                                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                     <div>
-                                        <span className="text-[10px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Stay Type</span>
-                                        <div className="inline-flex rounded-full bg-soft-gray p-1 border border-border-light">
+                                        <span className="text-[11px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Stay Type</span>
+                                        <div className="inline-flex rounded-full bg-soft-gray p-1.5 border border-border-light">
                                             <button
                                                 type="button"
                                                 onClick={() => setStayType("night")}
-                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                     stayType === "night"
                                                         ? "bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm"
                                                         : "text-text-secondary hover:text-text-primary"
@@ -1961,7 +1961,7 @@ export default function BookMultiPage() {
                                             <button
                                                 type="button"
                                                 onClick={() => setStayType("one_day")}
-                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                     stayType === "one_day"
                                                         ? "bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm"
                                                         : "text-text-secondary hover:text-text-primary"
@@ -1974,12 +1974,12 @@ export default function BookMultiPage() {
 
                                     {showMealPlanPill && (
                                         <div>
-                                            <span className="text-[10px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Meal Plan</span>
-                                            <div className="inline-flex rounded-full bg-soft-gray p-1 border border-border-light">
+                                            <span className="text-[11px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Meal Plan</span>
+                                            <div className="inline-flex rounded-full bg-soft-gray p-1.5 border border-border-light">
                                                 <button
                                                     type="button"
                                                     onClick={() => setDayMealPlan("with_lunch")}
-                                                    className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                         dayMealPlan === "with_lunch"
                                                             ? "bg-emerald-600 text-white shadow-sm"
                                                             : "text-text-secondary hover:text-text-primary"
@@ -1990,7 +1990,7 @@ export default function BookMultiPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setDayMealPlan("without_food")}
-                                                    className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                         dayMealPlan === "without_food"
                                                             ? "bg-slate-800 text-white shadow-sm"
                                                             : "text-text-secondary hover:text-text-primary"

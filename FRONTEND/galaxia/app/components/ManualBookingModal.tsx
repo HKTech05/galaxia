@@ -1869,8 +1869,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     <div className="space-y-4">
                         <h4 className="text-sm font-bold text-slate-800 border-b border-slate-100 pb-2">Booking Info</h4>
                         <div className="space-y-1.5">
-                            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Stay Type</label>
-                            <div className="bg-slate-100 rounded-lg p-1 flex gap-1">
+                            <label className="text-[13px] font-bold text-slate-600 uppercase tracking-wider">Stay Type</label>
+                            <div className="bg-slate-100 rounded-lg p-1.5 flex gap-1.5">
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -1885,7 +1885,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                             return prev;
                                         });
                                     }}
-                                    className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${stayType === 'night' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
+                                    className={`flex-1 py-2.5 text-[13.5px] font-bold rounded-md transition-all ${stayType === 'night' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
                                 >
                                     Night Stay
                                 </button>
@@ -1899,7 +1899,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                             return { ...prev, checkInDate: ciMid, checkOutDate: ciMid };
                                         });
                                     }}
-                                    className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${stayType === 'one_day' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
+                                    className={`flex-1 py-2.5 text-[13.5px] font-bold rounded-md transition-all ${stayType === 'one_day' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
                                 >
                                     1 Day Stay
                                 </button>

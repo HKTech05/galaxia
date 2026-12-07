@@ -1567,18 +1567,18 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 <div className="bg-white border border-border-light rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                         <div>
-                                            <p className="text-[10px] font-inter font-bold uppercase tracking-[0.18em] text-antique-gold">Stay Type</p>
+                                            <p className="text-[11px] font-inter font-bold uppercase tracking-[0.18em] text-antique-gold">Stay Type</p>
                                             <p className="font-inter text-xs text-text-secondary mt-0.5">
                                                 {stayType === 'one_day'
                                                     ? `Same-day getaway (${ONE_DAY_CHECKIN_TIME} – ${ONE_DAY_CHECKOUT_TIME})`
                                                     : `Overnight stay (${property.checkIn} – ${property.checkOut})`}
                                             </p>
                                         </div>
-                                        <div className="inline-flex rounded-full bg-soft-gray/60 p-1 border border-border-light self-start sm:self-auto">
+                                        <div className="inline-flex rounded-full bg-soft-gray/60 p-1.5 border border-border-light self-start sm:self-auto">
                                             <button
                                                 type="button"
                                                 onClick={() => handleStayTypeToggle('night')}
-                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                     stayType === 'night'
                                                         ? 'bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm'
                                                         : 'text-text-secondary hover:text-text-primary'
@@ -1589,7 +1589,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                             <button
                                                 type="button"
                                                 onClick={() => handleStayTypeToggle('one_day')}
-                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                className={`px-[18px] py-2 rounded-full text-[13.5px] font-inter font-semibold transition-all ${
                                                     stayType === 'one_day'
                                                         ? 'bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm'
                                                         : 'text-text-secondary hover:text-text-primary'
