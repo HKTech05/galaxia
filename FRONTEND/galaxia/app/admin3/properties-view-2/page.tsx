@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "../../../lib/api";
 import CustomDatePicker from "../../components/CustomDatePicker";
+import { getStayMetaFromBooking } from "@/lib/stayPricing";
 
 interface Booking {
     id: number;
@@ -49,6 +50,9 @@ interface Booking {
     advanceAmount?: number;
     advanceMethod?: string | null;
     advancePaid?: boolean;
+    addons?: any[] | null;
+    numNights?: number;
+    numCottages?: number;
     upiPayments?: Array<{
         id: number;
         paymentType: string;
@@ -291,8 +295,36 @@ export default function PropertiesView2Page() {
         const assignedBookingIds = new Set<number>();
         const assignedAmaraCounts = new Map<number, number>();
 
+        const matchesForMode = (b: Booking) => {
+            const meta = getStayMetaFromBooking(b);
+            const checkInStr = meta.checkInYmd || (b.checkInDate ? b.checkInDate.slice(0, 10) : "");
+            const checkOutStr = meta.checkOutYmd || (b.checkOutDate ? b.checkOutDate.slice(0, 10) : "");
+            if (modeFilter === "checkin") {
+                if (meta.isOneDayStay) {
+                    return checkInStr === selectedDateStr;
+                }
+                const isCheckoutOnly = checkOutStr === selectedDateStr && checkInStr !== selectedDateStr;
+                return !isCheckoutOnly;
+            } else {
+                return meta.isOneDayStay
+                    ? checkInStr === selectedDateStr
+                    : checkOutStr === selectedDateStr;
+            }
+        };
+
+        const sortCheckoutBookings = (list: Booking[]) => {
+            return [...list].sort((a, b) => {
+                const metaA = getStayMetaFromBooking(a);
+                const metaB = getStayMetaFromBooking(b);
+                if (metaA.isOneDayStay !== metaB.isOneDayStay) {
+                    return metaA.isOneDayStay ? 1 : -1;
+                }
+                return (a.id || 0) - (b.id || 0);
+            });
+        };
+
         // Helper to match bookings for a specific unit
-        const getUnitBooking = (unitName: string, propName: string) => {
+        const getUnitBookings = (unitName: string, propName: string): Booking[] => {
             // Find all bookings matching this property
             const matches = bookings.filter(b => {
                 const bPropName = b.property?.name?.toLowerCase() || "";
@@ -307,78 +339,136 @@ export default function PropertiesView2Page() {
             });
 
             // Filter active bookings based on date filters and modeFilter
-            const activeMatches = matches.filter(b => {
-                if (modeFilter === "checkin") {
-                    const checkInStr = b.checkInDate ? b.checkInDate.slice(0, 10) : "";
-                    const checkOutStr = b.checkOutDate ? b.checkOutDate.slice(0, 10) : "";
-                    const isCheckoutOnly = checkOutStr === selectedDateStr && checkInStr !== selectedDateStr;
-                    return !isCheckoutOnly;
-                } else {
-                    const checkOutStr = b.checkOutDate ? b.checkOutDate.slice(0, 10) : "";
-                    return checkOutStr === selectedDateStr;
-                }
-            });
+            const activeMatches = matches.filter(matchesForMode);
 
             // 1. First Pass: Try to match by explicit assignedUnit
-            const explicitMatch = activeMatches.find(b => {
+            const explicitMatches = activeMatches.filter(b => {
                 if (!b.assignedUnit) return false;
-                const units = b.assignedUnit.split(", ").map(u => u.trim().toLowerCase());
+                const units = b.assignedUnit.split(",").map(u => u.trim().toLowerCase());
                 return units.includes(unitName.toLowerCase());
             });
-            if (explicitMatch) {
-                assignedBookingIds.add(explicitMatch.id);
-                return explicitMatch;
+            explicitMatches.forEach(b => assignedBookingIds.add(b.id));
+
+            if (modeFilter === "checkin") {
+                if (explicitMatches.length > 0) {
+                    return [explicitMatches[0]];
+                }
+
+                // 2. Second Pass: If no explicit match, try to match unassigned bookings
+                // For Ambrose:
+                if (propName.toLowerCase().includes("ambrose")) {
+                    const fallbackMatch = activeMatches.find(b => {
+                        if (b.assignedUnit) return false; // Only match unassigned
+                        if (assignedBookingIds.has(b.id)) return false;
+                        const subName = b.subProperty?.name?.toLowerCase() || "";
+                        return subName === unitName.toLowerCase();
+                    });
+                    if (fallbackMatch) {
+                        assignedBookingIds.add(fallbackMatch.id);
+                        return [fallbackMatch];
+                    }
+                }
+
+                // For Amstel Nest:
+                if (propName.toLowerCase().includes("amstel")) {
+                    if (unitName === "Family Cottage") {
+                        const fallbackMatch = activeMatches.find(b => {
+                            if (b.assignedUnit) return false;
+                            if (assignedBookingIds.has(b.id)) return false;
+                            const subName = b.subProperty?.name?.toLowerCase() || "";
+                            return subName.includes("family");
+                        });
+                        if (fallbackMatch) {
+                            assignedBookingIds.add(fallbackMatch.id);
+                            return [fallbackMatch];
+                        }
+                    } else {
+                        // Standard Cottage (Cottage 1 to 14)
+                        const fallbackMatch = activeMatches.find(b => {
+                            if (b.assignedUnit) return false;
+                            if (assignedBookingIds.has(b.id)) return false;
+                            const subName = b.subProperty?.name?.toLowerCase() || "";
+                            return subName.includes("standard");
+                        });
+                        if (fallbackMatch) {
+                            assignedBookingIds.add(fallbackMatch.id);
+                            return [fallbackMatch];
+                        }
+                    }
+                }
+
+                // For Amara Farms:
+                if (propName.toLowerCase().includes("amara")) {
+                    const isFamilySlot = unitName.toLowerCase().startsWith("family");
+                    const fallbackMatch = activeMatches.find(b => {
+                        if (b.assignedUnit) return false;
+                        const maxSlots = b.numCottages || 1;
+                        const usedSlots = assignedAmaraCounts.get(b.id) || 0;
+                        if (usedSlots >= maxSlots) return false;
+                        const subName = b.subProperty?.name?.toLowerCase() || "";
+                        const subSlug = ((b.subProperty as any)?.slug || "").toLowerCase();
+                        return isFamilySlot
+                            ? (subName.includes("family") || subSlug.includes("amarafamily"))
+                            : (subName.includes("couple") || subSlug.includes("amaracouple"));
+                    });
+                    if (fallbackMatch) {
+                        assignedAmaraCounts.set(fallbackMatch.id, (assignedAmaraCounts.get(fallbackMatch.id) || 0) + 1);
+                        return [fallbackMatch];
+                    }
+                }
+
+                return [];
             }
 
-            // 2. Second Pass: If no explicit match, try to match unassigned bookings
-            // For Ambrose:
+            // Checkout mode: collect ALL checkouts for this unit (Night Stay 10:00 AM first, 1 Day 8:00 PM second)
             if (propName.toLowerCase().includes("ambrose")) {
-                const fallbackMatch = activeMatches.find(b => {
-                    if (b.assignedUnit) return false; // Only match unassigned
+                const fallbackMatches = activeMatches.filter(b => {
+                    if (b.assignedUnit) return false;
                     if (assignedBookingIds.has(b.id)) return false;
                     const subName = b.subProperty?.name?.toLowerCase() || "";
                     return subName === unitName.toLowerCase();
                 });
-                if (fallbackMatch) {
-                    assignedBookingIds.add(fallbackMatch.id);
-                    return fallbackMatch;
-                }
+                fallbackMatches.forEach(b => assignedBookingIds.add(b.id));
+                return sortCheckoutBookings([...explicitMatches, ...fallbackMatches]);
             }
 
-            // For Amstel Nest:
             if (propName.toLowerCase().includes("amstel")) {
                 if (unitName === "Family Cottage") {
-                    const fallbackMatch = activeMatches.find(b => {
+                    const fallbackMatches = activeMatches.filter(b => {
                         if (b.assignedUnit) return false;
                         if (assignedBookingIds.has(b.id)) return false;
                         const subName = b.subProperty?.name?.toLowerCase() || "";
                         return subName.includes("family");
                     });
-                    if (fallbackMatch) {
-                        assignedBookingIds.add(fallbackMatch.id);
-                        return fallbackMatch;
-                    }
-                } else {
-                    // Standard Cottage (Cottage 1 to 14)
-                    const fallbackMatch = activeMatches.find(b => {
-                        if (b.assignedUnit) return false;
-                        if (assignedBookingIds.has(b.id)) return false;
-                        const subName = b.subProperty?.name?.toLowerCase() || "";
-                        return subName.includes("standard");
-                    });
-                    if (fallbackMatch) {
-                        assignedBookingIds.add(fallbackMatch.id);
-                        return fallbackMatch;
-                    }
+                    fallbackMatches.forEach(b => assignedBookingIds.add(b.id));
+                    return sortCheckoutBookings([...explicitMatches, ...fallbackMatches]);
                 }
-            }
 
-            // For Amara Farms:
-            if (propName.toLowerCase().includes("amara")) {
-                const isFamilySlot = unitName.toLowerCase().startsWith("family");
+                if (explicitMatches.length > 0) {
+                    return sortCheckoutBookings(explicitMatches);
+                }
+
                 const fallbackMatch = activeMatches.find(b => {
                     if (b.assignedUnit) return false;
-                    const maxSlots = (b as any).numCottages || 1;
+                    if (assignedBookingIds.has(b.id)) return false;
+                    const subName = b.subProperty?.name?.toLowerCase() || "";
+                    return subName.includes("standard");
+                });
+                if (fallbackMatch) {
+                    assignedBookingIds.add(fallbackMatch.id);
+                    return [fallbackMatch];
+                }
+                return [];
+            }
+
+            if (propName.toLowerCase().includes("amara")) {
+                if (explicitMatches.length > 0) {
+                    return sortCheckoutBookings(explicitMatches);
+                }
+                const isFamilySlot = unitName.toLowerCase().startsWith("family");
+                const matchingAmara = activeMatches.filter(b => {
+                    if (b.assignedUnit) return false;
+                    const maxSlots = b.numCottages || 1;
                     const usedSlots = assignedAmaraCounts.get(b.id) || 0;
                     if (usedSlots >= maxSlots) return false;
                     const subName = b.subProperty?.name?.toLowerCase() || "";
@@ -387,34 +477,49 @@ export default function PropertiesView2Page() {
                         ? (subName.includes("family") || subSlug.includes("amarafamily"))
                         : (subName.includes("couple") || subSlug.includes("amaracouple"));
                 });
-                if (fallbackMatch) {
-                    assignedAmaraCounts.set(fallbackMatch.id, (assignedAmaraCounts.get(fallbackMatch.id) || 0) + 1);
-                    return fallbackMatch;
+                const picked: Booking[] = [];
+                const nightFallback = matchingAmara.find(b => !getStayMetaFromBooking(b).isOneDayStay);
+                if (nightFallback) {
+                    assignedAmaraCounts.set(nightFallback.id, (assignedAmaraCounts.get(nightFallback.id) || 0) + 1);
+                    picked.push(nightFallback);
                 }
+                const oneDayFallback = matchingAmara.find(b => getStayMetaFromBooking(b).isOneDayStay);
+                if (oneDayFallback) {
+                    assignedAmaraCounts.set(oneDayFallback.id, (assignedAmaraCounts.get(oneDayFallback.id) || 0) + 1);
+                    picked.push(oneDayFallback);
+                }
+                return sortCheckoutBookings(picked);
             }
 
-            return null;
+            return sortCheckoutBookings(explicitMatches);
         };
 
         // Helper to match bookings for a standalone property
-        const getStandaloneBooking = (propId: number) => {
-            const matches = bookings.filter(b => b.propertyId === propId && !b.subPropertyId);
-            if (matches.length === 0) return null;
+        const getStandaloneBookings = (propId: number): Booking[] => {
+            const matches = bookings.filter(b => b.propertyId === propId && !b.subPropertyId && matchesForMode(b));
+            if (matches.length === 0) return [];
 
             if (modeFilter === "checkin") {
-                const active = matches.find(b => {
-                    const checkInStr = b.checkInDate ? b.checkInDate.slice(0, 10) : "";
-                    const checkOutStr = b.checkOutDate ? b.checkOutDate.slice(0, 10) : "";
-                    const isCheckoutOnly = checkOutStr === selectedDateStr && checkInStr !== selectedDateStr;
-                    return !isCheckoutOnly;
+                return [matches[0]];
+            }
+            return sortCheckoutBookings(matches);
+        };
+
+        const pushUnitRows = (unitName: string, propertyName: string, matchedBookings: Booking[]) => {
+            if (modeFilter === "checkout") {
+                matchedBookings.forEach(booking => {
+                    rows.push({
+                        unitName,
+                        propertyName,
+                        booking
+                    });
                 });
-                return active || null;
             } else {
-                const checkout = matches.find(b => {
-                    const checkOutStr = b.checkOutDate ? b.checkOutDate.slice(0, 10) : "";
-                    return checkOutStr === selectedDateStr;
+                rows.push({
+                    unitName,
+                    propertyName,
+                    booking: matchedBookings[0] || null
                 });
-                return checkout || null;
             }
         };
 
@@ -427,22 +532,12 @@ export default function PropertiesView2Page() {
                 : defaultAmbroseVillas;
 
             villasToUse.forEach((vName: string) => {
-                const booking = getUnitBooking(vName, "Ambrose");
-                rows.push({
-                    unitName: vName,
-                    propertyName: "Ambrose",
-                    booking
-                });
+                pushUnitRows(vName, "Ambrose", getUnitBookings(vName, "Ambrose"));
             });
 
             // 1b. Amara Farms (only in "all" view)
             ["Couple Room 1", "Couple Room 2", "Family Room 1", "Family Room 2"].forEach((roomLabel) => {
-                const booking = getUnitBooking(roomLabel, "Amara Farms");
-                rows.push({
-                    unitName: roomLabel,
-                    propertyName: "Amara Farms",
-                    booking
-                });
+                pushUnitRows(roomLabel, "Amara Farms", getUnitBookings(roomLabel, "Amara Farms"));
             });
         }
 
@@ -454,12 +549,7 @@ export default function PropertiesView2Page() {
             ];
 
             amstelCottages.forEach((cName: string) => {
-                const booking = getUnitBooking(cName, "Amstel Nest");
-                rows.push({
-                    unitName: cName,
-                    propertyName: "Amstel Nest",
-                    booking
-                });
+                pushUnitRows(cName, "Amstel Nest", getUnitBookings(cName, "Amstel Nest"));
             });
         }
 
@@ -469,12 +559,7 @@ export default function PropertiesView2Page() {
                 const nameLower = (p.name || "").toLowerCase();
                 // Exclude Ambrose, Amstel Nest, Amara Farms, and DD
                 if (!nameLower.includes("ambrose") && !nameLower.includes("amstel") && !nameLower.includes("amara") && !nameLower.includes("diaries") && !nameLower.includes("screen")) {
-                    const booking = getStandaloneBooking(p.id);
-                    rows.push({
-                        unitName: p.name,
-                        propertyName: p.name,
-                        booking
-                    });
+                    pushUnitRows(p.name, p.name, getStandaloneBookings(p.id));
                 }
             });
         }
@@ -502,6 +587,11 @@ export default function PropertiesView2Page() {
     };
 
     const displayRows = getPropertiesRows();
+    const fmtShort = (dateStr: string) => {
+        const ymd = String(dateStr || "").slice(0, 10);
+        const dt = /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? new Date(`${ymd}T12:00:00+05:30`) : new Date(dateStr);
+        return dt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" });
+    };
 
     return (
         <div className="max-w-7xl mx-auto space-y-6" style={{ fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif" }}>
@@ -623,6 +713,7 @@ export default function PropertiesView2Page() {
                             ) : (
                                 displayRows.map((row, idx) => {
                                     const b = row.booking;
+                                    const stayMeta = b ? getStayMetaFromBooking(b, row.unitName) : null;
                                     
                                     // Robust UPI lookups
                                     const advanceUpi = b?.upiPayments?.find(u => u.paymentType === "advance") || b?.upiPayments?.find(u => u.amount === b?.advanceAmount);
@@ -636,7 +727,7 @@ export default function PropertiesView2Page() {
                                     const refundUpiId = refundUpi?.id || b?.refundUpiId || null;
                                     
                                     return (
-                                        <tr key={idx} className={`hover:bg-slate-50/50 transition-colors border-b border-slate-100 ${!b ? "bg-slate-50/20" : ""}`}>
+                                        <tr key={`${row.propertyName}-${row.unitName}-${row.booking?.id ?? "vacant"}-${idx}`} className={`hover:bg-slate-50/50 transition-colors border-b border-slate-100 ${!b ? "bg-slate-50/20" : ""}`}>
                                             {/* Villa Allotted */}
                                             <td className="px-5 py-4 align-middle">
                                                 <span className="font-extrabold text-slate-800 text-sm">{row.unitName}</span>
@@ -650,9 +741,32 @@ export default function PropertiesView2Page() {
                                             {/* Check-in / Check-out Date */}
                                             <td className="px-5 py-4 align-middle">
                                                 {b ? (
-                                                    <div className="text-[11px] font-bold text-slate-600">
-                                                        {new Date(b.checkInDate).toLocaleDateString("en-IN", {day:"2-digit", month:"short"})} - {new Date(b.checkOutDate).toLocaleDateString("en-IN", {day:"2-digit", month:"short"})}
-                                                    </div>
+                                                    stayMeta?.isOneDayStay ? (
+                                                        <div className="space-y-0.5">
+                                                            <div className="text-[11px] font-bold text-slate-700">
+                                                                {fmtShort(b.checkInDate)}
+                                                            </div>
+                                                            <div className="text-[10px] font-bold text-amber-700">
+                                                                1 Day · 11:00 AM – 8:00 PM
+                                                            </div>
+                                                            {modeFilter === "checkout" && (
+                                                                <div className="text-[9px] font-extrabold text-amber-700 uppercase tracking-wide">
+                                                                    8:00 PM Checkout
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-0.5">
+                                                            <div className="text-[11px] font-bold text-slate-600">
+                                                                {new Date(b.checkInDate).toLocaleDateString("en-IN", {day:"2-digit", month:"short"})} - {new Date(b.checkOutDate).toLocaleDateString("en-IN", {day:"2-digit", month:"short"})}
+                                                            </div>
+                                                            {modeFilter === "checkout" && (
+                                                                <div className="text-[9px] font-extrabold text-indigo-600 uppercase tracking-wide">
+                                                                    {stayMeta?.checkOutTime || "10:00 AM"} Checkout
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )
                                                 ) : (
                                                     <span className="text-slate-300 font-semibold text-xs">—</span>
                                                 )}
@@ -664,9 +778,29 @@ export default function PropertiesView2Page() {
                                                     <div>
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             <p className="font-extrabold text-slate-800 text-xs">{b.customerName}</p>
-                                                            {modeFilter === "checkin" && b.checkInDate && b.checkInDate.slice(0, 10) !== selectedDateStr && (
+                                                            {modeFilter === "checkin" && !stayMeta?.isOneDayStay && b.checkInDate && b.checkInDate.slice(0, 10) !== selectedDateStr && (
                                                                 <span className="text-[9px] text-red-600 bg-red-50 border border-red-100 font-extrabold px-1.5 py-0.25 rounded uppercase">
                                                                     Continue
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex items-center gap-1 flex-wrap mt-1">
+                                                            {stayMeta && (
+                                                                <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                                    stayMeta.isOneDayStay
+                                                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                        : "bg-indigo-50 text-indigo-700 border-indigo-100"
+                                                                }`}>
+                                                                    {stayMeta.stayTypeBadge}
+                                                                </span>
+                                                            )}
+                                                            {stayMeta?.showFoodBadge && stayMeta.foodBadge && (
+                                                                <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                                    stayMeta.foodBadge === "With Food"
+                                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                        : "bg-slate-100 text-slate-600 border-slate-200"
+                                                                }`}>
+                                                                    {stayMeta.foodBadge}
                                                                 </span>
                                                             )}
                                                         </div>
@@ -901,7 +1035,16 @@ export default function PropertiesView2Page() {
                                             {/* Status Badge */}
                                             <td className="px-5 py-4 align-middle text-center">
                                                 {b ? (
-                                                    renderStatusBadgeForBooking(b)
+                                                    <div className="flex flex-col items-center gap-1">
+                                                        {renderStatusBadgeForBooking(b)}
+                                                        {modeFilter === "checkout" && stayMeta && (
+                                                            <span className={`text-[9px] font-extrabold uppercase tracking-wide ${
+                                                                stayMeta.isOneDayStay ? "text-amber-700" : "text-indigo-600"
+                                                            }`}>
+                                                                {stayMeta.isOneDayStay ? "8:00 PM Checkout" : `${stayMeta.checkOutTime || "10:00 AM"} Checkout`}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 ) : (
                                                     <span className="inline-flex items-center bg-slate-100 border border-slate-200 text-slate-400 font-extrabold text-[10px] px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                                                         Vacant

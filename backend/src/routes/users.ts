@@ -1,6 +1,7 @@
 import { Router } from "express";
 import prisma from "../lib/prisma";
 import { authMiddleware, requireRole, customerAuthMiddleware, CustomerAuthRequest } from "../middleware/auth";
+import { getStayDisplayInfo } from "../lib/stayDisplayHelpers";
 
 const router = Router();
 
@@ -59,12 +60,14 @@ router.get("/me/bookings", customerAuthMiddleware, async (req: CustomerAuthReque
         }
 
         const stayBookings = rawStayBookings.map(b => {
+            const stayDisplay = getStayDisplayInfo(b);
             let standardizedName = b.property?.name || "Staycation Property";
             if (b.subProperty) {
                 standardizedName = `${b.subProperty.name} (${standardizedName})`;
             }
             return {
                 ...b,
+                stayDisplay,
                 property: b.property ? { ...b.property, name: standardizedName } : b.property
             };
         });
@@ -234,14 +237,22 @@ router.get("/:id/bookings", async (req, res) => {
                 const ci = new Date(b.checkInDate);
                 const co = new Date(b.checkOutDate);
                 const nights = Math.max(1, Math.round((co.getTime() - ci.getTime()) / 86400000));
+                const stayInfo = getStayDisplayInfo(b);
                 return {
                     id: b.bookingRef || `#S-${b.id}`,
                     type: "staycation" as const,
                     location: b.subProperty?.name ? `${b.subProperty.name} (${b.property?.name || ""})` : (b.property?.name || "Staycation"),
                     amount: b.totalAmount,
-                    nights,
+                    nights: stayInfo.isOneDayStay ? 0 : nights,
                     status: b.status,
                     date: b.checkInDate,
+                    addons: b.addons || null,
+                    propertySlug: b.property?.slug || null,
+                    subPropertySlug: b.subProperty?.slug || null,
+                    assignedUnit: b.assignedUnit || null,
+                    isDayStay: stayInfo.isOneDayStay,
+                    durationLabel: stayInfo.durationLabel,
+                    stayDisplay: stayInfo,
                 };
             }),
             ...user.ddBookings.map(b => ({

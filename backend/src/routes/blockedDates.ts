@@ -122,7 +122,13 @@ router.get("/bookings", authMiddleware, async (req: AuthRequest, res) => {
                 checkOutDate: true, 
                 numGuests: true,
                 numKids: true,
-                numCottages: true 
+                numCottages: true,
+                addons: true,
+                assignedUnit: true,
+                numNights: true,
+                status: true,
+                subProperty: { select: { id: true, slug: true, name: true } },
+                property: { select: { id: true, slug: true, name: true } }
             },
         });
 

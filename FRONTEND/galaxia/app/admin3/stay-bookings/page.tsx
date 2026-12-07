@@ -5,6 +5,7 @@ import { Search, Filter, ChevronRight, CheckCircle, XCircle, Clock, AlertCircle,
 
 
 import { api } from "../../../lib/api";
+import { getStayMetaFromBooking, normalizeAddonsList } from "@/lib/stayPricing";
 import CustomDatePicker from "../../components/CustomDatePicker";
 import ManualBookingModal from "../../components/ManualBookingModal";
 
@@ -59,6 +60,13 @@ interface StayBooking {
     specialRequests?: string;
     bookingDate?: string;
     assignedUnit?: string | null;
+    isOneDayStay?: boolean;
+    stayTypeBadge?: "1 Day" | "Night Stay";
+    showFoodBadge?: boolean;
+    foodBadge?: "With Food" | "Without Food" | null;
+    checkInTime?: string;
+    checkOutTime?: string;
+    isBamboosa?: boolean;
 }
 
 const statusColors: Record<string, string> = {
@@ -120,6 +128,53 @@ export default function StayBookingsPage() {
             return;
         }
 
+        const changedKeys = Object.keys(newPartialFields);
+        if (changedKeys.length === 1 && changedKeys[0] === 'securityDeposit') {
+            setEditForm(merged);
+            return;
+        }
+        if (changedKeys.length === 1 && changedKeys[0] === 'balanceAmount') {
+            setEditForm(merged);
+            return;
+        }
+        if (changedKeys.length === 1 && changedKeys[0] === 'advanceAmount') {
+            const total = Number(merged.totalAmount) || 0;
+            const advance = Number(merged.advanceAmount) || 0;
+            setEditForm({
+                ...merged,
+                balanceAmount: Math.max(0, total - advance),
+            });
+            return;
+        }
+
+        if (editBooking?.source === 'collab' && newPartialFields.totalAmount === undefined) {
+            setEditForm({
+                ...merged,
+                basePrice: 0,
+                extraPersonCharge: 0,
+                extraAdultCharge: 0,
+                extraKidsCharge: 0,
+                gstAmount: 0,
+                totalAmount: 0,
+                balanceAmount: 0,
+            });
+            return;
+        }
+
+        const isOneDay = Boolean(editBooking?.isOneDayStay);
+        if (
+            isOneDay &&
+            newPartialFields.basePrice === undefined &&
+            newPartialFields.gstAmount === undefined &&
+            newPartialFields.totalAmount === undefined &&
+            newPartialFields.extraPersonCharge === undefined &&
+            newPartialFields.discountAmount === undefined &&
+            newPartialFields.addons === undefined
+        ) {
+            setEditForm(merged);
+            return;
+        }
+
         // Calculate nights
         const checkIn = new Date(merged.checkInDate + 'T00:00:00');
         const checkOut = new Date(merged.checkOutDate + 'T00:00:00');
@@ -132,10 +187,10 @@ export default function StayBookingsPage() {
         // we should auto-derive the basePrice.
         // Otherwise, we preserve whatever basePrice is currently in the form.
         let basePrice = Number(merged.basePrice) || 0;
-        if (newPartialFields.nightlyRate !== undefined || 
+        if (!isOneDay && (newPartialFields.nightlyRate !== undefined ||
             newPartialFields.checkInDate !== undefined || 
             newPartialFields.checkOutDate !== undefined || 
-            newPartialFields.numCottages !== undefined) {
+            newPartialFields.numCottages !== undefined)) {
             const nightlyRate = Number(merged.nightlyRate) || 0;
             const numCottages = Number(merged.numCottages) || 1;
             basePrice = nightlyRate * nights * numCottages;
@@ -149,12 +204,12 @@ export default function StayBookingsPage() {
         let extraAdultCharge = Number(merged.extraAdultCharge) || 0;
         let extraKidsCharge = Number(merged.extraKidsCharge) || 0;
 
-        if (newPartialFields.numGuests !== undefined || 
+        if (!isOneDay && (newPartialFields.numGuests !== undefined ||
             newPartialFields.numKids !== undefined ||
             newPartialFields.numCottages !== undefined ||
             newPartialFields.subPropertyId !== undefined ||
             newPartialFields.checkInDate !== undefined || 
-            newPartialFields.checkOutDate !== undefined) {
+            newPartialFields.checkOutDate !== undefined)) {
             
             const propertyName = editBooking?.propertyName || "";
             const numGuests = Number(merged.numGuests) || 0;
@@ -228,13 +283,11 @@ export default function StayBookingsPage() {
 
         // Addons Total
         let addonsTotal = 0;
-        if (merged.addons && Array.isArray(merged.addons)) {
-            merged.addons.forEach((addon: any) => {
-                if (addon.price && addon.name !== 'Food Preference') {
-                    addonsTotal += Number(addon.price) || 0;
-                }
-            });
-        }
+        normalizeAddonsList(merged.addons).forEach((addon: any) => {
+            if (addon && addon.price && addon.name !== 'Food Preference' && addon.name !== 'Stay Type' && !addon.transferInfo && !addon.transferredTo) {
+                addonsTotal += Number(addon.price) || 0;
+            }
+        });
 
         const discountAmount = Number(merged.discountAmount) || 0;
         const petCharge = (Number(merged.numPets) || 0) * (editBooking?.propertyName?.includes("Amara") ? 500 : 600);
@@ -243,7 +296,7 @@ export default function StayBookingsPage() {
 
         // GST Amount (Taxes)
         let gstAmount = Number(merged.gstAmount) || 0;
-        if (newPartialFields.gstAmount === undefined) {
+        if (newPartialFields.gstAmount === undefined && !(isOneDay && newPartialFields.totalAmount !== undefined)) {
             gstAmount = Math.round(subtotal * 0.05);
         }
 
@@ -304,49 +357,59 @@ export default function StayBookingsPage() {
             if (datesTo) params.set("endDate", datesTo);
             
             const data = await api.get(`/bookings/staycation?${params.toString()}`);
-            const mapped: StayBooking[] = (Array.isArray(data) ? data : []).map((b: any) => ({
-                id: b.id,
-                bookingRef: b.bookingRef || `ST-${b.id}`,
-                customerName: b.customerName || "Unknown",
-                customerPhone: b.customerPhone || "",
-                customerEmail: b.customerEmail || null,
-                propertyName: b.property?.name || "Unknown",
-                subPropertyName: b.subProperty?.name || null,
-                subPropertyId: b.subPropertyId || null,
-                checkIn: b.checkInDate,
-                checkOut: b.checkOutDate,
-                nights: b.numNights || 1,
-                guests: b.numGuests || 2,
-                kids: b.numKids || 0,
-                pets: b.numPets || 0,
-                numCottages: b.numCottages || 1,
-                totalAmount: b.totalAmount || 0,
-                advanceAmount: b.advanceAmount || 0,
-                balanceAmount: b.balanceAmount || 0,
-                securityDeposit: b.securityDeposit || 0,
-                status: b.status || "confirmed",
-                source: b.source || "website",
-                bookedAt: b.bookedAt || b.createdAt,
-                nightlyRate: b.nightlyRate || 0,
-                basePrice: b.basePrice || 0,
-                extraPersonCharge: b.extraPersonCharge || 0,
-                extraAdultCharge: b.extraAdultCharge || 0,
-                extraKidsCharge: b.extraKidsCharge || 0,
-                gstAmount: b.gstAmount || 0,
-                discountAmount: b.discountAmount || 0,
-                advancePaid: b.advancePaid || false,
-                advanceMethod: b.advanceMethod || null,
-                balanceCollected: b.balanceCollected || false,
-                balanceMethod: b.balanceMethod || null,
-                depositCollected: b.depositCollected || false,
-                depositMethod: b.depositMethod || null,
-                couponCode: b.coupon?.code || null,
-                extraGuests: b.extraGuests || [],
-                addons: b.addons || null,
-                foodBills: b.foodBills || null,
-                assignedUnit: b.assignedUnit || null,
-                isDd: false,
-            }));
+            const mapped: StayBooking[] = (Array.isArray(data) ? data : []).map((b: any) => {
+                const meta = getStayMetaFromBooking(b);
+                return {
+                    id: b.id,
+                    bookingRef: b.bookingRef || `ST-${b.id}`,
+                    customerName: b.customerName || "Unknown",
+                    customerPhone: b.customerPhone || "",
+                    customerEmail: b.customerEmail || null,
+                    propertyName: b.property?.name || "Unknown",
+                    subPropertyName: b.subProperty?.name || null,
+                    subPropertyId: b.subPropertyId || null,
+                    checkIn: b.checkInDate,
+                    checkOut: b.checkOutDate,
+                    nights: meta.isOneDayStay ? 0 : (b.numNights || 1),
+                    guests: b.numGuests || 2,
+                    kids: b.numKids || 0,
+                    pets: b.numPets || 0,
+                    numCottages: b.numCottages || 1,
+                    totalAmount: b.totalAmount || 0,
+                    advanceAmount: b.advanceAmount || 0,
+                    balanceAmount: b.balanceAmount || 0,
+                    securityDeposit: b.securityDeposit || 0,
+                    status: b.status || "confirmed",
+                    source: b.source || "website",
+                    bookedAt: b.bookedAt || b.createdAt,
+                    nightlyRate: b.nightlyRate || 0,
+                    basePrice: b.basePrice || 0,
+                    extraPersonCharge: b.extraPersonCharge || 0,
+                    extraAdultCharge: b.extraAdultCharge || 0,
+                    extraKidsCharge: b.extraKidsCharge || 0,
+                    gstAmount: b.gstAmount || 0,
+                    discountAmount: b.discountAmount || 0,
+                    advancePaid: b.advancePaid || false,
+                    advanceMethod: b.advanceMethod || null,
+                    balanceCollected: b.balanceCollected || false,
+                    balanceMethod: b.balanceMethod || null,
+                    depositCollected: b.depositCollected || false,
+                    depositMethod: b.depositMethod || null,
+                    couponCode: b.coupon?.code || null,
+                    extraGuests: b.extraGuests || [],
+                    addons: b.addons || null,
+                    foodBills: b.foodBills || null,
+                    assignedUnit: b.assignedUnit || null,
+                    isDd: false,
+                    isOneDayStay: meta.isOneDayStay,
+                    stayTypeBadge: meta.stayTypeBadge,
+                    showFoodBadge: meta.showFoodBadge,
+                    foodBadge: meta.foodBadge,
+                    checkInTime: meta.checkInTime,
+                    checkOutTime: meta.checkOutTime,
+                    isBamboosa: meta.isBamboosa,
+                };
+            });
             setBookings(mapped);
         } catch (err) {
             console.error("Failed to fetch stay bookings:", err);
@@ -534,10 +597,10 @@ export default function StayBookingsPage() {
                 b.numCottages,
                 new Date(b.checkInDate + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
                 new Date(b.checkOutDate + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-                b.numNights,
+                b.stayType === "1 Day" || b.checkInDate === b.checkOutDate ? "1 Day" : b.numNights,
                 b.numAdults,
                 b.numChildren,
-                b.foodPreference,
+                b.foodPreference || "",
             ]);
 
             const margin = 14;
@@ -606,7 +669,7 @@ export default function StayBookingsPage() {
                 yPos = 15;
             }
 
-            const s = data.summary;
+            const s = data.summary || {};
 
             doc.setFontSize(13);
             doc.setFont("helvetica", "bold");
@@ -642,59 +705,69 @@ export default function StayBookingsPage() {
             // Ambrose Adults — green tint
             drawCard(row1StartX, yPos, row1CardW, cardH,
                 [230, 250, 235], [160, 210, 170],
-                "AMBROSE ADULTS", String(s.ambrose.adults),
+                "AMBROSE ADULTS", String(s?.ambrose?.adults || 0),
                 [40, 120, 60], [20, 100, 40]
             );
             // Ambrose Kids — lighter green
             drawCard(row1StartX + (row1CardW + gap), yPos, row1CardW, cardH,
                 [240, 255, 240], [180, 220, 180],
-                "AMBROSE KIDS", String(s.ambrose.children),
+                "AMBROSE KIDS", String(s?.ambrose?.children || 0),
                 [60, 130, 70], [30, 110, 40]
             );
             // Amstel Adults — blue tint
             drawCard(row1StartX + (row1CardW + gap) * 2, yPos, row1CardW, cardH,
                 [230, 240, 255], [150, 180, 230],
-                "AMSTEL ADULTS", String(s.amstelNest.adults),
+                "AMSTEL ADULTS", String(s?.amstelNest?.adults || 0),
                 [40, 70, 150], [20, 50, 140]
             );
             // Amstel Kids — lighter blue
             drawCard(row1StartX + (row1CardW + gap) * 3, yPos, row1CardW, cardH,
                 [238, 245, 255], [170, 195, 240],
-                "AMSTEL KIDS", String(s.amstelNest.children),
+                "AMSTEL KIDS", String(s?.amstelNest?.children || 0),
                 [60, 90, 160], [30, 60, 150]
             );
             // Total Guests — dark card
             drawCard(row1StartX + (row1CardW + gap) * 4, yPos, row1CardW, cardH,
                 [35, 40, 65], [35, 40, 65],
-                "TOTAL GUESTS", String(s.grandTotal.total),
+                "TOTAL GUESTS", String(s?.grandTotal?.total || 0),
                 [180, 190, 220], [255, 255, 255]
             );
 
             yPos += cardH + 8;
 
-            // --- Row 2: Check-ins Today, Jain, Regular ---
-            const row2CardW = 60;
-            const row2TotalW = row2CardW * 3 + gap * 2;
+            // --- Row 2: Check-ins Today, Jain, Regular (+ optional Without Food) ---
+            const withoutFoodCount = s?.foodPreference?.withoutFood || 0;
+            const hasWithoutFood = withoutFoodCount > 0;
+            const row2CardW = hasWithoutFood ? 55 : 60;
+            const row2Count = hasWithoutFood ? 4 : 3;
+            const row2TotalW = row2CardW * row2Count + gap * (row2Count - 1);
             const row2StartX = margin + (usableWidth - row2TotalW) / 2;
 
             // Check-ins today — orange tint
             drawCard(row2StartX, yPos, row2CardW, cardH,
                 [255, 243, 230], [245, 200, 150],
-                "CHECK-INS TODAY", String(s.totalCheckIns),
+                "CHECK-INS TODAY", String(s?.totalCheckIns || 0),
                 [180, 100, 20], [200, 80, 0]
             );
             // Jain — warm yellow
             drawCard(row2StartX + row2CardW + gap, yPos, row2CardW, cardH,
                 [255, 248, 230], [230, 200, 140],
-                "JAIN", String(s.foodPreference.jain),
+                "JAIN", String(s?.foodPreference?.jain || 0),
                 [160, 120, 30], [180, 100, 0]
             );
             // Regular — light teal
             drawCard(row2StartX + (row2CardW + gap) * 2, yPos, row2CardW, cardH,
                 [230, 248, 245], [160, 210, 200],
-                "REGULAR (VEG)", String(s.foodPreference.regular),
+                "REGULAR (VEG)", String(s?.foodPreference?.regular || 0),
                 [40, 120, 110], [20, 100, 90]
             );
+            if (hasWithoutFood) {
+                drawCard(row2StartX + (row2CardW + gap) * 3, yPos, row2CardW, cardH,
+                    [241, 245, 249], [203, 213, 225],
+                    "WITHOUT FOOD", String(withoutFoodCount),
+                    [71, 85, 105], [51, 65, 85]
+                );
+            }
 
             // Force .pdf download using File API for maximum browser compatibility
             const fileName = `Galaxia_Daily_Report_${reportDate}_${propLabel.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
@@ -1041,6 +1114,26 @@ export default function StayBookingsPage() {
                                                 {b.subPropertyName && (
                                                     <p className="text-[11px] text-slate-500 mt-0.5">{b.subPropertyName}</p>
                                                 )}
+                                                {!b.isDd && (
+                                                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                            b.isOneDayStay
+                                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                        }`}>
+                                                            {b.stayTypeBadge || (b.isOneDayStay ? "1 Day" : "Night Stay")}
+                                                        </span>
+                                                        {b.showFoodBadge && b.foodBadge && (
+                                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                                b.foodBadge === "With Food"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                                            }`}>
+                                                                {b.foodBadge}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
                                                 {b.assignedUnit && b.assignedUnit !== b.subPropertyName && (
                                                     <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200">
                                                         ✏️ Override: {b.assignedUnit}
@@ -1055,6 +1148,11 @@ export default function StayBookingsPage() {
                                                     <>
                                                         <span className="text-sm font-bold text-slate-800">{formatDate(b.checkIn)}</span>
                                                         <p className="text-[11px] text-indigo-600 font-bold mt-0.5">{b.startHour !== undefined && b.durationHours !== undefined ? formatSlot(b.startHour, b.durationHours) : ""}</p>
+                                                    </>
+                                                ) : b.isOneDayStay ? (
+                                                    <>
+                                                        <span className="text-sm font-bold text-slate-800">{formatDate(b.checkIn)}</span>
+                                                        <p className="text-[11px] text-amber-600 font-bold mt-0.5">1 Day · 11:00 AM – 8:00 PM</p>
                                                     </>
                                                 ) : (
                                                     <>
@@ -1154,6 +1252,26 @@ export default function StayBookingsPage() {
                                         <p className="text-xs text-slate-400 font-medium">Property</p>
                                         <p className="text-sm font-bold text-slate-800">{selectedBooking.propertyName}</p>
                                         {selectedBooking.subPropertyName && <p className="text-xs text-slate-500">{selectedBooking.subPropertyName}</p>}
+                                        {!selectedBooking.isDd && (
+                                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                    selectedBooking.isOneDayStay
+                                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                        : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                }`}>
+                                                    {selectedBooking.stayTypeBadge || (selectedBooking.isOneDayStay ? "1 Day" : "Night Stay")}
+                                                </span>
+                                                {selectedBooking.showFoodBadge && selectedBooking.foodBadge && (
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                        selectedBooking.foodBadge === "With Food"
+                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                            : "bg-slate-100 text-slate-600 border-slate-200"
+                                                    }`}>
+                                                        {selectedBooking.foodBadge}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                     {selectedBooking.isDd ? (
                                         <>
@@ -1164,6 +1282,21 @@ export default function StayBookingsPage() {
                                             <div>
                                                 <p className="text-xs text-slate-400 font-medium">Time Slot</p>
                                                 <p className="text-sm font-bold text-indigo-700">{selectedBooking.startHour !== undefined && selectedBooking.durationHours !== undefined ? formatSlot(selectedBooking.startHour, selectedBooking.durationHours) : "N/A"}</p>
+                                            </div>
+                                        </>
+                                    ) : selectedBooking.isOneDayStay ? (
+                                        <>
+                                            <div>
+                                                <p className="text-xs text-slate-400 font-medium">Check-in</p>
+                                                <p className="text-sm font-bold text-slate-800">{formatDate(selectedBooking.checkIn)} · {selectedBooking.checkInTime || "11:00 AM"}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-xs text-slate-400 font-medium">Check-out</p>
+                                                <p className="text-sm font-bold text-slate-800">{formatDate(selectedBooking.checkIn)} · {selectedBooking.checkOutTime || "8:00 PM"}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-xs text-slate-400 font-medium">Duration</p>
+                                                <p className="text-sm font-bold text-amber-700">1 Day Stay</p>
                                             </div>
                                         </>
                                     ) : (
@@ -1218,42 +1351,42 @@ export default function StayBookingsPage() {
 
                                          let addonsTotal = 0;
                                          const addonRows: React.ReactNode[] = [];
-                                         if (selectedBooking.addons && Array.isArray(selectedBooking.addons)) {
-                                             selectedBooking.addons.forEach((addon: any, i: number) => {
-                                                 if (addon.name === 'Celebration Add-on') {
-                                                     addonsTotal += Number(addon.price || 0);
-                                                     addonRows.push(
-                                                         <div key={`addon-${i}`} className="space-y-1">
-                                                             <div className="flex justify-between text-sm">
-                                                                 <span className="text-amber-700">{addon.name}</span>
-                                                                 <span className="font-bold text-amber-700">{formatPrice(addon.price || 0)}</span>
-                                                             </div>
-                                                             {addon.cakeMessage && <p className="text-xs text-slate-500 mt-0.5 ml-1">Cake: {addon.cakeMessage}</p>}
-                                                             {addon.occasion && <p className="text-xs text-slate-500 ml-1">Occasion: {addon.occasion}</p>}
+                                         const normalizedAddons = normalizeAddonsList(selectedBooking.addons);
+                                         normalizedAddons.forEach((addon: any, i: number) => {
+                                             if (!addon || addon.name === 'Stay Type' || addon.transferInfo || addon.transferredTo) return;
+                                             if (addon.name === 'Celebration Add-on') {
+                                                 addonsTotal += Number(addon.price || 0);
+                                                 addonRows.push(
+                                                     <div key={`addon-${i}`} className="space-y-1">
+                                                         <div className="flex justify-between text-sm">
+                                                             <span className="text-amber-700">{addon.name}</span>
+                                                             <span className="font-bold text-amber-700">{formatPrice(addon.price || 0)}</span>
                                                          </div>
-                                                     );
-                                                } else if (addon.name === 'Mud Bath') {
-                                                    addonsTotal += Number(addon.price || 0);
-                                                    addonRows.push(
-                                                        <div key={`addon-${i}`} className="space-y-1">
-                                                            <div className="flex justify-between text-sm">
-                                                                <span className="text-amber-800 font-medium">Mud Bath ({addon.persons || 1} {Number(addon.persons) === 2 ? 'people' : 'person'}, {addon.duration || '1 hour'})</span>
-                                                                <span className="font-bold text-amber-800">{formatPrice(addon.price || 0)}</span>
-                                                            </div>
+                                                         {addon.cakeMessage && <p className="text-xs text-slate-500 mt-0.5 ml-1">Cake: {addon.cakeMessage}</p>}
+                                                         {addon.occasion && <p className="text-xs text-slate-500 ml-1">Occasion: {addon.occasion}</p>}
+                                                     </div>
+                                                 );
+                                            } else if (addon.name === 'Mud Bath') {
+                                                addonsTotal += Number(addon.price || 0);
+                                                addonRows.push(
+                                                    <div key={`addon-${i}`} className="space-y-1">
+                                                        <div className="flex justify-between text-sm">
+                                                            <span className="text-amber-800 font-medium">Mud Bath ({addon.persons || 1} {Number(addon.persons) === 2 ? 'people' : 'person'}, {addon.duration || '1 hour'})</span>
+                                                            <span className="font-bold text-amber-800">{formatPrice(addon.price || 0)}</span>
                                                         </div>
-                                                    );
-                                                 } else if (addon.name === 'Food Preference') {
-                                                     addonRows.push(
-                                                         <div key={`addon-${i}`} className="flex justify-between text-sm items-center">
-                                                             <span className="text-emerald-700">Food Preference</span>
-                                                             <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${addon.foodType === 'Jain' ? 'bg-orange-100 text-orange-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                                                                 {addon.foodType} (Veg){addon.count !== undefined && addon.count !== null && addon.count > 0 ? ` x ${addon.count}` : ''}
-                                                             </span>
-                                                         </div>
-                                                     );
-                                                 }
-                                             });
-                                         }
+                                                    </div>
+                                                );
+                                             } else if (addon.name === 'Food Preference') {
+                                                 addonRows.push(
+                                                     <div key={`addon-${i}`} className="flex justify-between text-sm items-center">
+                                                         <span className="text-emerald-700">Food Preference</span>
+                                                         <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${addon.foodType === 'Jain' ? 'bg-orange-100 text-orange-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                                             {addon.foodType || 'Regular'} (Veg){addon.count !== undefined && addon.count !== null && addon.count > 0 ? ` x ${addon.count}` : ''}
+                                                         </span>
+                                                     </div>
+                                                 );
+                                             }
+                                         });
 
                                          const taxes = selectedBooking.gstAmount || 0;
 
@@ -1396,9 +1529,10 @@ export default function StayBookingsPage() {
                                     <button
                                         onClick={() => {
                                             const b = selectedBooking;
-                                            const addonsArr = b.addons || [];
-                                            const regAddon = addonsArr.find((a: any) => a.name === 'Food Preference' && a.foodType === 'Regular');
-                                            const jainAddon = addonsArr.find((a: any) => a.name === 'Food Preference' && a.foodType === 'Jain');
+                                            const addonsArr = normalizeAddonsList(b.addons);
+                                            const regAddon = addonsArr.find((a: any) => a?.name === 'Food Preference' && a?.foodType === 'Regular' && a?.count !== undefined && a?.count !== null);
+                                            const jainAddon = addonsArr.find((a: any) => a?.name === 'Food Preference' && a?.foodType === 'Jain' && a?.count !== undefined && a?.count !== null);
+                                            const uncountedFoodPrefs = addonsArr.filter((a: any) => a?.name === 'Food Preference' && (a?.count === undefined || a?.count === null));
 
                                             setEditForm({
                                                 customerName: b.customerName,
@@ -1413,6 +1547,8 @@ export default function StayBookingsPage() {
                                                 nightlyRate: b.nightlyRate,
                                                 basePrice: b.basePrice,
                                                 extraPersonCharge: b.extraPersonCharge,
+                                                extraAdultCharge: b.extraAdultCharge || 0,
+                                                extraKidsCharge: b.extraKidsCharge || 0,
                                                 gstAmount: b.gstAmount,
                                                 discountAmount: b.discountAmount || 0,
                                                 totalAmount: b.totalAmount,
@@ -1431,8 +1567,10 @@ export default function StayBookingsPage() {
                                                 occasion: b.occasion || '',
                                                 cakeMessage: b.cakeMessage || '',
                                                 specialRequests: b.specialRequests || '',
-                                                foodRegular: regAddon ? regAddon.count : 0,
-                                                foodJain: jainAddon ? jainAddon.count : 0,
+                                                foodRegular: regAddon ? Number(regAddon.count) || 0 : 0,
+                                                foodJain: jainAddon ? Number(jainAddon.count) || 0 : 0,
+                                                uncountedFoodPrefs,
+                                                foodCountsEdited: false,
                                                 subPropertyId: b.subPropertyId || '',
                                             });
                                             setEditBooking(b);
@@ -1763,6 +1901,8 @@ export default function StayBookingsPage() {
                                             className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white">
                                             <option value="website">Website</option>
                                             <option value="reception">{editBooking.isDd ? "Reception" : "Manual"}</option>
+                                            <option value="admin">Manual (Admin)</option>
+                                            <option value="collab">Collab</option>
                                             <option value="admin-bulk">Admin Bulk</option>
                                         </select>
                                     </div>
@@ -1808,13 +1948,18 @@ export default function StayBookingsPage() {
                             {editBooking && !editBooking.isDd && (
                                 <div>
                                     <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Food Preferences</h4>
+                                    {editForm.uncountedFoodPrefs?.length > 0 && !editForm.foodCountsEdited && (
+                                        <p className="text-[11px] font-medium text-emerald-700 mb-2">
+                                            Guest preference: {editForm.uncountedFoodPrefs.map((fp: any) => fp?.foodType || 'Regular').join(', ')} (preserved unless counts are entered below)
+                                        </p>
+                                    )}
                                     <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                                         <div>
                                             <label className="text-[10px] font-bold text-slate-500 uppercase">Regular Count</label>
                                             <input type="number" min={0} value={editForm.foodRegular ?? 0}
                                                 onChange={e => {
                                                     const val = parseInt(e.target.value) || 0;
-                                                    setEditForm({ ...editForm, foodRegular: val });
+                                                    setEditForm({ ...editForm, foodRegular: val, foodCountsEdited: true });
                                                 }}
                                                 className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white text-slate-800" />
                                         </div>
@@ -1823,7 +1968,7 @@ export default function StayBookingsPage() {
                                             <input type="number" min={0} value={editForm.foodJain ?? 0}
                                                 onChange={e => {
                                                     const val = parseInt(e.target.value) || 0;
-                                                    setEditForm({ ...editForm, foodJain: val });
+                                                    setEditForm({ ...editForm, foodJain: val, foodCountsEdited: true });
                                                 }}
                                                 className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-white text-slate-800" />
                                         </div>
@@ -1835,58 +1980,93 @@ export default function StayBookingsPage() {
                             {!editBooking.isDd && (
                                 <div>
                                     <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Add-ons</h4>
-                                    {editForm.addons && editForm.addons.length > 0 ? (
+                                    {(() => {
+                                        const stayTypeAddon = Array.isArray(editForm.addons)
+                                            ? [...editForm.addons].reverse().find((a: any) => a && (a.name === 'Stay Type' || typeof a.stayType === 'string'))
+                                            : null;
+                                        const isOneDay = stayTypeAddon?.stayType === 'one_day' || stayTypeAddon?.stayMode === 'one_day' || editBooking.isOneDayStay;
+                                        if (!isOneDay) return null;
+                                        const mealLabel = editBooking.isBamboosa
+                                            ? 'Bamboosa · Meals Included'
+                                            : editBooking.showFoodBadge && editBooking.foodBadge
+                                            ? editBooking.foodBadge
+                                            : stayTypeAddon?.mealPlan === 'with_lunch'
+                                            ? 'With Food'
+                                            : stayTypeAddon?.mealPlan === 'without_food'
+                                            ? 'Without Food'
+                                            : null;
+                                        const timings = `${stayTypeAddon?.checkInTime || editBooking.checkInTime || '11:00 AM'} – ${stayTypeAddon?.checkOutTime || editBooking.checkOutTime || '8:00 PM'}`;
+                                        return (
+                                            <div className="mb-2 inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">
+                                                <span>1 Day Stay</span>
+                                                <span>·</span>
+                                                <span>{timings}</span>
+                                                {mealLabel && (
+                                                    <>
+                                                        <span>·</span>
+                                                        <span>{mealLabel}</span>
+                                                    </>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
+                                    {Array.isArray(editForm.addons) && editForm.addons.some((addon: any) => addon && addon.name !== 'Stay Type' && addon.name !== 'Food Preference' && !addon.transferInfo && !addon.transferredTo) ? (
                                         <div className="space-y-2">
-                                            {editForm.addons.map((addon: any, idx: number) => (
-                                                <div key={idx} className="p-3 bg-purple-50 border border-purple-100 rounded-lg">
-                                                    <div className="flex items-center justify-between mb-2">
-                                                        <span className="text-xs font-bold text-purple-700">{addon.name || 'Add-on'}</span>
-                                                        <button onClick={() => { const a = [...editForm.addons]; a.splice(idx, 1); updateStayFormAndRecalculate({ addons: a }); }}
-                                                            className="text-red-400 hover:text-red-600 transition-colors"><X size={14} /></button>
+                                            {editForm.addons.map((addon: any, idx: number) => {
+                                                if (!addon || addon.name === 'Stay Type' || addon.name === 'Food Preference' || addon.transferInfo || addon.transferredTo) {
+                                                    return null;
+                                                }
+                                                return (
+                                                    <div key={idx} className="p-3 bg-purple-50 border border-purple-100 rounded-lg">
+                                                        <div className="flex items-center justify-between mb-2">
+                                                            <span className="text-xs font-bold text-purple-700">{addon.name || 'Add-on'}</span>
+                                                            <button onClick={() => { const a = (editForm.addons || []).filter((item: any) => item !== addon); updateStayFormAndRecalculate({ addons: a }); }}
+                                                                className="text-red-400 hover:text-red-600 transition-colors"><X size={14} /></button>
+                                                        </div>
+                                                        {addon.name === 'Celebration Add-on' && (
+                                                            <div className="grid grid-cols-3 gap-2">
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-purple-500 uppercase">Price</label>
+                                                                    <input type="number" value={addon.price || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], price: parseInt(e.target.value) || 0}; updateStayFormAndRecalculate({ addons: a }); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-purple-500 uppercase">Occasion</label>
+                                                                    <input type="text" value={addon.occasion || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], occasion: e.target.value}; setEditForm({...editForm, addons: a}); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-purple-500 uppercase">Cake Msg</label>
+                                                                    <input type="text" value={addon.cakeMessage || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], cakeMessage: e.target.value}; setEditForm({...editForm, addons: a}); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                        {addon.name === 'Mud Bath' && (
+                                                            <div className="grid grid-cols-3 gap-2">
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-amber-800 uppercase">Price</label>
+                                                                    <input type="number" value={addon.price || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], price: parseInt(e.target.value) || 0}; updateStayFormAndRecalculate({ addons: a }); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium" />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-amber-800 uppercase">Persons</label>
+                                                                    <select value={addon.persons || 1} onChange={e => { const a = [...editForm.addons]; const p = parseInt(e.target.value) || 1; a[idx] = {...a[idx], persons: p, price: p === 2 ? 2000 : 1500}; updateStayFormAndRecalculate({ addons: a }); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium bg-white">
+                                                                        <option value={1}>1 person (₹1500)</option>
+                                                                        <option value={2}>2 people (₹2000)</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="text-[9px] font-bold text-amber-800 uppercase">Duration</label>
+                                                                    <input type="text" value={addon.duration || '1 hour'} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], duration: e.target.value}; setEditForm({...editForm, addons: a}); }}
+                                                                        className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium" />
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                    {addon.name === 'Celebration Add-on' && (
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-purple-500 uppercase">Price</label>
-                                                                <input type="number" value={addon.price || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], price: parseInt(e.target.value) || 0}; updateStayFormAndRecalculate({ addons: a }); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-purple-500 uppercase">Occasion</label>
-                                                                <input type="text" value={addon.occasion || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], occasion: e.target.value}; setEditForm({...editForm, addons: a}); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-purple-500 uppercase">Cake Msg</label>
-                                                                <input type="text" value={addon.cakeMessage || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], cakeMessage: e.target.value}; setEditForm({...editForm, addons: a}); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-purple-200 rounded text-xs font-medium" />
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                    {addon.name === 'Mud Bath' && (
-                                                        <div className="grid grid-cols-3 gap-2">
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-amber-800 uppercase">Price</label>
-                                                                <input type="number" value={addon.price || ''} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], price: parseInt(e.target.value) || 0}; updateStayFormAndRecalculate({ addons: a }); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium" />
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-amber-800 uppercase">Persons</label>
-                                                                <select value={addon.persons || 1} onChange={e => { const a = [...editForm.addons]; const p = parseInt(e.target.value) || 1; a[idx] = {...a[idx], persons: p, price: p === 2 ? 2000 : 1500}; updateStayFormAndRecalculate({ addons: a }); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium bg-white">
-                                                                    <option value={1}>1 person (₹1500)</option>
-                                                                    <option value={2}>2 people (₹2000)</option>
-                                                                </select>
-                                                            </div>
-                                                            <div>
-                                                                <label className="text-[9px] font-bold text-amber-800 uppercase">Duration</label>
-                                                                <input type="text" value={addon.duration || '1 hour'} onChange={e => { const a = [...editForm.addons]; a[idx] = {...a[idx], duration: e.target.value}; setEditForm({...editForm, addons: a}); }}
-                                                                    className="w-full mt-0.5 px-2 py-1.5 border border-amber-300 rounded text-xs font-medium" />
-                                                            </div>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                );
+                                            })}
                                         </div>
                                     ) : (
                                         <p className="text-xs text-slate-400 italic">No add-ons</p>
@@ -1936,14 +2116,22 @@ export default function StayBookingsPage() {
                                             });
                                         } else {
                                             // Staycation booking edit
-                                            const finalAddons = [
-                                                ...(editForm.addons || []).filter((a: any) => a.name !== 'Food Preference'),
-                                            ];
+                                            const baseAddons = normalizeAddonsList(editForm.addons).filter(
+                                                (a: any) => a && a.name !== 'Food Preference'
+                                            );
+                                            const finalAddons = [...baseAddons];
                                             if (editForm.foodRegular > 0) {
                                                 finalAddons.push({ name: 'Food Preference', foodType: 'Regular', count: editForm.foodRegular });
                                             }
                                             if (editForm.foodJain > 0) {
                                                 finalAddons.push({ name: 'Food Preference', foodType: 'Jain', count: editForm.foodJain });
+                                            }
+                                            if (!editForm.foodCountsEdited && Array.isArray(editForm.uncountedFoodPrefs) && editForm.uncountedFoodPrefs.length > 0) {
+                                                editForm.uncountedFoodPrefs.forEach((fp: any) => {
+                                                    if (!finalAddons.some((a: any) => a?.name === 'Food Preference' && a?.foodType === fp?.foodType)) {
+                                                        finalAddons.push(fp);
+                                                    }
+                                                });
                                             }
 
                                             await api.patch(`/bookings/staycation/${editBooking.id}`, {
@@ -2337,9 +2525,15 @@ function StaycationCancelModal({
                                     <span className="text-[10px] font-bold uppercase tracking-wider">Check-in / Check-out</span>
                                 </div>
                                 <p className="text-xs font-bold text-slate-800">
-                                    {formatDate(booking.checkIn)} → {formatDate(booking.checkOut)}
+                                    {booking.isOneDayStay
+                                        ? `${formatDate(booking.checkIn)} (11:00 AM – 8:00 PM)`
+                                        : `${formatDate(booking.checkIn)} → ${formatDate(booking.checkOut)}`}
                                 </p>
-                                <p className="text-[10px] text-indigo-600 font-semibold mt-0.5">{booking.nights} Night{booking.nights > 1 ? 's' : ''} · {booking.propertyName}</p>
+                                <p className="text-[10px] text-indigo-600 font-semibold mt-0.5">
+                                    {booking.isOneDayStay
+                                        ? '1 Day Stay'
+                                        : `${booking.nights} Night${booking.nights > 1 ? 's' : ''}`} · {booking.propertyName}
+                                </p>
                             </div>
                             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                                 <div className="flex items-center gap-2 text-slate-500 mb-1">

@@ -12,6 +12,23 @@ import { initiateRazorpayPayment } from "../../../../lib/razorpay";
 import PhoneAuthModal from "../../../components/PhoneAuthModal";
 import { useBookedDates } from "../../../hooks/useBookedDates";
 import { Ticket } from "lucide-react";
+import {
+    StayMode,
+    DayMealPlan,
+    OneDayLivePricingInput,
+    ONE_DAY_CHECKIN_TIME,
+    ONE_DAY_CHECKOUT_TIME,
+    ONE_DAY_BANNER_TITLE,
+    ONE_DAY_WRITEUP,
+    formatYmdLocal,
+    addDaysToYmd,
+    isSaturdayYmd,
+    isBamboosaIdentifier,
+    supportsDayMealPlanToggle,
+    buildStayTypeAddon,
+    getOneDayRates,
+    calculateOneDayGuestsBreakdown,
+} from "@/lib/stayPricing";
 
 interface BookingClientProps {
     property: PropertyData;
@@ -203,8 +220,12 @@ export default function BookingClient({ property }: BookingClientProps) {
     // Celebration Add-on (all properties) + Food Preference (Ambrose/Amstel Nest)
     const isAmbrose = property.id === 'ambrose' || property.id.startsWith('ambrose/');
     const isAmstelNest = property.id.startsWith('amstel-nest/');
+    const isAmstelNestAny = property.id === 'amstel-nest' || property.id.startsWith('amstel-nest/');
     const isAmaraFarms = property.id === 'amara-farms' || property.id.startsWith('amara-farms/');
     const PET_CHARGE = isAmaraFarms ? 500 : 600; // ₹500/pet at Amara Farms, ₹600 elsewhere
+    const [stayType, setStayType] = useState<StayMode>('night');
+    const [dayMealPlan, setDayMealPlan] = useState<DayMealPlan>('with_lunch');
+    const [oneDayAlert, setOneDayAlert] = useState<string>('');
 
     // Form state
     const [formData, setFormData] = useState({
@@ -447,6 +468,13 @@ export default function BookingClient({ property }: BookingClientProps) {
     })();
 
     const isSingleRoom = !property.subProperties || property.subProperties.length === 0 || property.id.includes('/');
+    const showMealPlanPill = isSingleRoom
+        ? supportsDayMealPlanToggle(property.id, property.id.includes('/') ? property.id.split('/')[1] : null)
+        : (isAmstelNestAny || (isAmbrose && (!selectedRoom || !isBamboosaIdentifier(selectedRoom.id, selectedRoom.name))));
+    const isBamboosaRoom = isBamboosaIdentifier(property.id, selectedRoom?.id, selectedRoom?.name);
+    const showFoodAndMenuStep2 = stayType === 'one_day'
+        ? (isBamboosaRoom || ((isAmbrose || isAmstelNestAny) && dayMealPlan === 'with_lunch'))
+        : (isAmbrose || isAmstelNest);
 
     // Check if selected date range overlaps with any booked dates (mirrors DateSelectionBar logic)
     const hasBookedDateConflict = (() => {
@@ -549,6 +577,89 @@ export default function BookingClient({ property }: BookingClientProps) {
     const formatPrice = (price: number) => `₹ ${price.toLocaleString('en-IN')}`;
     const formatDateShort = (d: Date) => `${d.getDate()} ${MONTH_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 
+    // Extract live DB prime override dates only from backendData once loaded (static fallback only while !backendData)
+    const getRoomDbOverrides = (roomId?: string, roomName?: string): Record<string, number> => {
+        if (!backendData) {
+            if (roomId) {
+                const staticSub = (property.subProperties || []).find((s: any) => s.id === roomId);
+                return { ...(property.pricing.dateOverrides || {}), ...(staticSub?.pricing?.dateOverrides || {}) };
+            }
+            return property.pricing.dateOverrides || {};
+        }
+        const merged: Record<string, number> = { ...(backendData.pricing?.dateOverrides || {}) };
+        if (property.id.includes('/')) {
+            const villaSlug = property.id.split('/').pop();
+            const dbSub = (backendData.subProperties || []).find(
+                (sp: any) => sp.slug === villaSlug || sp.name?.toUpperCase() === property.name?.toUpperCase()
+            );
+            if (dbSub && backendData.subPropertyPricing?.[dbSub.id]?.dateOverrides) {
+                Object.assign(merged, backendData.subPropertyPricing[dbSub.id].dateOverrides);
+            }
+        } else if (roomId) {
+            const subSlug = roomId.split('/').pop() || roomId;
+            const dbSub = (backendData.subProperties || []).find(
+                (sp: any) => sp.slug === subSlug || sp.name?.toUpperCase() === (roomName || '').toUpperCase()
+            );
+            const subId = dbSub?.id || dbSubPropertyMap[roomId] || dbSubPropertyMap[subSlug];
+            if (subId && backendData.subPropertyPricing?.[subId]?.dateOverrides) {
+                Object.assign(merged, backendData.subPropertyPricing[subId].dateOverrides);
+            }
+        }
+        return merged;
+    };
+
+    const oneDayPrimeMap: Record<string, number> = (() => {
+        if (!backendData) {
+            if (isSingleRoom || selectedRoom) {
+                return getRoomDbOverrides(selectedRoom?.id, selectedRoom?.name);
+            }
+            const merged: Record<string, number> = { ...(property.pricing.dateOverrides || {}) };
+            for (const sub of property.subProperties || []) {
+                if (sub.pricing?.dateOverrides) Object.assign(merged, sub.pricing.dateOverrides);
+            }
+            return merged;
+        }
+        if (isSingleRoom || selectedRoom) {
+            return getRoomDbOverrides(selectedRoom?.id, selectedRoom?.name);
+        }
+        const merged: Record<string, number> = { ...(backendData.pricing?.dateOverrides || {}) };
+        for (const sp of backendData.subProperties || []) {
+            if (sp.isActive === false) continue;
+            const spOv = backendData.subPropertyPricing?.[sp.id]?.dateOverrides;
+            if (spOv) Object.assign(merged, spOv);
+        }
+        return merged;
+    })();
+    const oneDayPrimeDatesSet = new Set<string>(Object.keys(oneDayPrimeMap));
+    const oneDayPrimeDatesKey = Array.from(oneDayPrimeDatesSet).sort().join(',');
+
+    const getLivePricingForRoom = (roomObj?: { id?: string; name?: string; weekdayPrice?: string; weekendPrice?: string } | null): OneDayLivePricingInput => {
+        const targetId = roomObj?.id || (property.id.includes('/') ? property.id.split('/').pop() : property.id);
+        const subSlug = targetId?.includes('/') ? targetId.split('/').pop() : targetId;
+        let spP: any = null;
+        if (property.id.includes('/') && backendData?.subPropertyPricing && backendData?.subProperties) {
+            const dbSub = backendData.subProperties.find((sp: any) => sp.slug === subSlug || sp.name?.toUpperCase() === property.name?.toUpperCase());
+            spP = dbSub ? backendData.subPropertyPricing[dbSub.id] : null;
+        } else if (subSlug && backendData?.subProperties && backendData?.subPropertyPricing) {
+            const dbSub = backendData.subProperties.find((sp: any) => sp.slug === subSlug || sp.name?.toUpperCase() === (roomObj?.name || '').toUpperCase());
+            const sId = dbSub?.id || (targetId ? dbSubPropertyMap[targetId] : undefined) || (subSlug ? dbSubPropertyMap[subSlug] : undefined);
+            spP = sId ? backendData.subPropertyPricing[sId] : null;
+        }
+        const pricingSrc = spP || (!property.id.includes('/') && !roomObj?.id?.includes('/') ? backendData?.pricing : null);
+        const wdNum = parseInt(String(pricingSrc?.weekday?.price ?? roomObj?.weekdayPrice ?? property.pricing.weekday.price ?? '0').replace(/,/g, ''), 10) || 0;
+        const weNum = parseInt(String(pricingSrc?.weekend?.price ?? roomObj?.weekendPrice ?? property.pricing.weekend.price ?? '0').replace(/,/g, ''), 10) || 0;
+        const eaRaw = pricingSrc?.weekday?.extraAdult ?? pricingSrc?.weekend?.extraAdult ?? backendData?.pricing?.weekday?.extraAdult ?? backendData?.pricing?.weekend?.extraAdult;
+        const kpRaw = pricingSrc?.weekday?.kidsPrice ?? pricingSrc?.weekend?.kidsPrice ?? backendData?.pricing?.weekday?.kidsPrice ?? backendData?.pricing?.weekend?.kidsPrice;
+        const eaNum = eaRaw !== undefined && eaRaw !== null ? Number(eaRaw) : (parseInt(String(property.pricing.extraAdult || '0').replace(/,/g, ''), 10) || 0);
+        const kpNum = kpRaw !== undefined && kpRaw !== null ? Number(kpRaw) : (parseInt(String(property.pricing.kidsCharge || '0').replace(/,/g, ''), 10) || 0);
+        return {
+            weekday: wdNum > 0 ? wdNum : undefined,
+            weekend: weNum > 0 ? weNum : undefined,
+            extraAdult: eaNum > 0 ? eaNum : undefined,
+            kidsPrice: kpNum > 0 ? kpNum : undefined,
+        };
+    };
+
     // Returns the personsLabel to display for a room, considering date override if check-in date has one
     const getDisplayPersons = (room: any) => {
         if (checkInDate) {
@@ -557,6 +668,20 @@ export default function BookingClient({ property }: BookingClientProps) {
             if (ovDet?.personsLabel) return ovDet.personsLabel;
         }
         return room.persons || '2 guests';
+    };
+
+    const getDisplayCardPersons = (room: any) => {
+        if (stayType === 'one_day' && !isAmaraFarms) {
+            const r = getOneDayRates({
+                propertySlug: property.id,
+                subSlug: room.id,
+                dayOfWeek: 1,
+                mealPlan: dayMealPlan,
+                livePricing: getLivePricingForRoom(room),
+            });
+            return `${r.baseGuests} guests${r.includesMeals ? ' with lunch' : ''}`;
+        }
+        return getDisplayPersons(room);
     };
 
     // Extra person charges — prefer sub-property DB values, then parent DB, then static config
@@ -718,11 +843,95 @@ export default function BookingClient({ property }: BookingClientProps) {
         return { adultTotal, kidsTotal, firstNightAdultRate, minBase, billableAdults, billableKids, freeKidSlots };
     })();
 
+    // 1-Day Stay pricing calculations (Night Stay block above stays 100% untouched)
+    const amaraOneDayPricing = (() => {
+        if (!isAmaraFarms) return null;
+        const minBase = (isAmaraFamily ? 4 : 2) * unitCount;
+        const billableAdults = Math.max(minBase, adults);
+        const freeKidSlots = Math.max(0, minBase - adults);
+        const billableKids = Math.max(0, kids - freeKidSlots);
+        const d = checkInDate ? new Date(checkInDate) : new Date();
+        const dateStr = formatYmdLocal(d);
+        const day = d.getDay();
+        const isWe = day === 0 || day === 5 || day === 6;
+        const ovDet = amaraRates.ovDetails?.[dateStr];
+        const minPerRoom = isAmaraFamily ? 4 : 2;
+        const dayAdultRate = ovDet
+            ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minPerRoom) / minPerRoom))
+            : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
+        const dayKidRate = ovDet?.kidsPrice > 0 ? ovDet.kidsPrice : amaraRates.kidRate;
+        const adultTotal = billableAdults * dayAdultRate;
+        const kidsTotal = billableKids * dayKidRate;
+        return { adultTotal, kidsTotal, firstNightAdultRate: dayAdultRate, minBase, billableAdults, billableKids, freeKidSlots };
+    })();
+
+    const oneDayActiveRoom = selectedRoom || roomOptions[0];
+    const oneDayUnits = isAmstelNestAny ? unitCount : 1;
+    const oneDayRates = getOneDayRates({
+        propertySlug: property.id,
+        subSlug: oneDayActiveRoom?.id,
+        dayOfWeek: (checkInDate || new Date()).getDay(),
+        mealPlan: dayMealPlan,
+        livePricing: getLivePricingForRoom(oneDayActiveRoom),
+    });
+    const oneDayGuestsBreakdown = calculateOneDayGuestsBreakdown({
+        adults,
+        kids,
+        baseGuestsPerUnit: oneDayRates.baseGuests,
+        unitCount: oneDayUnits,
+        poolUnitsForBase: isAmstelNestAny,
+        extraAdultRate: oneDayRates.extraAdultPrice,
+        kidsRate: oneDayRates.kidsPrice,
+    });
+    const oneDayRoomPrice = checkInDate ? (oneDayRates.basePrice * oneDayUnits) : 0;
+    const oneDayExtraAdult = checkInDate ? oneDayGuestsBreakdown.adultCharge : 0;
+    const oneDayExtraKids = isAmaraFarms && amaraOneDayPricing
+        ? amaraOneDayPricing.kidsTotal
+        : (checkInDate ? oneDayGuestsBreakdown.kidsCharge : 0);
+    const oneDayExtraAdultsCount = Math.max(0, adults - oneDayGuestsBreakdown.includedGuests);
+    const oneDayFreeKidsSlots = Math.max(0, oneDayGuestsBreakdown.includedGuests - adults);
+    const oneDayExtraKidsCount = Math.max(0, kids - oneDayFreeKidsSlots);
+    const activeAmaraStayPricing = stayType === 'one_day' ? amaraOneDayPricing : amaraStayPricing;
+
+    const oneDayCalendarPrices = (() => {
+        if (isAmaraFarms) {
+            const targetIsFam = isAmaraFamily || (oneDayActiveRoom?.id || '').includes('amarafamily');
+            const minPerRoom = targetIsFam ? 4 : 2;
+            return {
+                weekdayPrice: String(amaraRates.wdAdult * minPerRoom),
+                weekendPrice: String(amaraRates.weAdult * minPerRoom),
+            };
+        }
+        const wd = getOneDayRates({
+            propertySlug: property.id,
+            subSlug: oneDayActiveRoom?.id,
+            dayOfWeek: 1,
+            mealPlan: dayMealPlan,
+            livePricing: getLivePricingForRoom(oneDayActiveRoom),
+        });
+        const we = getOneDayRates({
+            propertySlug: property.id,
+            subSlug: oneDayActiveRoom?.id,
+            dayOfWeek: 0,
+            mealPlan: dayMealPlan,
+            livePricing: getLivePricingForRoom(oneDayActiveRoom),
+        });
+        return {
+            weekdayPrice: String(wd.basePrice),
+            weekendPrice: String(we.basePrice),
+        };
+    })();
+
     // Taxes and Fees calculated on base price (before coupon)
-    const effectiveRoomPrice = isAmaraFarms && amaraStayPricing ? amaraStayPricing.adultTotal : roomPrice;
-    const effectiveExtraCharges = isAmaraFarms && amaraStayPricing ? amaraStayPricing.kidsTotal : extraCharges;
+    const effectiveRoomPrice = stayType === 'one_day'
+        ? (isAmaraFarms && amaraOneDayPricing ? amaraOneDayPricing.adultTotal : oneDayRoomPrice)
+        : (isAmaraFarms && amaraStayPricing ? amaraStayPricing.adultTotal : roomPrice);
+    const effectiveExtraCharges = stayType === 'one_day'
+        ? (isAmaraFarms && amaraOneDayPricing ? amaraOneDayPricing.kidsTotal : (oneDayExtraAdult + oneDayExtraKids))
+        : (isAmaraFarms && amaraStayPricing ? amaraStayPricing.kidsTotal : extraCharges);
+    const activeSpecialDiscount = stayType === 'one_day' ? 0 : specialDiscount;
     const effectiveSubtotal = effectiveRoomPrice + effectiveExtraCharges + petCharges;
-    const basePriceForTax = effectiveSubtotal - specialDiscount;
+    const basePriceForTax = effectiveSubtotal - activeSpecialDiscount;
     const taxesAndFees = Math.round(basePriceForTax * property.gstPercent / 100);
     const preDiscountTotal = basePriceForTax + taxesAndFees;
 
@@ -763,6 +972,24 @@ export default function BookingClient({ property }: BookingClientProps) {
         if (isMaintenance) {
             alert("This property is currently under maintenance and not accepting bookings.");
             return;
+        }
+
+        if (stayType === 'one_day' && checkInDate) {
+            const ciYmd = formatYmdLocal(checkInDate);
+            const roomOverrides = getRoomDbOverrides(room.id, room.name);
+            if (isSaturdayYmd(ciYmd) || oneDayPrimeDatesSet.has(ciYmd) || Boolean(roomOverrides[ciYmd])) {
+                setCheckInDate(null);
+                setCheckOutDate(null);
+                setNights(0);
+                setNightlyRate(0);
+                setAvailabilityWarning('');
+                if (typeof window !== 'undefined') {
+                    localStorage.removeItem('galaxia_search_checkin');
+                    localStorage.removeItem('galaxia_search_checkout');
+                }
+                setOneDayAlert("1-Day Stay is not available on Saturdays or prime override dates. Please select another date.");
+                return;
+            }
         }
 
         let currentWeekdayPrice = room.weekdayPrice;
@@ -828,7 +1055,23 @@ export default function BookingClient({ property }: BookingClientProps) {
             weekendPersonsLabel: room.weekendPersons || currentPersonsLabel,
             saturdayPersonsLabel: room.saturdayPersons || room.weekendPersons || currentPersonsLabel,
         });
-        setNightlyRate(initialPrice);
+        if (stayType === 'one_day') {
+            const roomIsAmaraFam = (room.id || '').includes('amarafamily') || (property.id || '').includes('amarafamily');
+            const ciDay = (checkInDate || new Date()).getDay();
+            const isWeDay = ciDay === 0 || ciDay === 5 || ciDay === 6;
+            const oneDaySelectRate = isAmaraFarms
+                ? ((isWeDay ? amaraRates.weAdult : amaraRates.wdAdult) * (roomIsAmaraFam ? 4 : 2) * unitCount)
+                : getOneDayRates({
+                    propertySlug: property.id,
+                    subSlug: room.id,
+                    dayOfWeek: ciDay,
+                    mealPlan: dayMealPlan,
+                    livePricing: getLivePricingForRoom(room),
+                }).basePrice;
+            setNightlyRate(oneDaySelectRate);
+        } else {
+            setNightlyRate(initialPrice);
+        }
         if (!nights) setNights(1);
         if (isAmaraFarms) {
             const roomIsFam = (room.id || '').includes('amarafamily') || (property.id || '').includes('amarafamily');
@@ -872,6 +1115,35 @@ export default function BookingClient({ property }: BookingClientProps) {
     };
 
     const handleDatesChange = (checkIn: Date | null, checkOut: Date | null, rate: number, n: number) => {
+        if (stayType === 'one_day' && checkIn) {
+            const ciYmd = formatYmdLocal(checkIn);
+            if (isSaturdayYmd(ciYmd) || oneDayPrimeDatesSet.has(ciYmd)) {
+                setCheckInDate(null);
+                setCheckOutDate(null);
+                setNightlyRate(0);
+                setNights(0);
+                setAvailabilityWarning('');
+                if (typeof window !== 'undefined') {
+                    localStorage.removeItem('galaxia_search_checkin');
+                    localStorage.removeItem('galaxia_search_checkout');
+                }
+                setOneDayAlert("1-Day Stay is not available on Saturdays or prime override dates. Please select another date.");
+                return;
+            }
+            setOneDayAlert('');
+            const nextDay = new Date(`${addDaysToYmd(ciYmd, 1)}T12:00:00`);
+            setCheckInDate(checkIn);
+            setCheckOutDate(nextDay);
+            setNightlyRate(rate);
+            setNights(1);
+            if ((isAmstelNest || isAmaraFarms) && unitCount > 1) {
+                checkUnitAvailability(checkIn, nextDay, unitCount);
+            } else {
+                setAvailabilityWarning('');
+            }
+            return;
+        }
+
         setCheckInDate(checkIn);
         setCheckOutDate(checkOut);
         setNightlyRate(rate);
@@ -921,13 +1193,86 @@ export default function BookingClient({ property }: BookingClientProps) {
         } catch {}
     }, [dbPropertyId, dbSubPropertyMap, selectedRoom]);
 
+    // Validate & clamp selected dates whenever switching to 1-Day Stay or receiving live prime overrides
+    useEffect(() => {
+        if (stayType !== 'one_day' || !checkInDate) return;
+        const ciYmd = formatYmdLocal(checkInDate);
+        if (isSaturdayYmd(ciYmd) || oneDayPrimeDatesSet.has(ciYmd)) {
+            setCheckInDate(null);
+            setCheckOutDate(null);
+            setNights(0);
+            setNightlyRate(0);
+            setAvailabilityWarning('');
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('galaxia_search_checkin');
+                localStorage.removeItem('galaxia_search_checkout');
+            }
+            setOneDayAlert("1-Day Stay is not available on Saturdays or prime override dates. Please select another date.");
+            return;
+        }
+        const expectedCoYmd = addDaysToYmd(ciYmd, 1);
+        const currentCoYmd = checkOutDate ? formatYmdLocal(checkOutDate) : '';
+        if (currentCoYmd !== expectedCoYmd || nights !== 1) {
+            const nextCo = new Date(`${expectedCoYmd}T12:00:00`);
+            setCheckOutDate(nextCo);
+            setNights(1);
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('galaxia_search_checkout');
+            }
+            if ((isAmstelNest || isAmaraFarms) && unitCount > 1) {
+                checkUnitAvailability(checkInDate, nextCo, unitCount);
+            }
+        }
+    }, [stayType, checkInDate, checkOutDate, nights, oneDayPrimeDatesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const handleStayTypeToggle = (nextMode: StayMode) => {
+        if (nextMode === stayType) return;
+        setStayType(nextMode);
+        if (nextMode === 'night') {
+            setOneDayAlert('');
+            return;
+        }
+        if (!checkInDate) {
+            setOneDayAlert('');
+            return;
+        }
+        const ciYmd = formatYmdLocal(checkInDate);
+        if (isSaturdayYmd(ciYmd) || oneDayPrimeDatesSet.has(ciYmd)) {
+            setCheckInDate(null);
+            setCheckOutDate(null);
+            setNights(0);
+            setNightlyRate(0);
+            setAvailabilityWarning('');
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('galaxia_search_checkin');
+                localStorage.removeItem('galaxia_search_checkout');
+            }
+            setOneDayAlert("1-Day Stay is not available on Saturdays or prime override dates. Please select another date.");
+            return;
+        }
+        setOneDayAlert('');
+        const expectedCoYmd = addDaysToYmd(ciYmd, 1);
+        const currentCoYmd = checkOutDate ? formatYmdLocal(checkOutDate) : '';
+        if (currentCoYmd !== expectedCoYmd || nights !== 1) {
+            const nextCo = new Date(`${expectedCoYmd}T12:00:00`);
+            setCheckOutDate(nextCo);
+            setNights(1);
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('galaxia_search_checkout');
+            }
+            if ((isAmstelNest || isAmaraFarms) && unitCount > 1) {
+                checkUnitAvailability(checkInDate, nextCo, unitCount);
+            }
+        }
+    };
+
     const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.agreedToTerms) {
             alert("Please agree to the Privacy Policy and Terms & Conditions");
             return;
         }
-        if ((isAmbrose || isAmstelNest) && !formData.agreedToMenu) {
+        if (showFoodAndMenuStep2 && !formData.agreedToMenu) {
             alert("Please agree to the menu policy");
             return;
         }
@@ -939,7 +1284,7 @@ export default function BookingClient({ property }: BookingClientProps) {
             alert("Please upload a valid file size (Max 2MB)");
             return;
         }
-        if ((isAmbrose || isAmstelNest) && !foodType) {
+        if (showFoodAndMenuStep2 && !foodType) {
             alert("Please select a food preference (Jain or Regular)");
             return;
         }
@@ -990,6 +1335,19 @@ export default function BookingClient({ property }: BookingClientProps) {
         if (cleanPhone.length !== 10) {
             setBookingError("Please enter a valid 10-digit mobile number.");
             return;
+        }
+
+        if (stayType === 'one_day') {
+            if (!checkInDate) {
+                setBookingError("Please select a valid date for your 1-Day Stay.");
+                return;
+            }
+            const ciYmd = formatYmdLocal(checkInDate);
+            const roomOverrides = getRoomDbOverrides(selectedRoom?.id, selectedRoom?.name);
+            if (isSaturdayYmd(ciYmd) || oneDayPrimeDatesSet.has(ciYmd) || Boolean(roomOverrides[ciYmd])) {
+                setBookingError("1-Day Stay is not available on Saturdays or prime override dates. Please go back and select another date.");
+                return;
+            }
         }
 
         setIsSubmitting(true);
@@ -1046,7 +1404,13 @@ export default function BookingClient({ property }: BookingClientProps) {
             const bookingAddons: any[] = [];
             if (celebrationAddon) bookingAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, description: 'Cake, balloons, and a banner for a warm ambiance', cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
             if (mudBathAddon) bookingAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
-            if (isAmbrose || isAmstelNest) bookingAddons.push({ name: 'Food Preference', foodType });
+            if (showFoodAndMenuStep2) bookingAddons.push({ name: 'Food Preference', foodType });
+            if (stayType === 'one_day') bookingAddons.push(buildStayTypeAddon(dayMealPlan, isBamboosaRoom));
+
+            const payloadCheckInDate = checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined;
+            const payloadCheckOutDate = stayType === 'one_day'
+                ? (payloadCheckInDate ? addDaysToYmd(payloadCheckInDate, 1) : undefined)
+                : (checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined);
 
             // Build booking payload BEFORE payment so it can be stored for webhook safety-net
             const bookingPayload = {
@@ -1059,13 +1423,20 @@ export default function BookingClient({ property }: BookingClientProps) {
                 numKids: kids,
                 numPets: pets,
                 numCottages: (isAmstelNest || isAmaraFarms) ? unitCount : 1,
-                checkInDate: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined,
-                checkOutDate: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined,
-                nightlyRate: isAmaraFarms ? Math.round(effectiveRoomPrice / Math.max(1, nights)) : nightlyRate,
+                checkInDate: payloadCheckInDate,
+                checkOutDate: payloadCheckOutDate,
+                ...(stayType === 'one_day' ? { stayType: 'one_day' as const } : {}),
+                nightlyRate: stayType === 'one_day'
+                    ? effectiveRoomPrice
+                    : (isAmaraFarms ? Math.round(effectiveRoomPrice / Math.max(1, nights)) : nightlyRate),
                 basePrice: effectiveRoomPrice,
-                extraPersonCharge: effectiveExtraCharges,
-                extraAdultCharge: isAmaraFarms ? 0 : extraAdultTotal * nights,
-                extraKidsCharge: isAmaraFarms ? effectiveExtraCharges : kidsTotal * nights,
+                extraPersonCharge: stayType === 'one_day' ? 0 : effectiveExtraCharges,
+                extraAdultCharge: stayType === 'one_day'
+                    ? (isAmaraFarms ? 0 : oneDayExtraAdult)
+                    : (isAmaraFarms ? 0 : extraAdultTotal * nights),
+                extraKidsCharge: stayType === 'one_day'
+                    ? oneDayExtraKids
+                    : (isAmaraFarms ? effectiveExtraCharges : kidsTotal * nights),
                 gstAmount: taxesAndFees,
                 totalAmount,
                 advanceAmount: payNow,
@@ -1076,7 +1447,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                 bookedVia,
                 couponCode: appliedCoupon?.code || null,
                 discountAmount: discountAmount || 0,
-                specialDiscount: specialDiscount || 0,
+                specialDiscount: activeSpecialDiscount || 0,
                 addons: bookingAddons.length > 0 ? bookingAddons : null,
             };
 
@@ -1093,8 +1464,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                     notes: {
                         bookingType: "staycation",
                         property: property.name,
-                        checkIn: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : '',
-                        checkOut: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : '',
+                        checkIn: payloadCheckInDate || '',
+                        checkOut: payloadCheckOutDate || '',
                     },
                     bookingPayload, // NEW: Stored by backend for webhook safety-net
                 });
@@ -1155,7 +1526,7 @@ export default function BookingClient({ property }: BookingClientProps) {
     return (
         <>
         {/* Scrolling Announcement Bar — Ambrose & Amstel Nest only */}
-        {(isAmbrose || isAmstelNest) && (
+        {showFoodAndMenuStep2 && (
             <div style={{ background: '#dc2626', color: '#fff', overflow: 'hidden', whiteSpace: 'nowrap', padding: '8px 0', fontSize: '13px', fontWeight: 600, letterSpacing: '0.3px', position: 'relative', zIndex: 10 }}>
                 <div style={{ display: 'inline-block', animation: 'marquee 20s linear infinite' }}>
                     ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp; ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp; ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
@@ -1191,7 +1562,101 @@ export default function BookingClient({ property }: BookingClientProps) {
                     <div className={`flex-1 w-full ${isSingleRoom && currentStep === 1 ? 'lg:max-w-full' : 'lg:max-w-[700px]'}`}>
 
                         {/* STEP 1: SELECT ROOM */}
-                        {currentStep === 1 && (
+                        {currentStep === 1 && (() => {
+                            const stayModeSelectorCard = (
+                                <div className="bg-white border border-border-light rounded-xl p-4 sm:p-5 shadow-sm space-y-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <p className="text-[10px] font-inter font-bold uppercase tracking-[0.18em] text-antique-gold">Stay Type</p>
+                                            <p className="font-inter text-xs text-text-secondary mt-0.5">
+                                                {stayType === 'one_day'
+                                                    ? `Same-day getaway (${ONE_DAY_CHECKIN_TIME} – ${ONE_DAY_CHECKOUT_TIME})`
+                                                    : `Overnight stay (${property.checkIn} – ${property.checkOut})`}
+                                            </p>
+                                        </div>
+                                        <div className="inline-flex rounded-full bg-soft-gray/60 p-1 border border-border-light self-start sm:self-auto">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleStayTypeToggle('night')}
+                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    stayType === 'night'
+                                                        ? 'bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm'
+                                                        : 'text-text-secondary hover:text-text-primary'
+                                                }`}
+                                            >
+                                                Night Stay
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleStayTypeToggle('one_day')}
+                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    stayType === 'one_day'
+                                                        ? 'bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm'
+                                                        : 'text-text-secondary hover:text-text-primary'
+                                                }`}
+                                            >
+                                                1 Day Stay
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {stayType === 'one_day' && (
+                                        <div className="pt-3 border-t border-border-light space-y-3">
+                                            <div className="rounded-lg bg-[#faf6ee] border border-antique-gold/30 p-3.5">
+                                                <p className="font-cinzel text-xs sm:text-sm font-semibold text-dark-gold uppercase tracking-wide">
+                                                    {ONE_DAY_BANNER_TITLE}
+                                                </p>
+                                                <p className="font-inter text-xs text-text-secondary mt-1 leading-relaxed">
+                                                    {ONE_DAY_WRITEUP}
+                                                </p>
+                                            </div>
+
+                                            {showMealPlanPill && (
+                                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-1">
+                                                    <div>
+                                                        <p className="text-[10px] font-inter font-semibold uppercase tracking-wider text-text-muted">Meal Plan (1 Day Stay)</p>
+                                                        <p className="font-inter text-[11px] text-text-secondary">
+                                                            {dayMealPlan === 'with_lunch' ? 'Includes pure-veg lunch' : 'Stay only · no meals included'}
+                                                        </p>
+                                                    </div>
+                                                    <div className="inline-flex rounded-full bg-soft-gray/60 p-1 border border-border-light self-start sm:self-auto">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDayMealPlan('with_lunch')}
+                                                            className={`px-3.5 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                                dayMealPlan === 'with_lunch'
+                                                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                                                    : 'text-text-secondary hover:text-text-primary'
+                                                            }`}
+                                                        >
+                                                            With Food
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDayMealPlan('without_food')}
+                                                            className={`px-3.5 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                                dayMealPlan === 'without_food'
+                                                                    ? 'bg-[#2A2A2A] text-white shadow-sm'
+                                                                    : 'text-text-secondary hover:text-text-primary'
+                                                            }`}
+                                                        >
+                                                            Without Food
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {oneDayAlert && (
+                                                <div className="flex items-start justify-between gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-inter text-amber-800">
+                                                    <span>{oneDayAlert}</span>
+                                                    <button type="button" onClick={() => setOneDayAlert('')} className="text-amber-700 hover:text-amber-900 font-semibold shrink-0">✕</button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                            return (
                             <div className="space-y-6">
 
                                 {/* ─── SINGLE-ROOM PROPERTY: Wider redesigned layout ─── */}
@@ -1218,14 +1683,40 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 <div className="p-5 sm:p-6">
                                                     <p className="font-inter text-sm text-text-secondary leading-relaxed mb-4">{room.description}</p>
                                                     <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs font-inter text-text-secondary pb-4 border-b border-border-light">
-                                                        <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg> {getDisplayPersons(room)}</div>
+                                                        <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg> {getDisplayCardPersons(room)}</div>
                                                         <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> {room.details[0]}</div>
                                                     </div>
                                                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4">
                                                         <div className="flex items-end gap-1.5">
                                                             <p className="text-[10px] font-inter text-text-muted uppercase tracking-wider">Starting from</p>
-                                                            <span className="font-cinzel text-xl font-semibold text-text-primary">{isAmaraFarms ? `₹${amaraRates.wdAdult.toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
-                                                            <span className="text-[10px] font-inter text-text-muted mb-0.5">{isAmaraFarms ? `/ Person (Mon–Thu) · ₹${amaraRates.weAdult.toLocaleString('en-IN')} pp (Fri–Sun)` : "/ Night"}</span>
+                                                            {stayType === 'one_day' ? (() => {
+                                                                if (isAmaraFarms) {
+                                                                    return (
+                                                                        <>
+                                                                            <span className="font-cinzel text-xl font-semibold text-text-primary">{`₹${amaraRates.wdAdult.toLocaleString('en-IN')}`}</span>
+                                                                            <span className="text-[10px] font-inter text-text-muted mb-0.5">{`/ Person · 1 Day (Mon–Thu) · ₹${amaraRates.weAdult.toLocaleString('en-IN')} pp (Fri, Sun)`}</span>
+                                                                        </>
+                                                                    );
+                                                                }
+                                                                const cardRates = getOneDayRates({
+                                                                    propertySlug: property.id,
+                                                                    subSlug: room.id,
+                                                                    dayOfWeek: 1,
+                                                                    mealPlan: dayMealPlan,
+                                                                    livePricing: getLivePricingForRoom(room),
+                                                                });
+                                                                return (
+                                                                    <>
+                                                                        <span className="font-cinzel text-xl font-semibold text-text-primary">{formatPrice(cardRates.basePrice)}</span>
+                                                                        <span className="text-[10px] font-inter text-text-muted mb-0.5">{cardRates.isBamboosa ? "Incl. Lunch · 1 Day" : "1 Day"}</span>
+                                                                    </>
+                                                                );
+                                                            })() : (
+                                                                <>
+                                                                    <span className="font-cinzel text-xl font-semibold text-text-primary">{isAmaraFarms ? `₹${amaraRates.wdAdult.toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
+                                                                    <span className="text-[10px] font-inter text-text-muted mb-0.5">{isAmaraFarms ? `/ Person (Mon–Thu) · ₹${amaraRates.weAdult.toLocaleString('en-IN')} pp (Fri–Sun)` : "/ Night"}</span>
+                                                                </>
+                                                            )}
                                                         </div>
                                                         <ul className="flex flex-wrap gap-2">
                                                             {room.details.slice(0, 3).map((d: string, i: number) => (
@@ -1237,6 +1728,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            {stayModeSelectorCard}
 
                                             {/* Amara Farms: 1 or 2 Rooms Selector in Single Booking */}
                                             {isAmaraFarms && (() => {
@@ -1299,29 +1792,45 @@ export default function BookingClient({ property }: BookingClientProps) {
 
                                             {/* Inline Date Selection + Calendar + Your Stay for single-room */}
                                             <DateSelectionBar
-                                                checkIn={checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined}
-                                                checkOut={checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined}
+                                                checkIn={checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : (stayType === 'one_day' ? "" : undefined)}
+                                                checkOut={checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : (stayType === 'one_day' ? "" : undefined)}
                                                 disabledDates={bookedDatesForPicker.size > 0 ? bookedDatesForPicker : undefined}
+                                                oneDayMode={stayType === 'one_day'}
+                                                disableSaturdays={stayType === 'one_day'}
+                                                unavailableDates={stayType === 'one_day' ? oneDayPrimeDatesSet : undefined}
                                                 onDatesChange={(ci, co) => {
                                                     const ciDate = new Date(ci + 'T12:00:00');
                                                     const coDate = new Date(co + 'T12:00:00');
                                                     handleDatesChange(ciDate, coDate, 0, Math.ceil((coDate.getTime() - ciDate.getTime()) / (1000*60*60*24)));
                                                 }}
-                                                onCheckoutCleared={() => { setCheckOutDate(null); setNights(0); }}
+                                                onCheckoutCleared={() => {
+                                                    if (stayType === 'one_day') {
+                                                        setCheckInDate(null);
+                                                        setCheckOutDate(null);
+                                                        setNights(0);
+                                                        setNightlyRate(0);
+                                                    } else {
+                                                        setCheckOutDate(null);
+                                                        setNights(0);
+                                                    }
+                                                }}
                                             />
                                             <AvailabilityCalendar
                                                 propertyId={dbPropertyId}
                                                 subPropertyId={property.id.includes('/') ? (dbSubPropertyMap[property.id.split('/').pop() || ''] || null) : null}
-                                                weekdayPrice={room.weekdayPrice || property.pricing.weekday.price}
-                                                weekendPrice={room.weekendPrice || property.pricing.weekend.price}
+                                                weekdayPrice={stayType === 'one_day' ? oneDayCalendarPrices.weekdayPrice : (room.weekdayPrice || property.pricing.weekday.price)}
+                                                weekendPrice={stayType === 'one_day' ? oneDayCalendarPrices.weekendPrice : (room.weekendPrice || property.pricing.weekend.price)}
                                                 saturdayPrice={room.saturdayPrice || property.pricing.saturday?.price}
                                                 primeDatePrice={room.primeDatePrice || property.pricing.primeDates || ""}
-                                                dateOverrides={room.dateOverrides || property.pricing.dateOverrides || {}}
+                                                dateOverrides={stayType === 'one_day' ? oneDayPrimeMap : (room.dateOverrides || property.pricing.dateOverrides || {})}
                                                 initialCheckIn={checkInDate}
                                                 initialCheckOut={checkOutDate}
                                                 isDisabled={isMaintenance}
                                                 totalUnits={isAmaraFarms ? 2 : undefined}
                                                 requestedUnits={isAmaraFarms ? unitCount : 1}
+                                                oneDayMode={stayType === 'one_day'}
+                                                disableSaturdays={stayType === 'one_day'}
+                                                unavailableDates={stayType === 'one_day' ? oneDayPrimeDatesSet : undefined}
                                                 compact
                                             />
 
@@ -1333,7 +1842,42 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 <div className="p-5 border-b border-border-light">
                                                     <p className="font-inter text-xs uppercase tracking-widest text-text-muted mb-2">{room.theme}</p>
                                                     <p className="font-inter text-xs text-text-primary leading-relaxed pb-3 border-b border-border-light mb-3 italic">{room.name}{unitCount > 1 ? ` × ${unitCount}` : ''}</p>
-                                                    {(() => {
+                                                    {stayType === 'one_day' ? (
+                                                        !checkInDate ? (
+                                                            <div className="flex justify-between items-center">
+                                                                <span className="font-inter text-xl text-text-primary">
+                                                                    {isAmaraFarms
+                                                                        ? `₹${(amaraRates.wdAdult * amaraMinGuests).toLocaleString('en-IN')}`
+                                                                        : formatPrice(getOneDayRates({ propertySlug: property.id, subSlug: room.id, dayOfWeek: 1, mealPlan: dayMealPlan, livePricing: getLivePricingForRoom(room) }).basePrice)}
+                                                                </span>
+                                                                <span className="font-inter text-[10px] text-text-muted">
+                                                                    {isAmaraFarms
+                                                                        ? `/ 1 Day (min ${amaraMinGuests} guests)`
+                                                                        : (isBamboosaIdentifier(property.id, room.id, room.name)
+                                                                            ? 'Incl. Lunch · 1 Day'
+                                                                            : `1 Day${showMealPlanPill ? ` · ${dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food'}` : ''}`)}
+                                                                </span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="space-y-1.5">
+                                                                <div className="flex justify-between items-center gap-2">
+                                                                    <span className="font-inter text-xs text-text-muted">
+                                                                        {formatDateShort(checkInDate)} · {ONE_DAY_CHECKIN_TIME} – {ONE_DAY_CHECKOUT_TIME}
+                                                                    </span>
+                                                                    <span className="font-inter text-sm text-text-primary font-medium shrink-0">
+                                                                        {formatPrice(effectiveRoomPrice)}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="font-inter text-[11px] text-text-secondary">
+                                                                    1 Day Stay{isBamboosaIdentifier(property.id, room.id, room.name)
+                                                                        ? ' · Incl. Lunch'
+                                                                        : showMealPlanPill
+                                                                            ? ` · ${dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food'}`
+                                                                            : ''}
+                                                                </p>
+                                                            </div>
+                                                        )
+                                                    ) : (() => {
                                                         if (!checkInDate || nights <= 0) return (
                                                             <div className="flex justify-between items-center">
                                                                 <span className="font-inter text-xl text-text-primary">{isAmaraFarms ? `₹${(amaraRates.wdAdult * amaraMinGuests).toLocaleString('en-IN')}` : formatPrice(room.price)}</span>
@@ -1412,6 +1956,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 {/* ─── MULTI-ROOM PROPERTY: Existing card layout ─── */}
                                 {!isSingleRoom && (
                                     <>
+                                        {stayModeSelectorCard}
                                         <h2 className="font-inter text-sm font-semibold text-text-primary mb-4">{isAmstelNest ? 'Select your cottage type' : 'Rooms for your search'}</h2>
                                         {roomOptions.map((room: any) => (
                                             <div key={room.id} className="mb-6">
@@ -1422,7 +1967,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                     <div className="relative w-full sm:w-[280px] h-[200px] sm:h-auto shrink-0 bg-soft-gray border-b sm:border-b-0 sm:border-r border-border-light">
                                                         <Image src={room.image} alt={room.name} fill className="object-cover" />
                                                         <div className="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md px-3 py-2 border-t border-border-light/50 flex flex-wrap gap-x-4 gap-y-1 text-xs font-inter text-text-secondary">
-                                                            <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg> {getDisplayPersons(room)}</div>
+                                                            <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg> {getDisplayCardPersons(room)}</div>
                                                             <div className="flex items-center gap-1.5"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> {room.details[0]}</div>
                                                         </div>
                                                     </div>
@@ -1438,14 +1983,42 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                         <div className="mt-6 flex flex-col items-end border-t border-border-light pt-4 border-dashed">
                                                             <p className="text-[10px] font-inter text-text-muted uppercase tracking-wider mb-1">Exclusive Rate</p>
                                                             <div className="flex items-end gap-1 mb-3">
-                                                                <span className="font-cinzel text-lg font-semibold text-text-primary">{formatPrice(room.price)}</span>
-                                                                <span className="text-[10px] font-inter text-text-muted mb-1">/ Night{isAmstelNest && unitCount > 1 ? ` × ${unitCount}` : ''}</span>
+                                                                {stayType === 'one_day' ? (() => {
+                                                                    if (isAmaraFarms) {
+                                                                        return (
+                                                                            <>
+                                                                                <span className="font-cinzel text-lg font-semibold text-text-primary">{formatPrice(room.price)}</span>
+                                                                                <span className="text-[10px] font-inter text-text-muted mb-1">1 Day</span>
+                                                                            </>
+                                                                        );
+                                                                    }
+                                                                    const cardRates = getOneDayRates({
+                                                                        propertySlug: property.id,
+                                                                        subSlug: room.id,
+                                                                        dayOfWeek: checkInDate ? checkInDate.getDay() : 1,
+                                                                        mealPlan: dayMealPlan,
+                                                                        livePricing: getLivePricingForRoom(room),
+                                                                    });
+                                                                    return (
+                                                                        <>
+                                                                            <span className="font-cinzel text-lg font-semibold text-text-primary">{formatPrice(cardRates.basePrice)}</span>
+                                                                            <span className="text-[10px] font-inter text-text-muted mb-1">
+                                                                                {cardRates.isBamboosa ? "Incl. Lunch · 1 Day" : `1 Day${isAmstelNest && unitCount > 1 ? ` × ${unitCount}` : ''}`}
+                                                                            </span>
+                                                                        </>
+                                                                    );
+                                                                })() : (
+                                                                    <>
+                                                                        <span className="font-cinzel text-lg font-semibold text-text-primary">{formatPrice(room.price)}</span>
+                                                                        <span className="text-[10px] font-inter text-text-muted mb-1">/ Night{isAmstelNest && unitCount > 1 ? ` × ${unitCount}` : ''}</span>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                             <button
                                                                 onClick={() => handleRoomSelect(room)}
-                                                                disabled={!checkInDate || !checkOutDate || nights <= 0}
+                                                                disabled={!checkInDate || !checkOutDate || nights <= 0 || (stayType === 'one_day' && hasBookedDateConflict)}
                                                                 className={`px-8 py-2 border font-inter text-xs tracking-wider uppercase transition-all w-32 ${
-                                                                    checkInDate && checkOutDate && nights > 0
+                                                                    checkInDate && checkOutDate && nights > 0 && !(stayType === 'one_day' && hasBookedDateConflict)
                                                                         ? 'border-antique-gold text-antique-gold hover:bg-antique-gold hover:text-white'
                                                                         : 'border-slate-200 text-slate-300 cursor-not-allowed'
                                                                 }`}
@@ -1463,7 +2036,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                     </>
                                 )}
                             </div>
-                        )}
+                            );
+                        })()}
 
                         {/* STEP 2: PERSONAL DETAILS */}
                         {currentStep === 2 && showLoginPrompt && (
@@ -1660,7 +2234,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         <p className="font-inter text-[10px] text-text-muted mb-4">
                                             {isAmaraFarms
                                                 ? `Select 1–${maxAdultsCap} adults · Max ${maxGuests} guests (up to ${maxKidsCap} kids) · Billing minimum ${amaraMinGuests} person${amaraMinGuests > 1 ? 's' : ''}`
-                                                : `Base price includes up to ${baseIncludedPersons} persons. Max ${maxGuests} guests total (up to ${maxAdultsCap} adults, ${maxKidsCap} kids).`}
+                                                : `Base price includes up to ${stayType === 'one_day' ? oneDayGuestsBreakdown.includedGuests : baseIncludedPersons} persons. Max ${maxGuests} guests total (up to ${maxAdultsCap} adults, ${maxKidsCap} kids).`}
                                         </p>
                                         <div className="flex flex-wrap gap-6">
                                             <div className="flex items-center gap-3">
@@ -1689,28 +2263,37 @@ export default function BookingClient({ property }: BookingClientProps) {
                                         {totalGuests >= maxGuests && (
                                             <p className="mt-2 text-[10px] font-inter text-amber-600 font-medium">Maximum {maxGuests} guests reached.</p>
                                         )}
-                                        {isAmaraFarms && amaraStayPricing && (
+                                        {isAmaraFarms && activeAmaraStayPricing && (
                                             <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
                                                 <p>
                                                     {adults < amaraMinGuests
-                                                        ? `Minimum base (${amaraStayPricing.billableAdults} person rate for ${adults} adult${adults > 1 ? 's' : ''} × ₹${amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${nights > 1 ? ` avg` : `/night`})`
-                                                        : `Adults (${amaraStayPricing.billableAdults} × ₹${amaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${nights > 1 ? ` avg` : `/night`})`}: ₹{amaraStayPricing.adultTotal.toLocaleString("en-IN")}
+                                                        ? `Minimum base (${activeAmaraStayPricing.billableAdults} person rate for ${adults} adult${adults > 1 ? 's' : ''} × ₹${activeAmaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${stayType === 'one_day' ? '' : (nights > 1 ? ` avg` : `/night`)})`
+                                                        : `Adults (${activeAmaraStayPricing.billableAdults} × ₹${activeAmaraStayPricing.firstNightAdultRate.toLocaleString("en-IN")}${stayType === 'one_day' ? '' : (nights > 1 ? ` avg` : `/night`)})`}: ₹{activeAmaraStayPricing.adultTotal.toLocaleString("en-IN")}
                                                 </p>
                                                 {kids > 0 && (
                                                     <p>
-                                                        Kids ({amaraStayPricing.billableKids > 0
-                                                            ? `${amaraStayPricing.billableKids} × ₹${amaraRates.kidRate.toLocaleString("en-IN")}/night`
-                                                            : `Included within min ${amaraMinGuests} base`}): ₹{amaraStayPricing.kidsTotal.toLocaleString("en-IN")}
+                                                        Kids ({activeAmaraStayPricing.billableKids > 0
+                                                            ? `${activeAmaraStayPricing.billableKids} × ₹${amaraRates.kidRate.toLocaleString("en-IN")}${stayType === 'one_day' ? '' : '/night'}`
+                                                            : `Included within min ${amaraMinGuests} base`}): ₹{activeAmaraStayPricing.kidsTotal.toLocaleString("en-IN")}
                                                     </p>
                                                 )}
                                             </div>
                                         )}
-                                        {!isAmaraFarms && (extraAdults > 0 || extraKids > 0) && (
-                                            <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
-                                                {extraAdults > 0 && <p>Extra adults: {extraAdults} × ₹{(checkInOvDet?.extraAdult ?? extraAdultCharge).toLocaleString("en-IN")}/night = ₹{(extraAdultTotal).toLocaleString("en-IN")}/night</p>}
-                                                {extraKids > 0 && <p>Extra kids: {extraKids} × ₹{(checkInOvDet?.kidsPrice ?? kidsChargeNum).toLocaleString("en-IN")}/night = ₹{kidsTotal.toLocaleString("en-IN")}/night</p>}
-                                            </div>
-                                        )}
+                                        {!isAmaraFarms && (stayType === 'one_day' ? (
+                                            (oneDayExtraAdultsCount > 0 || oneDayExtraKidsCount > 0) && (
+                                                <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
+                                                    {oneDayExtraAdultsCount > 0 && <p>Extra adults: {oneDayExtraAdultsCount} × ₹{oneDayRates.extraAdultPrice.toLocaleString("en-IN")} = ₹{oneDayExtraAdult.toLocaleString("en-IN")}</p>}
+                                                    {oneDayExtraKidsCount > 0 && <p>Extra kids: {oneDayExtraKidsCount} × ₹{oneDayRates.kidsPrice.toLocaleString("en-IN")} = ₹{oneDayExtraKids.toLocaleString("en-IN")}</p>}
+                                                </div>
+                                            )
+                                        ) : (
+                                            (extraAdults > 0 || extraKids > 0) && (
+                                                <div className="mt-3 pt-3 border-t border-border-light text-[10px] font-inter text-text-muted space-y-1">
+                                                    {extraAdults > 0 && <p>Extra adults: {extraAdults} × ₹{(checkInOvDet?.extraAdult ?? extraAdultCharge).toLocaleString("en-IN")}/night = ₹{(extraAdultTotal).toLocaleString("en-IN")}/night</p>}
+                                                    {extraKids > 0 && <p>Extra kids: {extraKids} × ₹{(checkInOvDet?.kidsPrice ?? kidsChargeNum).toLocaleString("en-IN")}/night = ₹{kidsTotal.toLocaleString("en-IN")}/night</p>}
+                                                </div>
+                                            )
+                                        ))}
                                     </div>
 
                                     {/* Pet Input (pet-friendly properties only) */}
@@ -1866,9 +2449,9 @@ export default function BookingClient({ property }: BookingClientProps) {
                                     )}
 
                                     {/* Food Preference — Ambrose & Amstel Nest only (compulsory) */}
-                                    {(isAmbrose || isAmstelNest) && (
+                                    {showFoodAndMenuStep2 && (
                                         <div className="mb-6 p-4 border border-emerald-200 rounded-lg bg-emerald-50/50">
-                                            <h4 className="font-inter text-sm font-semibold text-text-primary mb-1">Food Preference <span className="text-red-500">*</span></h4>
+                                            <h4 className="font-inter text-sm font-semibold text-text-primary mb-1">{stayType === 'one_day' ? 'Lunch Preference (Regular / Jain)' : 'Food Preference'} <span className="text-red-500">*</span></h4>
                                             <p className="font-inter text-[10px] text-text-muted mb-3 uppercase tracking-wider">Both options are vegetarian only</p>
                                             <div className="flex gap-3">
                                                 <button type="button" onClick={() => setFoodType('Regular')} className={`flex-1 py-2.5 rounded-lg text-sm font-inter font-semibold transition-all border ${foodType === 'Regular' ? 'bg-emerald-600 text-white border-emerald-700 shadow-sm' : 'bg-white text-text-secondary border-border-medium hover:border-emerald-300'}`}>Regular (Veg)</button>
@@ -2032,7 +2615,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                     </div>
 
                                     {/* Menu Policy Checkbox — Ambrose & Amstel Nest */}
-                                    {(isAmbrose || isAmstelNest) && (
+                                    {showFoodAndMenuStep2 && (
                                         <div className="flex items-start gap-3 mb-8">
                                             <input type="checkbox" id="menu-policy" className="mt-0.5 border-border-medium rounded-sm text-antique-gold focus:ring-antique-gold focus:ring-offset-0 bg-transparent w-4 h-4 cursor-pointer" checked={formData.agreedToMenu} onChange={(e) => setFormData({ ...formData, agreedToMenu: e.target.checked })} />
                                             <label htmlFor="menu-policy" className="font-inter text-xs text-text-secondary cursor-pointer leading-relaxed">
@@ -2057,28 +2640,44 @@ export default function BookingClient({ property }: BookingClientProps) {
                             {currentStep === 1 && (
                             <>
                             <DateSelectionBar
-                                checkIn={checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined}
-                                checkOut={checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined}
+                                checkIn={checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : (stayType === 'one_day' ? "" : undefined)}
+                                checkOut={checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : (stayType === 'one_day' ? "" : undefined)}
                                 disabledDates={bookedDatesForPicker.size > 0 ? bookedDatesForPicker : undefined}
+                                oneDayMode={stayType === 'one_day'}
+                                disableSaturdays={stayType === 'one_day'}
+                                unavailableDates={stayType === 'one_day' ? oneDayPrimeDatesSet : undefined}
                                 onDatesChange={(ci, co) => {
                                     const ciDate = new Date(ci + 'T12:00:00');
                                     const coDate = new Date(co + 'T12:00:00');
                                     handleDatesChange(ciDate, coDate, 0, Math.ceil((coDate.getTime() - ciDate.getTime()) / (1000*60*60*24)));
                                 }}
-                                onCheckoutCleared={() => { setCheckOutDate(null); setNights(0); }}
+                                onCheckoutCleared={() => {
+                                    if (stayType === 'one_day') {
+                                        setCheckInDate(null);
+                                        setCheckOutDate(null);
+                                        setNights(0);
+                                        setNightlyRate(0);
+                                    } else {
+                                        setCheckOutDate(null);
+                                        setNights(0);
+                                    }
+                                }}
                             />
                             {/* Calendar in sidebar — always show in Step 1 */}
                             <AvailabilityCalendar
                                     propertyId={dbPropertyId}
                                     subPropertyId={property.id.includes('/') ? (dbSubPropertyMap[property.id.split('/').pop() || ''] || null) : null}
-                                    weekdayPrice={selectedRoom?.weekdayPrice || roomOptions[0]?.weekdayPrice || property.pricing.weekday.price}
-                                    weekendPrice={selectedRoom?.weekendPrice || roomOptions[0]?.weekendPrice || property.pricing.weekend.price}
+                                    weekdayPrice={stayType === 'one_day' ? oneDayCalendarPrices.weekdayPrice : (selectedRoom?.weekdayPrice || roomOptions[0]?.weekdayPrice || property.pricing.weekday.price)}
+                                    weekendPrice={stayType === 'one_day' ? oneDayCalendarPrices.weekendPrice : (selectedRoom?.weekendPrice || roomOptions[0]?.weekendPrice || property.pricing.weekend.price)}
                                     saturdayPrice={selectedRoom?.saturdayPrice || roomOptions[0]?.saturdayPrice || property.pricing.saturday?.price}
                                     primeDatePrice={selectedRoom?.primeDatePrice || roomOptions[0]?.primeDatePrice || property.pricing.primeDates || ""}
-                                    dateOverrides={selectedRoom?.dateOverrides || roomOptions[0]?.dateOverrides || property.pricing.dateOverrides || {}}
+                                    dateOverrides={stayType === 'one_day' ? oneDayPrimeMap : (selectedRoom?.dateOverrides || roomOptions[0]?.dateOverrides || property.pricing.dateOverrides || {})}
                                     initialCheckIn={checkInDate}
                                     initialCheckOut={checkOutDate}
                                     isDisabled={isMaintenance}
+                                    oneDayMode={stayType === 'one_day'}
+                                    disableSaturdays={stayType === 'one_day'}
+                                    unavailableDates={stayType === 'one_day' ? oneDayPrimeDatesSet : undefined}
                                     compact
                                 />
                             </>
@@ -2094,7 +2693,42 @@ export default function BookingClient({ property }: BookingClientProps) {
                                     <div className="p-5 border-b border-border-light">
                                         <p className="font-inter text-xs uppercase tracking-widest text-text-muted mb-2">{selectedRoom.type}</p>
                                         <p className="font-inter text-xs text-text-primary leading-relaxed pb-3 border-b border-border-light mb-3 italic">{selectedRoom.name}</p>
-                                        {(() => {
+                                        {stayType === 'one_day' ? (
+                                            !checkInDate ? (
+                                                <div className="flex justify-between items-center">
+                                                    <span className="font-inter text-xl text-text-primary">
+                                                        {formatPrice(isAmaraFarms
+                                                            ? (amaraOneDayPricing?.adultTotal ?? 0)
+                                                            : getOneDayRates({ propertySlug: property.id, subSlug: selectedRoom.id, dayOfWeek: 1, mealPlan: dayMealPlan, livePricing: getLivePricingForRoom(selectedRoom) }).basePrice)}
+                                                    </span>
+                                                    <span className="font-inter text-[10px] text-text-muted">
+                                                        {isBamboosaRoom
+                                                            ? 'Incl. Lunch · 1 Day'
+                                                            : supportsDayMealPlanToggle(property.id, selectedRoom.id)
+                                                                ? `1 Day · ${dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food'}`
+                                                                : '1 Day'}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-1.5">
+                                                    <div className="flex justify-between items-center gap-2">
+                                                        <span className="font-inter text-xs text-text-muted">
+                                                            {formatDateShort(checkInDate)} · {ONE_DAY_CHECKIN_TIME} – {ONE_DAY_CHECKOUT_TIME}
+                                                        </span>
+                                                        <span className="font-inter text-sm text-text-primary font-medium shrink-0">
+                                                            {formatPrice(effectiveRoomPrice)}
+                                                        </span>
+                                                    </div>
+                                                    <p className="font-inter text-[11px] text-text-secondary">
+                                                        1 Day Stay{isBamboosaRoom
+                                                            ? ' · Incl. Lunch'
+                                                            : supportsDayMealPlanToggle(property.id, selectedRoom.id)
+                                                                ? ` · ${dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food'}`
+                                                                : ''}
+                                                    </p>
+                                                </div>
+                                            )
+                                        ) : (() => {
                                             if (!checkInDate || nights <= 0) return (
                                                 <div className="flex justify-between items-center">
                                                     <span className="font-inter text-xl text-text-primary">{formatPrice(nightlyRate)}</span>
@@ -2130,6 +2764,12 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 ) : (
                                     <div className="p-5 border-b border-border-light">
                                         <p className="font-inter text-xs text-text-muted italic">Not selected</p>
+                                        {stayType === 'one_day' && checkInDate && (
+                                            <p className="font-inter text-[11px] text-text-secondary mt-1.5">
+                                                {formatDateShort(checkInDate)} · {ONE_DAY_CHECKIN_TIME} – {ONE_DAY_CHECKOUT_TIME}
+                                                {showMealPlanPill ? ` · ${dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food'}` : ''}
+                                            </p>
+                                        )}
                                     </div>
                                 )}
 
@@ -2137,7 +2777,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                     <div className="flex justify-between items-center"><span>{isAmaraFarms ? "Stay (Adults)" : "Base Price"}</span><span>{formatPrice(effectiveRoomPrice)}</span></div>
                                     {effectiveExtraCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>{isAmaraFarms ? "Kids (5-12 yrs)" : "Extra Guests"}</span><span>{formatPrice(effectiveExtraCharges)}</span></div>}
                                     {petCharges > 0 && <div className="flex justify-between items-center text-text-secondary text-xs"><span>Pets ({pets} × ₹{PET_CHARGE})</span><span>{formatPrice(petCharges)}</span></div>}
-                                    {specialDiscount > 0 && <div className="flex justify-between items-center text-emerald-600 text-xs"><span>Discount</span><span>-{formatPrice(specialDiscount)}</span></div>}
+                                    {activeSpecialDiscount > 0 && <div className="flex justify-between items-center text-emerald-600 text-xs"><span>Discount</span><span>-{formatPrice(activeSpecialDiscount)}</span></div>}
                                     {discountAmount > 0 && <div className="flex justify-between items-center text-green-600 text-xs"><span>Discount ({appliedCoupon?.code})</span><span>-{formatPrice(discountAmount)}</span></div>}
                                     {celebrationAddon && <div className="flex justify-between items-center text-xs text-amber-700"><span>Celebration Add-on</span><span>{formatPrice(CELEBRATION_ADDON_PRICE)}</span></div>}
                                     {mudBathAddon && <div className="flex justify-between items-center text-xs text-amber-800"><span>Mud Bath ({mudBathPersons} {mudBathPersons === 2 ? 'ppl' : 'person'})</span><span>{formatPrice(mudBathPrice)}</span></div>}
@@ -2192,17 +2832,30 @@ export default function BookingClient({ property }: BookingClientProps) {
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-in</span>
                                 <span className="font-cinzel text-base font-semibold text-text-primary block">{checkInDate ? formatDateShort(checkInDate) : "—"}</span>
-                                <span className="font-inter text-xs text-text-muted">{property.checkIn}</span>
+                                <span className="font-inter text-xs text-text-muted">{stayType === 'one_day' ? ONE_DAY_CHECKIN_TIME : property.checkIn}</span>
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-out</span>
-                                <span className="font-cinzel text-base font-semibold text-text-primary block">{checkOutDate ? formatDateShort(checkOutDate) : "—"}</span>
-                                <span className="font-inter text-xs text-text-muted">{property.checkOut}</span>
+                                <span className="font-cinzel text-base font-semibold text-text-primary block">{(stayType === 'one_day' ? checkInDate : checkOutDate) ? formatDateShort((stayType === 'one_day' ? checkInDate : checkOutDate)!) : "—"}</span>
+                                <span className="font-inter text-xs text-text-muted">{stayType === 'one_day' ? ONE_DAY_CHECKOUT_TIME : property.checkOut}</span>
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Duration</span>
-                                <span className="font-cinzel text-2xl font-bold text-text-primary block">{nights}</span>
-                                <span className="font-inter text-xs text-text-muted">Night{nights > 1 ? "s" : ""}</span>
+                                {stayType === 'one_day' ? (
+                                    <>
+                                        <span className="font-cinzel text-lg sm:text-xl font-bold text-text-primary block">1 Day Stay</span>
+                                        {!isBamboosaRoom && (
+                                            <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-inter font-semibold bg-amber-50 text-dark-gold border border-antique-gold/30">
+                                                {showMealPlanPill ? (dayMealPlan === 'with_lunch' ? 'With Food' : 'Without Food') : 'Without Food'}
+                                            </span>
+                                        )}
+                                    </>
+                                ) : (
+                                    <>
+                                        <span className="font-cinzel text-2xl font-bold text-text-primary block">{nights}</span>
+                                        <span className="font-inter text-xs text-text-muted">Night{nights > 1 ? "s" : ""}</span>
+                                    </>
+                                )}
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Total Guests</span>
@@ -2243,7 +2896,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                 <div className="flex justify-between"><span className="text-text-secondary">Subtotal</span><span>{formatPrice(effectiveRoomPrice + effectiveExtraCharges + petCharges)}</span></div>
                                 {celebrationAddon && <div className="flex justify-between text-amber-700 text-xs"><span>Celebration Add-on</span><span>{formatPrice(CELEBRATION_ADDON_PRICE)}</span></div>}
                                 {mudBathAddon && <div className="flex justify-between text-amber-800 text-xs"><span>Mud Bath ({mudBathPersons} {mudBathPersons === 2 ? 'ppl' : 'person'})</span><span>{formatPrice(mudBathPrice)}</span></div>}
-                                {specialDiscount > 0 && <div className="flex justify-between text-emerald-600"><span>Discount</span><span>-{formatPrice(specialDiscount)}</span></div>}
+                                {activeSpecialDiscount > 0 && <div className="flex justify-between text-emerald-600"><span>Discount</span><span>-{formatPrice(activeSpecialDiscount)}</span></div>}
                                 {discountAmount > 0 && <div className="flex justify-between text-emerald-600"><span>Discount ({appliedCoupon?.code})</span><span>-{formatPrice(discountAmount)}</span></div>}
                                 <div className="flex justify-between"><span className="text-text-secondary">Taxes ({property.gstPercent}%)</span><span>{formatPrice(taxesAndFees)}</span></div>
                                 <div className="flex justify-between text-base font-bold pt-2"><span>Grand Total</span><span className="text-antique-gold">{formatPrice(totalAmount)}</span></div>

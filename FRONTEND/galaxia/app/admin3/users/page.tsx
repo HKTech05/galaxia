@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Search, Ban, KeyRound, Mail, Phone, CalendarDays, ChevronDown, MapPin, IndianRupee, Moon, Clock, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { api } from "../../../lib/api";
+import { getStayMetaFromBooking } from "@/lib/stayPricing";
 
 interface UserItem {
     id: string;
@@ -23,6 +24,13 @@ interface UserBooking {
     nights: number;
     status: string;
     date: string;
+    addons?: any[] | null;
+    propertySlug?: string | null;
+    subPropertySlug?: string | null;
+    assignedUnit?: string | null;
+    isDayStay?: boolean;
+    durationLabel?: string;
+    stayDisplay?: any;
 }
 
 export default function UsersPage() {
@@ -254,28 +262,47 @@ export default function UsersPage() {
                                                 </div>
                                             ) : (
                                                 <div className="space-y-2">
-                                                    {bookings.map((b) => (
-                                                        <div key={b.id} className="bg-white rounded-lg border border-slate-200 p-3 flex items-center gap-4">
-                                                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${b.type === 'staycation' ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600'}`}>
-                                                                {b.type === 'staycation' ? <Moon size={14} /> : <Clock size={14} />}
-                                                            </div>
-                                                            <div className="flex-1 min-w-0">
-                                                                <div className="flex items-center gap-2 flex-wrap">
-                                                                    <span className="text-xs font-bold text-slate-800 truncate">{b.location}</span>
-                                                                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${b.status === 'confirmed' || b.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : b.status === 'cancelled' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                                                                        {b.status}
-                                                                    </span>
+                                                    {bookings.map((b) => {
+                                                        const meta = b.type === "staycation" ? getStayMetaFromBooking(b) : null;
+                                                        return (
+                                                            <div key={b.id} className="bg-white rounded-lg border border-slate-200 p-3 flex items-center gap-4">
+                                                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${b.type === 'staycation' ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600'}`}>
+                                                                    {b.type === 'staycation' ? <Moon size={14} /> : <Clock size={14} />}
                                                                 </div>
-                                                                <div className="flex items-center gap-3 mt-0.5">
-                                                                    <span className="text-[10px] text-slate-400 font-medium">{new Date(b.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
-                                                                    {b.nights > 0 && <span className="text-[10px] text-slate-400 font-medium">{b.nights} night{b.nights > 1 ? 's' : ''}</span>}
+                                                                <div className="flex-1 min-w-0">
+                                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                                        <span className="text-xs font-bold text-slate-800 truncate">{b.location}</span>
+                                                                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${b.status === 'confirmed' || b.status === 'completed' ? 'bg-emerald-100 text-emerald-700' : b.status === 'cancelled' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                                            {b.status}
+                                                                        </span>
+                                                                        {meta && (
+                                                                            <>
+                                                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border ${meta.isOneDayStay ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`}>
+                                                                                    {meta.stayTypeBadge}
+                                                                                </span>
+                                                                                {meta.showFoodBadge && meta.foodBadge && (
+                                                                                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border ${meta.foodBadge === 'With Food' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                                        {meta.foodBadge}
+                                                                                    </span>
+                                                                                )}
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                    <div className="flex items-center gap-3 mt-0.5">
+                                                                        <span className="text-[10px] text-slate-400 font-medium">{new Date(b.date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                                                                        {meta?.isOneDayStay ? (
+                                                                            <span className="text-[10px] text-amber-600 font-semibold">1 Day Stay</span>
+                                                                        ) : (
+                                                                            b.nights > 0 && <span className="text-[10px] text-slate-400 font-medium">{b.nights} night{b.nights > 1 ? 's' : ''}</span>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
+                                                                <span className="text-sm font-bold text-slate-800 shrink-0">
+                                                                    ₹{b.amount.toLocaleString("en-IN")}
+                                                                </span>
                                                             </div>
-                                                            <span className="text-sm font-bold text-slate-800 shrink-0">
-                                                                ₹{b.amount.toLocaleString("en-IN")}
-                                                            </span>
-                                                        </div>
-                                                    ))}
+                                                        );
+                                                    })}
                                                 </div>
                                             )}
                                         </div>

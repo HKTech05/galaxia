@@ -7,10 +7,22 @@ import IdProofModal from "./IdProofModal";
 import { api } from "../../lib/api";
 import ManualBookingModal from "./ManualBookingModal";
 import { compressImage } from "../../lib/imageCompressor";
+import { getStayMetaFromBooking, formatYmdLocal } from "@/lib/stayPricing";
 
+const normalizeBookingYmd = (dateVal: unknown): string => {
+    if (!dateVal) return "";
+    if (dateVal instanceof Date) return formatYmdLocal(dateVal);
+    const trimmed = String(dateVal).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? "" : formatYmdLocal(parsed);
+};
 
 const isUnitOccupiedOnDates = (opt: string, selectedBooking: any, bookings: any[]) => {
     if (!selectedBooking) return false;
+    const sStartStr = normalizeBookingYmd(selectedBooking.rawCheckInDate);
+    const sEndStr = normalizeBookingYmd(selectedBooking.rawCheckOutDate);
+
     return bookings.some(b => {
         if (b.rawId === selectedBooking.rawId) return false;
         const st = (b.status || "").toLowerCase();
@@ -19,13 +31,20 @@ const isUnitOccupiedOnDates = (opt: string, selectedBooking: any, bookings: any[
         const units = b.assignedUnit.split(", ").map((u: string) => u.trim());
         if (!units.includes(opt)) return false;
 
-        // Date overlap check
-        if (b.rawCheckInDate && b.rawCheckOutDate && selectedBooking.rawCheckInDate && selectedBooking.rawCheckOutDate) {
-            const bStart = new Date(b.rawCheckInDate).getTime();
-            const bEnd = new Date(b.rawCheckOutDate).getTime();
-            const sStart = new Date(selectedBooking.rawCheckInDate).getTime();
-            const sEnd = new Date(selectedBooking.rawCheckOutDate).getTime();
-            if (bStart >= sEnd || bEnd <= sStart) {
+        // Date overlap check using normalized YYYY-MM-DD strings
+        const bStartStr = normalizeBookingYmd(b.rawCheckInDate);
+        const bEndStr = normalizeBookingYmd(b.rawCheckOutDate);
+        if (bStartStr && bEndStr && sStartStr && sEndStr) {
+            if (bStartStr === bEndStr && sStartStr === sEndStr) {
+                return bStartStr === sStartStr;
+            }
+            if (bStartStr === bEndStr) {
+                return bStartStr >= sStartStr && bStartStr < sEndStr;
+            }
+            if (sStartStr === sEndStr) {
+                return sStartStr >= bStartStr && sStartStr < bEndStr;
+            }
+            if (bStartStr >= sEndStr || bEndStr <= sStartStr) {
                 return false; // No date overlap
             }
         }
@@ -85,57 +104,70 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
         try {
             const data = await api.get("/bookings/staycation");
             if (Array.isArray(data) && data.length > 0) {
-                const mapped = data.map((b: any) => ({
-                    id: b.bookingRef || `#ST-${b.id}`,
-                    rawId: b.id,
-                    customer: b.customerName || "Unknown",
-                    phone: b.customerPhone || "",
-                    property: b.subProperty 
-                        ? b.subProperty.name 
-                        : (b.property?.name || "Unknown"),
-                    parentProperty: b.property?.name || "Unknown",
-                    guests: b.numGuests || 0,
-                    kids: b.numKids || 0,
-                    pets: b.numPets || 0,
-                    checkInDate: b.checkInDate ? new Date(b.checkInDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "",
-                    checkOutDate: b.checkOutDate ? new Date(b.checkOutDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "",
-                    rawCheckInDate: b.checkInDate,
-                    rawCheckOutDate: b.checkOutDate,
-                    checkInTime: "1:00 PM",
-                    checkOutTime: "10:00 AM",
-                    depositAmt: `₹${(b.securityDeposit !== null && b.securityDeposit !== undefined ? b.securityDeposit : (b.property?.name?.toLowerCase().includes("amara") ? 2000 * (b.numCottages || 1) : (b.property?.name?.includes("Amstel") || b.property?.name?.includes("Hill View")) ? 2000 : 3000)).toLocaleString('en-IN')}`,
-                    remainingAmt: `₹${(b.balanceAmount || 0).toLocaleString('en-IN')}`,
-                    idProofUrl: b.idProofUrl || null,
-                    propertyId: b.propertyId,
-                    subPropertyId: b.subPropertyId,
-                    guestIds: (b.guestIds || []).map((g: any) => ({
-                        id: g.id,
-                        fileName: g.fileName,
-                        fileType: g.fileType,
-                    })),
-                    rawStatus: b.status,
-                    status: b.status === "checked_out" ? "Completed" : 
-                            b.status === "confirmed" ? "Confirmed" : 
-                            b.status === "checked_in" ? "Checked In" : 
-                            b.status || "Pending",
-                    addons: b.addons || null,
-                    totalAmount: b.totalAmount || 0,
-                    numCottages: b.numCottages || 1,
-                    depositRefunded: b.depositRefunded || false,
-                    depositRefundMethod: b.depositRefundMethod || null,
-                    depositRefundedAt: b.depositRefundedAt || null,
-                    depositMethod: b.depositMethod || null,
-                    balanceMethod: b.balanceMethod || null,
-                    depositCollected: b.depositCollected || false,
-                    balanceCollected: b.balanceCollected || false,
-                    upiPayments: b.upiPayments || [],
-                    foodBills: b.foodBills || [],
-                    extraGuestCharge: (b.extraGuests || []).reduce((sum: number, eg: any) => sum + (eg.chargeAmount || 0), 0),
-                    extraGuestPayment: (b.extraGuests || []).map((eg: any) => eg.paymentMethod).filter(Boolean).join(", ") || "UPI",
-                    extraGuests: b.extraGuests || [],
-                    assignedUnit: b.assignedUnit || null,
-                    comments: b.comments || null,
-                }));
+                const mapped = data.map((b: any) => {
+                    const meta = getStayMetaFromBooking(b);
+                    const formattedCheckIn = b.checkInDate ? new Date(b.checkInDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "";
+                    const formattedCheckOut = meta.isOneDayStay
+                        ? formattedCheckIn
+                        : (b.checkOutDate ? new Date(b.checkOutDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "");
+                    return {
+                        id: b.bookingRef || `#ST-${b.id}`,
+                        rawId: b.id,
+                        customer: b.customerName || "Unknown",
+                        phone: b.customerPhone || "",
+                        property: b.subProperty 
+                            ? b.subProperty.name 
+                            : (b.property?.name || "Unknown"),
+                        parentProperty: b.property?.name || "Unknown",
+                        guests: b.numGuests || 0,
+                        kids: b.numKids || 0,
+                        pets: b.numPets || 0,
+                        checkInDate: formattedCheckIn,
+                        checkOutDate: formattedCheckOut,
+                        rawCheckInDate: b.checkInDate,
+                        rawCheckOutDate: b.checkOutDate,
+                        checkInTime: meta.isOneDayStay ? meta.checkInTime : "1:00 PM",
+                        checkOutTime: meta.isOneDayStay ? meta.checkOutTime : "10:00 AM",
+                        isOneDayStay: meta.isOneDayStay,
+                        isDayStay: meta.isOneDayStay,
+                        isBamboosa: meta.isBamboosa,
+                        stayTypeBadge: meta.stayTypeBadge,
+                        showFoodBadge: meta.showFoodBadge,
+                        foodBadge: meta.foodBadge,
+                        depositAmt: `₹${(b.securityDeposit !== null && b.securityDeposit !== undefined ? b.securityDeposit : (b.property?.name?.toLowerCase().includes("amara") ? 2000 * (b.numCottages || 1) : (b.property?.name?.includes("Amstel") || b.property?.name?.includes("Hill View")) ? 2000 : 3000)).toLocaleString('en-IN')}`,
+                        remainingAmt: `₹${(b.balanceAmount || 0).toLocaleString('en-IN')}`,
+                        idProofUrl: b.idProofUrl || null,
+                        propertyId: b.propertyId,
+                        subPropertyId: b.subPropertyId,
+                        guestIds: (b.guestIds || []).map((g: any) => ({
+                            id: g.id,
+                            fileName: g.fileName,
+                            fileType: g.fileType,
+                        })),
+                        rawStatus: b.status,
+                        status: b.status === "checked_out" ? "Completed" : 
+                                b.status === "confirmed" ? "Confirmed" : 
+                                b.status === "checked_in" ? "Checked In" : 
+                                b.status || "Pending",
+                        addons: b.addons || null,
+                        totalAmount: b.totalAmount || 0,
+                        numCottages: b.numCottages || 1,
+                        depositRefunded: b.depositRefunded || false,
+                        depositRefundMethod: b.depositRefundMethod || null,
+                        depositRefundedAt: b.depositRefundedAt || null,
+                        depositMethod: b.depositMethod || null,
+                        balanceMethod: b.balanceMethod || null,
+                        depositCollected: b.depositCollected || false,
+                        balanceCollected: b.balanceCollected || false,
+                        upiPayments: b.upiPayments || [],
+                        foodBills: b.foodBills || [],
+                        extraGuestCharge: (b.extraGuests || []).reduce((sum: number, eg: any) => sum + (eg.chargeAmount || 0), 0),
+                        extraGuestPayment: (b.extraGuests || []).map((eg: any) => eg.paymentMethod).filter(Boolean).join(", ") || "UPI",
+                        extraGuests: b.extraGuests || [],
+                        assignedUnit: b.assignedUnit || null,
+                        comments: b.comments || null,
+                    };
+                });
                 setBookings(mapped);
             }
         } catch (err) {
@@ -153,7 +185,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
     const [previewGuestId, setPreviewGuestId] = useState<{ id: number; fileName: string | null; fileType: string | null } | null>(null);
 
     const [showReportModal, setShowReportModal] = useState(false);
-    const [reportDate, setReportDate] = useState<string>(new Date().toISOString().split("T")[0]);
+    const [reportDate, setReportDate] = useState<string>(() => formatYmdLocal(new Date()));
     const [reportProperty, setReportProperty] = useState<"ambrose" | "amstel-nest" | "both">("both");
     const [reportLoading, setReportLoading] = useState(false);
 
@@ -195,10 +227,10 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                 b.numCottages,
                 new Date(b.checkInDate + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
                 new Date(b.checkOutDate + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-                b.numNights,
+                b.stayType === "1 Day" || b.checkInDate === b.checkOutDate ? "1 Day" : b.numNights,
                 b.numAdults,
                 b.numChildren,
-                b.foodPreference,
+                b.foodPreference || "",
                 `Rs. ${b.balanceAmount.toLocaleString("en-IN")}`,
                 b.comments || ""
             ]);
@@ -306,9 +338,12 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
 
             yPos += cardH + 8;
 
-            // --- Row 2: Check-ins Today, Jain, Regular ---
-            const row2CardW = 60;
-            const row2TotalW = row2CardW * 3 + gap * 2;
+            // --- Row 2: Check-ins Today, Jain, Regular (+ Without Food when present) ---
+            const withoutFoodCount = s.foodPreference?.withoutFood || 0;
+            const hasWithoutFood = withoutFoodCount > 0;
+            const row2CardW = hasWithoutFood ? 48 : 60;
+            const row2Count = hasWithoutFood ? 4 : 3;
+            const row2TotalW = row2CardW * row2Count + gap * (row2Count - 1);
             const row2StartX = margin + (usableWidth - row2TotalW) / 2;
 
             // Check-ins today — orange tint
@@ -329,6 +364,14 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                 "REGULAR (VEG)", String(s.foodPreference?.regular || 0),
                 [40, 120, 110], [20, 100, 90]
             );
+            if (hasWithoutFood) {
+                // Without Food — soft rose/slate tint
+                drawCard(row2StartX + (row2CardW + gap) * 3, yPos, row2CardW, cardH,
+                    [255, 241, 242], [244, 180, 190],
+                    "WITHOUT FOOD", String(withoutFoodCount),
+                    [159, 18, 57], [136, 19, 55]
+                );
+            }
 
             doc.save(`daily_guest_report_${reportDate}.pdf`);
         } catch (err) {
@@ -829,13 +872,14 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
 
         const fmtLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
         const selectedDateStr = fmtLocalDateStr(startDate);
+        const todayLocalYmd = formatYmdLocal(new Date());
 
         const rawCID = b.rawCheckInDate ? b.rawCheckInDate.slice(0, 10) : "";
         const rawCOD = b.rawCheckOutDate ? b.rawCheckOutDate.slice(0, 10) : "";
 
         if (receptionistMode === "checkin") {
-            // Active check-ins today: check-in <= selected day AND checkout > selected day
-            const isActiveToday = rawCID <= selectedDateStr && rawCOD > selectedDateStr;
+            // Active check-ins today: check-in <= selected day AND checkout > selected day (or same-day 1-day stay)
+            const isActiveToday = (rawCID <= selectedDateStr && rawCOD > selectedDateStr) || (b.isOneDayStay && rawCID === selectedDateStr);
             if (isActiveToday) {
                 const isContinue = rawCID < selectedDateStr;
                 const isCheckedIn = b.rawStatus === "checked_in" || b.status === "Checked In" || b.status === "checked_in";
@@ -848,8 +892,11 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                 return { ...b, isContinue, status: resolvedStatus, isCheckedIn };
             }
         } else {
-            // Checkout today: check-out === selected day
-            const isCheckoutToday = rawCOD === selectedDateStr;
+            // Checkout today: Night Stay on rawCOD === selectedDateStr; 1-Day Stay on same-day rawCID === selectedDateStr (or overdue checked_in past midnight)
+            const isCheckoutToday =
+                (!b.isOneDayStay && rawCOD === selectedDateStr) ||
+                (b.isOneDayStay && rawCID === selectedDateStr) ||
+                (b.isOneDayStay && (b.rawStatus === "checked_in" || b.status === "Checked In") && rawCID < selectedDateStr && selectedDateStr <= todayLocalYmd);
             if (isCheckoutToday) {
                 const isCheckedOut = b.rawStatus === "checked_out" || b.status === "Completed" || b.status === "checked_out" || b.status === "checked-out";
                 const isCheckedIn = b.rawStatus === "checked_in" || b.status === "Checked In" || b.status === "checked_in";
@@ -1075,7 +1122,7 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                          {!portalName.toLowerCase().includes("amara") && (
                          <button
                              onClick={() => {
-                                 setReportDate(startDate.toISOString().split('T')[0]);
+                                 setReportDate(formatYmdLocal(startDate));
                                  const lowerPortal = portalName.toLowerCase();
                                  if (lowerPortal.includes("ambrose")) {
                                      setReportProperty("ambrose");
@@ -1124,12 +1171,30 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
 
                             {/* Left Col: Details */}
                             <div className="p-6 md:w-2/3 border-b md:border-b-0 md:border-r border-slate-100">
-                                <div className="flex items-center justify-between mb-4">
-                                    <div className="flex items-center gap-3">
+                                <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
+                                    <div className="flex items-center flex-wrap gap-2">
                                         <span className="text-sm font-bold text-slate-800">{booking.id}</span>
                                         <span className="inline-flex items-center px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded border border-emerald-100 uppercase tracking-wider">
                                             {booking.property}
                                         </span>
+                                        {booking.stayTypeBadge && (
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border uppercase tracking-wider ${
+                                                booking.isOneDayStay
+                                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                            }`}>
+                                                {booking.stayTypeBadge}
+                                            </span>
+                                        )}
+                                        {booking.showFoodBadge && booking.foodBadge && (
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border uppercase tracking-wider ${
+                                                booking.foodBadge === "With Food"
+                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                    : "bg-rose-50 text-rose-700 border-rose-200"
+                                            }`}>
+                                                {booking.foodBadge}
+                                            </span>
+                                        )}
                                     </div>
                                     <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border ${
                                         booking.status === 'Checked In' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' :

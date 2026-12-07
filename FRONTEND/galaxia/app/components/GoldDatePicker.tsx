@@ -14,10 +14,14 @@ interface GoldDatePickerProps {
     placeholder?: string;
     disabledDates?: Set<string>; // Set of YYYY-MM-DD strings that should be greyed out
     isCheckoutPicker?: boolean; // When true, disabledDates are NOT enforced (checkout on a booked date is allowed)
+    disableSaturdays?: boolean;
+    unavailableDates?: Set<string>;
 }
 
-const toLocalDate = (d: Date) =>
+const formatLocalYmd = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const toLocalDate = (d: Date) => formatLocalYmd(d);
 
 const parseDate = (s: string) => (s ? new Date(s + "T12:00:00") : null);
 
@@ -28,7 +32,7 @@ const formatDisplay = (s: string) => {
     return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
 };
 
-export default function GoldDatePicker({ value, onChange, min, placeholder, disabledDates, isCheckoutPicker }: GoldDatePickerProps) {
+export default function GoldDatePicker({ value, onChange, min, placeholder, disabledDates, isCheckoutPicker, disableSaturdays = false, unavailableDates }: GoldDatePickerProps) {
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -99,21 +103,26 @@ export default function GoldDatePicker({ value, onChange, min, placeholder, disa
         else setViewMonth(m => m + 1);
     }, [viewMonth]);
 
-    const isDisabled = (day: number) => {
-        const d = new Date(viewYear, viewMonth, day);
-        d.setHours(0, 0, 0, 0);
+    const isDateDisabledObj = (d: Date): boolean => {
+        const normalized = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        normalized.setHours(0, 0, 0, 0);
         // Check min date
         if (minDate) {
             const m = new Date(minDate);
             m.setHours(0, 0, 0, 0);
-            if (d < m) return true;
+            if (normalized < m) return true;
         }
+        if (disableSaturdays && normalized.getDay() === 6) return true;
+        const ds = formatLocalYmd(normalized);
         // Check booked/blocked dates — skip for checkout picker (checkout on a booked date is allowed)
-        if (disabledDates && !isCheckoutPicker) {
-            const ds = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            if (disabledDates.has(ds)) return true;
-        }
+        if (!isCheckoutPicker && Boolean(disabledDates?.has(ds))) return true;
+        if (!isCheckoutPicker && Boolean(unavailableDates?.has(ds))) return true;
         return false;
+    };
+
+    const isDisabled = (day: number) => {
+        const d = new Date(viewYear, viewMonth, day);
+        return isDateDisabledObj(d);
     };
 
     const isBookedDate = (day: number) => {
@@ -144,10 +153,15 @@ export default function GoldDatePicker({ value, onChange, min, placeholder, disa
         setOpen(false);
     };
 
+    const todayMidnight = new Date();
+    todayMidnight.setHours(0, 0, 0, 0);
+    const isTodayDisabled = isDateDisabledObj(todayMidnight);
+
     const handleToday = () => {
         const t = new Date();
-        const ds = toLocalDate(t);
-        if (minDate && t < minDate) return;
+        t.setHours(0, 0, 0, 0);
+        if (isDateDisabledObj(t)) return;
+        const ds = formatLocalYmd(t);
         onChange(ds);
         setViewMonth(t.getMonth());
         setViewYear(t.getFullYear());
@@ -207,6 +221,11 @@ export default function GoldDatePicker({ value, onChange, min, placeholder, disa
                     const cellDate = new Date(viewYear, viewMonth, day); cellDate.setHours(0,0,0,0);
                     const isPast = cellDate < nowDate;
                     const booked = rawBooked && !isPast;
+                    const cellDs = formatLocalYmd(cellDate);
+                    const isOneDayBlocked = !isPast && !booked && (
+                        (disableSaturdays && cellDate.getDay() === 6) ||
+                        (!isCheckoutPicker && Boolean(unavailableDates?.has(cellDs)))
+                    );
                     return (
                         <button
                             key={day}
@@ -216,8 +235,9 @@ export default function GoldDatePicker({ value, onChange, min, placeholder, disa
                             className={`
                                 w-full aspect-square flex flex-col items-center justify-center rounded-lg text-xs font-inter font-medium transition-all
                                 ${disabled ? "text-text-muted/40 cursor-not-allowed" : "hover:bg-antique-gold/10 cursor-pointer"}
+                                ${isOneDayBlocked ? "opacity-40 line-through cursor-not-allowed" : ""}
                                 ${sel ? "bg-gradient-to-br from-antique-gold to-dark-gold text-white shadow-sm" : ""}
-                                ${today && !sel ? "ring-1 ring-antique-gold/40 text-antique-gold font-bold" : ""}
+                                ${today && !sel && !isOneDayBlocked ? "ring-1 ring-antique-gold/40 text-antique-gold font-bold" : ""}
                                 ${!sel && !disabled && !today ? "text-text-primary" : ""}
                                 ${booked && !sel ? "!bg-red-50/60 !text-red-300 line-through" : ""}
                             `}
@@ -241,7 +261,8 @@ export default function GoldDatePicker({ value, onChange, min, placeholder, disa
                 <button
                     type="button"
                     onClick={handleToday}
-                    className="text-xs font-inter font-semibold text-antique-gold hover:text-dark-gold transition-colors"
+                    disabled={isTodayDisabled}
+                    className="text-xs font-inter font-semibold text-antique-gold hover:text-dark-gold disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-antique-gold transition-colors"
                 >
                     Today
                 </button>

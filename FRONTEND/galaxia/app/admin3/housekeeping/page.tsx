@@ -22,6 +22,115 @@ import {
     Moon
 } from "lucide-react";
 import { api } from "../../../lib/api";
+import { getStayMetaFromBooking } from "@/lib/stayPricing";
+
+interface MealCounterBooking {
+    bookingId: number;
+    bookingRef: string;
+    guestName: string;
+    villaName: string;
+    numGuests: number;
+    breakfast: number;
+    lunch: number;
+    dinner: number;
+    isNewGuest?: boolean;
+    stayType?: string;
+    stayTypeBadge?: string;
+    mealPlan?: string | null;
+    isBamboosa?: boolean;
+    foodBadge?: string | null;
+    addons?: any[] | null;
+    subProperty?: { id: number; slug: string; name: string } | null;
+    breakfastEligible?: boolean | number;
+    lunchEligible?: boolean | number;
+    dinnerEligible?: boolean | number;
+}
+
+interface VillaAllocation {
+    bookingId: number;
+    bookingRef: string;
+    guestName?: string;
+    customerName?: string;
+    villaName?: string;
+    assignedUnit?: string | null;
+    subPropertyName?: string;
+    propertyName?: string;
+    checkInDate: string | Date;
+    checkOutDate: string | Date;
+    numGuests?: number;
+    status?: string;
+    stayDisplay?: any;
+    stayType?: string;
+    stayTypeBadge?: string;
+    mealPlan?: string | null;
+    isBamboosa?: boolean;
+    foodBadge?: string | null;
+    addons?: any[] | null;
+    subProperty?: { id: number; slug: string; name: string } | null;
+    breakfastEligible?: boolean | number;
+    lunchEligible?: boolean | number;
+    dinnerEligible?: boolean | number;
+}
+
+function formatDate(dateInput: string | Date): string {
+    const dt = new Date(dateInput);
+    if (Number.isNaN(dt.getTime())) return String(dateInput || "");
+    return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+}
+
+function isBookingMealEligible(rawEligible: boolean | number | undefined): boolean {
+    return typeof rawEligible === "number" ? rawEligible > 0 : Boolean(rawEligible);
+}
+
+function getAllocationStayMeta(
+    alloc: VillaAllocation | undefined,
+    mealBooking: MealCounterBooking | undefined,
+    contextName?: string
+) {
+    const baseBooking = mealBooking || alloc;
+    if (!alloc) {
+        const input =
+            mealBooking?.stayType === "1 Day Stay"
+                ? {
+                      ...mealBooking,
+                      isOneDayStay: true,
+                      ...(mealBooking.mealPlan || mealBooking.foodBadge
+                          ? {
+                                stayDisplay: {
+                                    isOneDayStay: true,
+                                    mealPlan: mealBooking.mealPlan,
+                                    foodBadge: mealBooking.foodBadge,
+                                    isBamboosa: mealBooking.isBamboosa,
+                                },
+                            }
+                          : {}),
+                  }
+                : baseBooking;
+        return getStayMetaFromBooking(input, contextName);
+    }
+
+    const mergedInput = mealBooking
+        ? {
+              ...alloc,
+              ...mealBooking,
+              addons: mealBooking.addons ?? alloc.addons,
+              subProperty: mealBooking.subProperty ?? alloc.subProperty,
+              ...(mealBooking.stayType === "1 Day Stay" ? { isOneDayStay: true } : {}),
+              ...(!alloc.stayDisplay && (mealBooking.stayType || mealBooking.mealPlan || mealBooking.foodBadge)
+                  ? {
+                        stayDisplay: {
+                            isOneDayStay: mealBooking.stayType === "1 Day Stay",
+                            mealPlan: mealBooking.mealPlan,
+                            foodBadge: mealBooking.foodBadge,
+                            isBamboosa: mealBooking.isBamboosa,
+                        },
+                    }
+                  : {}),
+          }
+        : alloc;
+
+    return getStayMetaFromBooking(mergedInput, contextName);
+}
 
 interface HospitalityRequest {
     id: number;
@@ -360,7 +469,7 @@ export default function HousekeepingPortalPage() {
         }
     };
     // Guest allocations/allotments states
-    const [allocations, setAllocations] = useState<any[]>([]);
+    const [allocations, setAllocations] = useState<VillaAllocation[]>([]);
     const [loadingAllocations, setLoadingAllocations] = useState(false);
     const [allocationsError, setAllocationsError] = useState("");
 
@@ -379,16 +488,7 @@ export default function HousekeepingPortalPage() {
         breakfastTotal?: number;
         lunchTotal?: number;
         dinnerTotal?: number;
-        bookings: Array<{
-            bookingId: number;
-            bookingRef: string;
-            guestName: string;
-            villaName: string;
-            numGuests: number;
-            breakfast: number;
-            lunch: number;
-            dinner: number;
-        }>;
+        bookings: MealCounterBooking[];
     } | null>(null);
     const [loadingMealCounter, setLoadingMealCounter] = useState(false);
     
@@ -487,7 +587,7 @@ export default function HousekeepingPortalPage() {
         setLoadingAllocations(true);
         setAllocationsError("");
         try {
-            const data = await api.get<any[]>(
+            const data = await api.get<VillaAllocation[]>(
                 `/hospitality/allocations?date=${selectedDate}`
             );
             if (Array.isArray(data)) {
@@ -562,6 +662,18 @@ export default function HousekeepingPortalPage() {
         
         const booking = mealCounter.bookings.find(b => b.bookingId === bookingId);
         if (!booking) return;
+
+        const alloc = allocations.find(a => a.bookingId === bookingId);
+        const meta = getAllocationStayMeta(alloc, booking, booking.villaName || alloc?.villaName);
+        if (meta.isOneDayStay || booking.stayType === "1 Day Stay") {
+            const eligible =
+                meal === "breakfast"
+                    ? booking.breakfastEligible
+                    : meal === "lunch"
+                    ? booking.lunchEligible
+                    : booking.dinnerEligible;
+            if (!isBookingMealEligible(eligible)) return;
+        }
         
         const currentCount = booking[meal] || 0;
         const newCount = Math.max(0, Math.min(booking.numGuests, currentCount + change));
@@ -1149,11 +1261,34 @@ export default function HousekeepingPortalPage() {
                                     {allocations.map((alloc) => {
                                         const unitName = alloc.villaName || alloc.assignedUnit || alloc.subPropertyName || alloc.propertyName || "Not Assigned";
                                         const isEditing = editingAllocationId === alloc.bookingId;
+                                        const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
+                                        const meta = getAllocationStayMeta(alloc, mealBooking, alloc.villaName);
 
                                         const renderMealCounterCell = (mealKey: "breakfast" | "lunch" | "dinner") => {
-                                            const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
                                             if (!mealBooking) {
                                                 return <span className="text-[10px] text-slate-400 font-semibold italic">Not Checked-In</span>;
+                                            }
+                                            if (meta.isOneDayStay || mealBooking.stayType === "1 Day Stay") {
+                                                const rawEligible =
+                                                    mealKey === "breakfast"
+                                                        ? mealBooking.breakfastEligible
+                                                        : mealKey === "lunch"
+                                                        ? mealBooking.lunchEligible
+                                                        : mealBooking.dinnerEligible;
+                                                const isEligible = isBookingMealEligible(rawEligible);
+                                                if (!isEligible) {
+                                                    return (
+                                                        <span
+                                                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                                !meta.foodIncluded
+                                                                    ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                                    : "bg-slate-50 text-slate-400 border-slate-200/80"
+                                                            }`}
+                                                        >
+                                                            {!meta.foodIncluded ? "No Food" : "Not Included"}
+                                                        </span>
+                                                    );
+                                                }
                                             }
                                             const count = (mealBooking as any)[mealKey] || 0;
                                             const maxGuests = mealBooking.numGuests || alloc.numGuests || 2;
@@ -1240,10 +1375,34 @@ export default function HousekeepingPortalPage() {
                                                 </td>
                                                 <td className="py-3 px-3">
                                                     <div className="font-semibold text-slate-700">{alloc.guestName || alloc.customerName}</div>
-                                                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">{alloc.bookingRef}</div>
+                                                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                                        <span className="text-[10px] text-slate-400 font-mono">{alloc.bookingRef}</span>
+                                                        <span
+                                                            className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                                meta.isOneDayStay
+                                                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                    : "bg-indigo-50 text-indigo-700 border-indigo-100"
+                                                            }`}
+                                                        >
+                                                            {meta.stayTypeBadge}
+                                                        </span>
+                                                        {meta.showFoodBadge && meta.foodBadge && (
+                                                            <span
+                                                                className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                                    meta.foodBadge === "With Food"
+                                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                        : "bg-slate-100 text-slate-600 border-slate-200"
+                                                                }`}
+                                                            >
+                                                                {meta.foodBadge}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </td>
                                                 <td className="py-3 px-3 text-slate-500 font-medium">
-                                                    {new Date(alloc.checkInDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} - {new Date(alloc.checkOutDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                                                    {meta.isOneDayStay
+                                                        ? `${formatDate(alloc.checkInDate)} · 1 Day (11 AM – 8 PM)`
+                                                        : `${formatDate(alloc.checkInDate)} - ${formatDate(alloc.checkOutDate)}`}
                                                 </td>
                                                 <td className="py-3 px-3 text-center">{renderMealCounterCell("breakfast")}</td>
                                                 <td className="py-3 px-3 text-center">{renderMealCounterCell("lunch")}</td>
@@ -1260,9 +1419,10 @@ export default function HousekeepingPortalPage() {
                             {allocations.map((alloc) => {
                                 const unitName = alloc.villaName || alloc.assignedUnit || alloc.subPropertyName || alloc.propertyName || "Not Assigned";
                                 const isEditing = editingAllocationId === alloc.bookingId;
+                                const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
+                                const meta = getAllocationStayMeta(alloc, mealBooking, alloc.villaName);
 
                                 const renderMobileMealCounter = (mealKey: "breakfast" | "lunch" | "dinner", label: string) => {
-                                    const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
                                     if (!mealBooking) {
                                         return (
                                             <div className="flex justify-between items-center text-xs py-2 border-b border-slate-100/50">
@@ -1270,6 +1430,31 @@ export default function HousekeepingPortalPage() {
                                                 <span className="text-[10px] text-slate-400 font-semibold italic">Not Checked-In</span>
                                             </div>
                                         );
+                                    }
+                                    if (meta.isOneDayStay || mealBooking.stayType === "1 Day Stay") {
+                                        const rawEligible =
+                                            mealKey === "breakfast"
+                                                ? mealBooking.breakfastEligible
+                                                : mealKey === "lunch"
+                                                ? mealBooking.lunchEligible
+                                                : mealBooking.dinnerEligible;
+                                        const isEligible = isBookingMealEligible(rawEligible);
+                                        if (!isEligible) {
+                                            return (
+                                                <div className="flex justify-between items-center text-xs py-2 border-b border-slate-100/50">
+                                                    <span className="font-bold text-slate-500">{label}</span>
+                                                    <span
+                                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                            !meta.foodIncluded
+                                                                ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                                : "bg-slate-50 text-slate-400 border-slate-200/80"
+                                                        }`}
+                                                    >
+                                                        {!meta.foodIncluded ? "No Food" : "Not Included"}
+                                                    </span>
+                                                </div>
+                                            );
+                                        }
                                     }
                                     const count = (mealBooking as any)[mealKey] || 0;
                                     const maxGuests = mealBooking.numGuests || alloc.numGuests || 2;
@@ -1311,8 +1496,30 @@ export default function HousekeepingPortalPage() {
                                                 <div className="text-xs text-slate-600 font-bold mt-0.5">
                                                     {alloc.guestName || alloc.customerName}
                                                 </div>
-                                                <div className="text-[9px] text-slate-400 font-mono mt-0.5">
-                                                    {alloc.bookingRef}
+                                                <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                                    <span className="text-[9px] text-slate-400 font-mono">
+                                                        {alloc.bookingRef}
+                                                    </span>
+                                                    <span
+                                                        className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                            meta.isOneDayStay
+                                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                : "bg-indigo-50 text-indigo-700 border-indigo-100"
+                                                        }`}
+                                                    >
+                                                        {meta.stayTypeBadge}
+                                                    </span>
+                                                    {meta.showFoodBadge && meta.foodBadge && (
+                                                        <span
+                                                            className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${
+                                                                meta.foodBadge === "With Food"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-slate-100 text-slate-600 border-slate-200"
+                                                            }`}
+                                                        >
+                                                            {meta.foodBadge}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -1365,7 +1572,9 @@ export default function HousekeepingPortalPage() {
                                                     )
                                                 )}
                                                 <div className="text-[10px] text-slate-500 font-semibold mt-1">
-                                                    {new Date(alloc.checkInDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} - {new Date(alloc.checkOutDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                                                    {meta.isOneDayStay
+                                                        ? `${formatDate(alloc.checkInDate)} · 1 Day (11 AM – 8 PM)`
+                                                        : `${formatDate(alloc.checkInDate)} - ${formatDate(alloc.checkOutDate)}`}
                                                 </div>
                                             </div>
                                         </div>

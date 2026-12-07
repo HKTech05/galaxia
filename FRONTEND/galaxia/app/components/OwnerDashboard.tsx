@@ -14,6 +14,7 @@ import {
 import CustomDatePicker from "./CustomDatePicker";
 import { api } from "../../lib/api";
 import BulkBookingsTab from "./BulkBookingsTab";
+import { getStayMetaFromBooking } from "@/lib/stayPricing";
 
 // â”€â”€â”€ CUSTOM SELECT COMPONENT (Fixes Windows native font rendering bug) â”€â”€â”€
 const CustomSelect = ({ value, onChange, options }: { value: string, onChange: (v: string) => void, options: { label: string, options?: string[] }[] | string[] }) => {
@@ -424,15 +425,27 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                 doc.text("Staycation Bookings", 14, startY);
                 
                 const tableHeaders = ["Booking ID", "Guest Name", "Property", "Check-in", "Check-out", "Amount", "Status"];
-                const tableRows = filteredStay.map(b => [
-                    b.bookingRef || `ID-${b.id}`,
-                    b.customerName,
-                    b.property?.name || "-",
-                    new Date(b.checkInDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
-                    new Date(b.checkOutDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
-                    `₹${(b.totalAmount || 0).toLocaleString('en-IN')}`,
-                    b.status
-                ]);
+                const tableRows = filteredStay.map(b => {
+                    const meta = getStayMetaFromBooking(b, b.subProperty?.name || b.property?.name);
+                    const propLabel = b.property?.name || "-";
+                    const subLabel = b.subProperty?.name ? ` (${b.subProperty.name})` : "";
+                    const stayAnnotation = meta.isOneDayStay
+                        ? ` [1 Day · 11 AM–8 PM${meta.showFoodBadge && meta.foodBadge ? ` · ${meta.foodBadge}` : ""}]`
+                        : "";
+                    const ciDisplay = new Date(b.checkInDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+                    const coDisplay = meta.isOneDayStay
+                        ? `${ciDisplay} (1 Day)`
+                        : new Date(b.checkOutDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+                    return [
+                        b.bookingRef || `ID-${b.id}`,
+                        b.customerName,
+                        `${propLabel}${meta.isOneDayStay ? `${subLabel}${stayAnnotation}` : ""}`,
+                        ciDisplay,
+                        coDisplay,
+                        `₹${(b.totalAmount || 0).toLocaleString('en-IN')}`,
+                        b.status
+                    ];
+                });
 
                 autoTable(doc, {
                     head: [tableHeaders],
@@ -514,6 +527,24 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
 
             let headers: string[] = [];
             let body: any[] = [];
+            const formatCalendar2PdfCell = (res: any, contextName?: string) => {
+                if (res.status === "maintenance") return "M";
+                if (res.status === "owner_reserved") return "OR";
+                if (res.status === "booked") {
+                    const list = Array.isArray(res.bookings) && res.bookings.length > 0 ? res.bookings : [];
+                    if (list.length === 0) return "B";
+                    const labels = list.map((b: any) => {
+                        const meta = getStayMetaFromBooking(b, contextName);
+                        const guestName = b?.customerName || "";
+                        if (meta.isOneDayStay) {
+                            return guestName ? `${guestName} · 1 Day` : "1 Day";
+                        }
+                        return guestName;
+                    }).filter(Boolean);
+                    return labels.length > 0 ? `B (${labels.join(", ")})` : "B";
+                }
+                return "";
+            };
 
             if (calendar2View === "all") {
                 headers = ["Date", "Day", "TAKE-1", "ALTA", "SANTORINI", "BAMBOOSA", "CYPRESS", "LA PARAISO", "MOUNT VIEW", "HEAVENLY VILLA", "HILL VIEW"];
@@ -525,16 +556,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     const row = [dateLabel, dayLabel];
                     headers.slice(2).forEach(col => {
                         const res = getCellStatus(date, "all", col);
-                        let val = "";
-                        if (res.status === "maintenance") {
-                            val = "M";
-                        } else if (res.status === "owner_reserved") {
-                            val = "OR";
-                        } else if (res.status === "booked") {
-                            const guestName = res.bookings?.[0]?.customerName || "";
-                            val = guestName ? `B (${guestName})` : "B";
-                        }
-                        row.push(val);
+                        row.push(formatCalendar2PdfCell(res, col));
                     });
                     return row;
                 });
@@ -548,16 +570,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     const row = [dateLabel, dayLabel];
                     headers.slice(2).forEach(col => {
                         const res = getCellStatus(date, "amara", col);
-                        let val = "";
-                        if (res.status === "maintenance") {
-                            val = "M";
-                        } else if (res.status === "owner_reserved") {
-                            val = "OR";
-                        } else if (res.status === "booked") {
-                            const guestName = res.bookings?.[0]?.customerName || "";
-                            val = guestName ? `B (${guestName})` : "B";
-                        }
-                        row.push(val);
+                        row.push(formatCalendar2PdfCell(res, col));
                     });
                     return row;
                 });
@@ -573,29 +586,11 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     for (let idx = 0; idx < 14; idx++) {
                         const unitIndex = idx + 1;
                         const res = getCellStatus(date, "amstelnest", "Standard", unitIndex);
-                        let val = "";
-                        if (res.status === "maintenance") {
-                            val = "M";
-                        } else if (res.status === "owner_reserved") {
-                            val = "OR";
-                        } else if (res.status === "booked") {
-                            const guestName = res.bookings?.[0]?.customerName || "";
-                            val = guestName ? `B (${guestName})` : "B";
-                        }
-                        row.push(val);
+                        row.push(formatCalendar2PdfCell(res, "Standard"));
                     }
                     // family unit
                     const resFamily = getCellStatus(date, "amstelnest", "FAMILY UNIT");
-                    let valFamily = "";
-                    if (resFamily.status === "maintenance") {
-                        valFamily = "M";
-                    } else if (resFamily.status === "owner_reserved") {
-                        valFamily = "OR";
-                    } else if (resFamily.status === "booked") {
-                        const guestName = resFamily.bookings?.[0]?.customerName || "";
-                        valFamily = guestName ? `B (${guestName})` : "B";
-                    }
-                    row.push(valFamily);
+                    row.push(formatCalendar2PdfCell(resFamily, "FAMILY UNIT"));
                     return row;
                 });
             }
@@ -731,7 +726,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             }
             const bStartStr = parseLocalDateStr(b.checkInDate);
             const bEndStr = parseLocalDateStr(b.checkOutDate);
-            return dateStr >= bStartStr && dateStr < bEndStr;
+            return (dateStr >= bStartStr && dateStr < bEndStr) || (bStartStr === bEndStr && dateStr === bStartStr);
         });
 
         if (colType === "amara") {
@@ -739,10 +734,10 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             const isFamily = nameUpper.includes("FAMILY");
             const unitNum = nameUpper.endsWith("2") ? 2 : 1;
             const unitLabel = `${isFamily ? "Family Room" : "Couple Room"} ${unitNum}`;
-            const explicitBooking = bookings.find(b =>
+            const explicitBookings = bookings.filter(b =>
                 b.assignedUnit && b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase()).includes(unitLabel.toLowerCase())
             );
-            if (explicitBooking) return { status: "booked", bookings: [explicitBooking] };
+            if (explicitBookings.length > 0) return { status: "booked", bookings: explicitBookings };
 
             const unassigned = bookings.filter(b => !b.assignedUnit);
             const expandedUnassigned: any[] = [];
@@ -947,6 +942,25 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
     const [expandedProperty, setExpandedProperty] = useState<string | null>(null);
     const [villaModal, setVillaModal] = useState<{ type: "ambrose" | "amstel" | "amara"; open: boolean }>({ type: "ambrose", open: false });
 
+    const getBookingYmd = (val: any) => (typeof val === "string" ? val.slice(0, 10) : parseLocalDateStr(val));
+
+    const sortCheckoutBookings = (list: any[], contextName?: string) =>
+        [...list].sort((a, b) => {
+            const ma = getStayMetaFromBooking(a, contextName);
+            const mb = getStayMetaFromBooking(b, contextName);
+            if (ma.isOneDayStay !== mb.isOneDayStay) {
+                return ma.isOneDayStay ? 1 : -1;
+            }
+            return 0;
+        });
+
+    const isCheckoutBookingOnDate = (b: any, selectedDateStr: string, contextName?: string) => {
+        const meta = getStayMetaFromBooking(b, contextName);
+        const ci = getBookingYmd(b.checkInDate);
+        const co = getBookingYmd(b.checkOutDate);
+        return meta.isOneDayStay ? ci === selectedDateStr : (co === selectedDateStr && ci !== selectedDateStr);
+    };
+
     const expandUnitRooms = (
         subProp: any,
         prefix: string,
@@ -957,16 +971,30 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         const out: any[] = [];
         if (!subProp) {
             for (let i = 1; i <= unitCount; i++) {
-                out.push({ name: `${prefix} ${i}`, booked: false, _isCottageUnit: true });
+                out.push({ name: `${prefix} ${i}`, booked: false, _isCottageUnit: true, _checkoutBookings: [], _checkoutBooking: null });
             }
             return out;
         }
         const allBookings = subProp._allBookings || [];
-        const filteredBookings = mode === "checkin"
-            ? allBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) !== selectedDateStr || bk.checkInDate?.slice(0, 10) === selectedDateStr)
-            : allBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) === selectedDateStr);
+        const contextBase = subProp.name || prefix;
+        const filteredRaw = allBookings.filter((bk: any) => {
+            const bStartStr = bk.checkInDate ? String(bk.checkInDate).slice(0, 10) : "";
+            const bEndStr = bk.checkOutDate ? String(bk.checkOutDate).slice(0, 10) : "";
+            const meta = getStayMetaFromBooking(bk, contextBase);
+            if (mode === "checkin") {
+                return meta.isOneDayStay
+                    ? bStartStr === selectedDateStr
+                    : !(bEndStr === selectedDateStr && bStartStr !== selectedDateStr);
+            }
+            return meta.isOneDayStay
+                ? bStartStr === selectedDateStr
+                : bEndStr === selectedDateStr;
+        });
+        const filteredBookings = mode === "checkout"
+            ? sortCheckoutBookings(filteredRaw, contextBase)
+            : filteredRaw;
 
-        const slotBookings: Array<any | null> = Array(unitCount).fill(null);
+        const slotBookingsList: any[][] = Array.from({ length: unitCount }, () => []);
         const unassigned: any[] = [];
         for (const bk of filteredBookings) {
             if (bk.assignedUnit) {
@@ -974,7 +1002,7 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                 let matchedAny = false;
                 for (let i = 1; i <= unitCount; i++) {
                     if (units.includes(`${prefix.toLowerCase()} ${i}`)) {
-                        slotBookings[i - 1] = bk;
+                        slotBookingsList[i - 1].push(bk);
                         matchedAny = true;
                     }
                 }
@@ -988,33 +1016,60 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             const nc = bk.numCottages || 1;
             for (let c = 0; c < nc; c++) expandedUnassigned.push(bk);
         }
-        let uIdx = 0;
-        for (let i = 0; i < unitCount; i++) {
-            if (!slotBookings[i] && uIdx < expandedUnassigned.length) {
-                slotBookings[i] = expandedUnassigned[uIdx++];
+        for (const ub of expandedUnassigned) {
+            let targetIdx = slotBookingsList.findIndex(list => list.length === 0);
+            if (targetIdx === -1 && mode === "checkout") {
+                const ubIsOneDay = getStayMetaFromBooking(ub, contextBase).isOneDayStay;
+                targetIdx = slotBookingsList.findIndex(list =>
+                    !list.some(existing => getStayMetaFromBooking(existing, contextBase).isOneDayStay === ubIsOneDay)
+                );
+                if (targetIdx === -1) {
+                    targetIdx = slotBookingsList.reduce((minIdx, list, idx, arr) =>
+                        list.length < arr[minIdx].length ? idx : minIdx, 0);
+                }
+            }
+            if (targetIdx !== -1) {
+                slotBookingsList[targetIdx].push(ub);
             }
         }
         for (let i = 1; i <= unitCount; i++) {
-            const booking = slotBookings[i - 1];
+            const roomLabel = `${prefix} ${i}`;
+            const slotList = mode === "checkout"
+                ? sortCheckoutBookings(slotBookingsList[i - 1], roomLabel)
+                : slotBookingsList[i - 1];
+            const booking = slotList[0] || null;
             if (booking) {
+                const bStartStr = booking.checkInDate ? String(booking.checkInDate).slice(0, 10) : "";
+                const bEndStr = booking.checkOutDate ? String(booking.checkOutDate).slice(0, 10) : "";
+                const meta = getStayMetaFromBooking(booking, roomLabel);
                 out.push({
                     ...subProp,
-                    name: `${prefix} ${i}`,
+                    name: roomLabel,
                     booked: true,
                     _isCottageUnit: true,
                     bookingStatus: booking.status,
                     checkedIn: booking.status === 'checked_in',
-                    guest: booking.customerName || subProp.guest,
-                    guests: booking.numGuests || subProp.guests,
-                    kids: booking.numKids || subProp.kids || 0,
-                    phone: booking.customerPhone || subProp.phone,
+                    guest: booking.customerName ?? null,
+                    guests: booking.numGuests ?? 0,
+                    kids: booking.numKids ?? 0,
+                    phone: booking.customerPhone ?? null,
                     checkInDate: booking.checkInDate ? new Date(booking.checkInDate).toLocaleDateString('en-IN') : null,
                     checkOutDate: booking.checkOutDate ? new Date(booking.checkOutDate).toLocaleDateString('en-IN') : null,
-                    isCheckinDay: booking.checkInDate ? booking.checkInDate.slice(0, 10) === selectedDateStr : false,
-                    isCheckoutDay: booking.checkOutDate ? booking.checkOutDate.slice(0, 10) === selectedDateStr : false,
-                    balanceAmount: booking.balanceAmount ?? subProp.balanceAmount,
-                    depositAmount: booking.securityDeposit ?? subProp.depositAmount,
-                    totalAmount: booking.totalAmount ?? subProp.totalAmount,
+                    rawCheckInDate: booking.checkInDate || null,
+                    rawCheckOutDate: booking.checkOutDate || null,
+                    isCheckinDay: bStartStr === selectedDateStr,
+                    isCheckoutDay: meta.isOneDayStay ? bStartStr === selectedDateStr : bEndStr === selectedDateStr,
+                    isOneDayStay: meta.isOneDayStay,
+                    stayTypeBadge: meta.stayTypeBadge,
+                    showFoodBadge: meta.showFoodBadge,
+                    foodBadge: meta.foodBadge,
+                    checkInTime: meta.checkInTime,
+                    checkOutTime: meta.checkOutTime,
+                    subPropertySlug: booking.subProperty?.slug || subProp.slug || null,
+                    assignedUnit: booking.assignedUnit || null,
+                    balanceAmount: booking.balanceAmount ?? null,
+                    depositAmount: booking.securityDeposit ?? null,
+                    totalAmount: booking.totalAmount ?? null,
                     addons: booking.addons || null,
                     balanceCollected: booking.balanceCollected || false,
                     balanceMode: booking.balanceMethod || "Online",
@@ -1029,23 +1084,38 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                     depositRefundedAt: booking.depositRefundedAt || null,
                     extraGuests: booking.extraGuests || [],
                     _numCottages: booking.numCottages || 1,
+                    _checkoutBookings: mode === "checkout" ? slotList : [],
+                    _checkoutBooking: mode === "checkout" ? (slotList[0] || null) : null,
                 });
             } else {
                 out.push({
                     ...subProp,
-                    name: `${prefix} ${i}`,
+                    name: roomLabel,
                     booked: false,
                     _isCottageUnit: true,
                     bookingStatus: null,
                     guest: null,
                     guests: 0,
+                    kids: 0,
                     phone: null,
                     checkedIn: false,
                     isCheckinDay: false,
                     isCheckoutDay: false,
+                    isOneDayStay: false,
+                    stayTypeBadge: null,
+                    showFoodBadge: false,
+                    foodBadge: null,
+                    checkInTime: null,
+                    checkOutTime: null,
+                    subPropertySlug: subProp.slug || null,
+                    assignedUnit: null,
+                    rawCheckInDate: null,
+                    rawCheckOutDate: null,
                     balanceAmount: null,
                     depositAmount: null,
                     totalAmount: null,
+                    _checkoutBookings: [],
+                    _checkoutBooking: null,
                 });
             }
         }
@@ -1083,96 +1153,76 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         api.get(`/admin/dashboard/property-status?date=${selectedDateStr}`).then(data => {
             if (data?.properties && data.properties.length > 0) {
                 const bookings = data.activeBookings || [];
+                const enrichStatusEntity = (baseEntity: any, entityBookings: any[], includeAllBookings: boolean) => {
+                    const checkoutList = sortCheckoutBookings(
+                        entityBookings.filter((b: any) => isCheckoutBookingOnDate(b, selectedDateStr, baseEntity?.name)),
+                        baseEntity?.name
+                    );
+                    const activeBookings = entityBookings.filter((b: any) => {
+                        const meta = getStayMetaFromBooking(b, baseEntity?.name);
+                        return !meta.isOneDayStay && getBookingYmd(b.checkOutDate) !== selectedDateStr;
+                    });
+                    const checkinBookings = entityBookings.filter((b: any) => getBookingYmd(b.checkInDate) === selectedDateStr);
+                    const activeBooking = activeBookings[0] || null;
+                    const checkoutBooking = checkoutList[0] || null;
+                    const checkinBooking = checkinBookings[0] || null;
+                    const isBooked = Boolean(activeBooking || checkinBooking);
+                    const primaryBooking = activeBooking || checkinBooking;
+                    const primaryMeta = primaryBooking ? getStayMetaFromBooking(primaryBooking, baseEntity?.name) : null;
+                    return {
+                        ...baseEntity,
+                        booked: isBooked,
+                        bookingStatus: primaryBooking?.status || null,
+                        checkedIn: primaryBooking?.status === 'checked_in',
+                        isCheckinDay: Boolean(checkinBooking),
+                        isCheckoutDay: checkoutList.length > 0,
+                        isOneDayStay: primaryMeta?.isOneDayStay || false,
+                        stayTypeBadge: primaryMeta?.stayTypeBadge || null,
+                        showFoodBadge: primaryMeta?.showFoodBadge || false,
+                        foodBadge: primaryMeta?.foodBadge || null,
+                        checkInTime: primaryMeta?.checkInTime || null,
+                        checkOutTime: primaryMeta?.checkOutTime || null,
+                        subPropertySlug: primaryBooking?.subProperty?.slug || baseEntity?.slug || null,
+                        assignedUnit: primaryBooking?.assignedUnit || null,
+                        rawCheckInDate: primaryBooking?.checkInDate || null,
+                        rawCheckOutDate: primaryBooking?.checkOutDate || null,
+                        guest: primaryBooking?.customerName || null,
+                        guests: primaryBooking?.numGuests || 0,
+                        kids: primaryBooking?.numKids || 0,
+                        balanceAmount: primaryBooking?.balanceAmount || null,
+                        depositAmount: primaryBooking?.securityDeposit || null,
+                        totalAmount: primaryBooking?.totalAmount || null,
+                        addons: primaryBooking?.addons || null,
+                        phone: primaryBooking?.customerPhone || null,
+                        checkInDate: primaryBooking?.checkInDate ? new Date(primaryBooking.checkInDate).toLocaleDateString('en-IN') : null,
+                        checkOutDate: primaryBooking?.checkOutDate ? new Date(primaryBooking.checkOutDate).toLocaleDateString('en-IN') : null,
+                        depositRefunded: primaryBooking?.depositRefunded || false,
+                        depositRefundMethod: primaryBooking?.depositRefundMethod || null,
+                        depositRefundedAt: primaryBooking?.depositRefundedAt || null,
+                        balanceCollected: primaryBooking?.balanceCollected || false,
+                        balanceMode: primaryBooking?.balanceMethod || "Online",
+                        balanceTime: primaryBooking?.balanceCollectedAt ? new Date(primaryBooking.balanceCollectedAt).toLocaleString('en-IN') : null,
+                        depositCollected: primaryBooking?.depositCollected || false,
+                        depositMode: primaryBooking?.depositMethod || "UPI",
+                        depositTime: primaryBooking?.depositCollectedAt ? new Date(primaryBooking.depositCollectedAt).toLocaleString('en-IN') : null,
+                        extraGuests: primaryBooking?.extraGuests || [],
+                        balanceUpiId: primaryBooking?.balanceUpiId || null,
+                        depositUpiId: primaryBooking?.depositUpiId || null,
+                        ...(includeAllBookings ? { _allBookings: entityBookings } : {}),
+                        _checkoutBookings: checkoutList,
+                        _checkoutBooking: checkoutBooking,
+                    };
+                };
+
                 // Enrich properties client-side with booked/bookingStatus from activeBookings
                 const enriched = data.properties.map((p: any) => {
-                    // Find bookings for this property (no sub-property)
                     const propBookings = bookings.filter((b: any) => b.propertyId === p.id && !b.subPropertyId);
-                    // Separate checkout-only bookings from active/checkin bookings
-                    const propCheckoutOnlyBookings = propBookings.filter((b: any) => b.checkOutDate?.slice(0, 10) === selectedDateStr && b.checkInDate?.slice(0, 10) !== selectedDateStr);
-                    const propActiveBookings = propBookings.filter((b: any) => b.checkOutDate?.slice(0, 10) !== selectedDateStr);
-                    const propCheckinBookings = propBookings.filter((b: any) => b.checkInDate?.slice(0, 10) === selectedDateStr);
-                    const propBooking = propActiveBookings[0] || null;
-                    const propCheckoutBooking = propCheckoutOnlyBookings[0] || null;
-                    const propCheckinBooking = propCheckinBookings[0] || null;
-
-                    // Collect ALL bookings for this property's sub-properties
-                    const propSubBookings = bookings.filter((b: any) => b.propertyId === p.id && b.subPropertyId);
                     const enrichedVillas = (p.villas || []).map((v: any) => {
                         const villaBookings = bookings.filter((b: any) => b.subPropertyId === v.id);
-                        // Separate checkout-only vs active bookings for this villa
-                        const checkoutOnlyBookings = villaBookings.filter((b: any) => b.checkOutDate?.slice(0, 10) === selectedDateStr && b.checkInDate?.slice(0, 10) !== selectedDateStr);
-                        const activeBookings = villaBookings.filter((b: any) => b.checkOutDate?.slice(0, 10) !== selectedDateStr);
-                        const checkinBookings = villaBookings.filter((b: any) => b.checkInDate?.slice(0, 10) === selectedDateStr);
-                        const villaBooking = activeBookings[0] || null;
-                        const checkoutBooking = checkoutOnlyBookings[0] || null;
-                        const checkinBooking = checkinBookings[0] || null;
-                        // booked = true only if there's an active (non-checkout-only) booking
-                        const isBooked = villaBooking ? true : (checkinBooking ? true : false);
-                        // Use active/checkin booking for details, fallback to checkout booking for display
-                        const primaryBooking = villaBooking || checkinBooking;
-                        return {
-                            ...v,
-                            booked: isBooked,
-                            bookingStatus: primaryBooking?.status || null,
-                            checkedIn: primaryBooking?.status === 'checked_in',
-                            isCheckinDay: checkinBooking ? true : false,
-                            isCheckoutDay: checkoutBooking ? true : false,
-                            guest: primaryBooking?.customerName || null,
-                            guests: primaryBooking?.numGuests || 0,
-                            kids: primaryBooking?.numKids || 0,
-                            balanceAmount: primaryBooking?.balanceAmount || null,
-                            depositAmount: primaryBooking?.securityDeposit || null,
-                            totalAmount: primaryBooking?.totalAmount || null,
-                            addons: primaryBooking?.addons || null,
-                            phone: primaryBooking?.customerPhone || null,
-                            checkInDate: primaryBooking?.checkInDate ? new Date(primaryBooking.checkInDate).toLocaleDateString('en-IN') : null,
-                            checkOutDate: primaryBooking?.checkOutDate ? new Date(primaryBooking.checkOutDate).toLocaleDateString('en-IN') : null,
-                            depositRefunded: primaryBooking?.depositRefunded || false,
-                            depositRefundMethod: primaryBooking?.depositRefundMethod || null,
-                            depositRefundedAt: primaryBooking?.depositRefundedAt || null,
-                            balanceCollected: primaryBooking?.balanceCollected || false,
-                            balanceMode: primaryBooking?.balanceMethod || "Online",
-                            balanceTime: primaryBooking?.balanceCollectedAt ? new Date(primaryBooking.balanceCollectedAt).toLocaleString('en-IN') : null,
-                            depositCollected: primaryBooking?.depositCollected || false,
-                            depositMode: primaryBooking?.depositMethod || "UPI",
-                            depositTime: primaryBooking?.depositCollectedAt ? new Date(primaryBooking.depositCollectedAt).toLocaleString('en-IN') : null,
-                            extraGuests: primaryBooking?.extraGuests || [],
-                            balanceUpiId: primaryBooking?.balanceUpiId || null,
-                            depositUpiId: primaryBooking?.depositUpiId || null,
-                            _allBookings: villaBookings, // Store all bookings for this sub-property
-                            _checkoutBooking: checkoutBooking, // Separate checkout booking for badge
-                        };
+                        return enrichStatusEntity(v, villaBookings, true);
                     });
-                    // Standalone property: same checkout-day logic
-                    const isPropBooked = propBooking ? true : (propCheckinBooking ? true : false);
-                    const primaryPropBooking = propBooking || propCheckinBooking;
                     return {
-                        ...p,
-                        booked: isPropBooked,
-                        bookingStatus: primaryPropBooking?.status || null,
-                        checkedIn: primaryPropBooking?.status === 'checked_in',
-                        isCheckinDay: propCheckinBooking ? true : false,
-                        isCheckoutDay: propCheckoutBooking ? true : false,
-                        guest: primaryPropBooking?.customerName || null,
-                        guests: primaryPropBooking?.numGuests || 0,
-                        kids: primaryPropBooking?.numKids || 0,
-                        phone: primaryPropBooking?.customerPhone || null,
-                        checkInDate: primaryPropBooking?.checkInDate ? new Date(primaryPropBooking.checkInDate).toLocaleDateString('en-IN') : null,
-                        checkOutDate: primaryPropBooking?.checkOutDate ? new Date(primaryPropBooking.checkOutDate).toLocaleDateString('en-IN') : null,
-                        balanceAmount: primaryPropBooking?.balanceAmount || null,
-                        depositAmount: primaryPropBooking?.securityDeposit || null,
-                        totalAmount: primaryPropBooking?.totalAmount || null,
-                        addons: primaryPropBooking?.addons || null,
-                        balanceCollected: primaryPropBooking?.balanceCollected || false,
-                        balanceMode: primaryPropBooking?.balanceMethod || "Online",
-                        balanceTime: primaryPropBooking?.balanceCollectedAt ? new Date(primaryPropBooking.balanceCollectedAt).toLocaleString('en-IN') : null,
-                        depositCollected: primaryPropBooking?.depositCollected || false,
-                        depositMode: primaryPropBooking?.depositMethod || "UPI",
-                        depositTime: primaryPropBooking?.depositCollectedAt ? new Date(primaryPropBooking.depositCollectedAt).toLocaleString('en-IN') : null,
-                        extraGuests: primaryPropBooking?.extraGuests || [],
-                        balanceUpiId: primaryPropBooking?.balanceUpiId || null,
-                        depositUpiId: primaryPropBooking?.depositUpiId || null,
-                        _checkoutBooking: propCheckoutBooking,
+                        ...enrichStatusEntity(p, propBookings, false),
                         villas: enrichedVillas,
                     };
                 });
@@ -1355,15 +1405,16 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             const bookings = await api.get(`/blocked-dates/bookings?propertyId=${propertyId}${subPropertyId ? `&subPropertyId=${subPropertyId}` : ''}&month=${year}-${month}`);
             if (!Array.isArray(bookings)) { setBookedDays([]); return; }
             const days = new Set<number>();
-            const monthStart = new Date(year, blackoutViewMonth.getMonth(), 1);
-            const monthEnd = new Date(year, blackoutViewMonth.getMonth() + 1, 0);
+            const daysInMonth = new Date(year, blackoutViewMonth.getMonth() + 1, 0).getDate();
             for (const b of bookings) {
-                const checkIn = new Date(b.checkInDate);
-                const checkOut = new Date(b.checkOutDate);
-                const start = checkIn < monthStart ? monthStart : checkIn;
-                const end = checkOut > monthEnd ? monthEnd : checkOut;
-                for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
-                    days.add(d.getDate());
+                const bStartStr = parseLocalDateStr(b.checkInDate);
+                const bEndStr = parseLocalDateStr(b.checkOutDate);
+                if (!bStartStr || !bEndStr) continue;
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dateStr = `${year}-${month}-${String(day).padStart(2, '0')}`;
+                    if ((dateStr >= bStartStr && dateStr < bEndStr) || (bStartStr === bEndStr && dateStr === bStartStr)) {
+                        days.add(day);
+                    }
                 }
             }
             setBookedDays(Array.from(days));
@@ -1476,17 +1527,16 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                 const bookings = await api.get(`/blocked-dates/bookings?propertyId=${propertyId}${subPropertyId ? `&subPropertyId=${subPropertyId}` : ''}&month=${year}-${month}`);
                 if (!Array.isArray(bookings)) { setCalendarBookedDays([]); setCalendarDayCounts({}); return; }
                 const dayCounts: Record<number, number> = {};
-                const monthStart = new Date(year, calendarViewMonth.getMonth(), 1);
-                const monthEnd = new Date(year, calendarViewMonth.getMonth() + 1, 0);
+                const daysInMonth = new Date(year, calendarViewMonth.getMonth() + 1, 0).getDate();
                 for (const b of bookings) {
-                    const ciParts = b.checkInDate.split('T')[0].split('-');
-                    const coParts = b.checkOutDate.split('T')[0].split('-');
-                    const checkIn = new Date(parseInt(ciParts[0]), parseInt(ciParts[1]) - 1, parseInt(ciParts[2]));
-                    const checkOut = new Date(parseInt(coParts[0]), parseInt(coParts[1]) - 1, parseInt(coParts[2]));
-                    const start = checkIn < monthStart ? monthStart : checkIn;
-                    const end = checkOut > monthEnd ? monthEnd : checkOut;
-                    for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
-                        dayCounts[d.getDate()] = (dayCounts[d.getDate()] || 0) + (b.numCottages || 1);
+                    const bStartStr = parseLocalDateStr(b.checkInDate);
+                    const bEndStr = parseLocalDateStr(b.checkOutDate);
+                    if (!bStartStr || !bEndStr) continue;
+                    for (let day = 1; day <= daysInMonth; day++) {
+                        const dateStr = `${year}-${month}-${String(day).padStart(2, '0')}`;
+                        if ((dateStr >= bStartStr && dateStr < bEndStr) || (bStartStr === bEndStr && dateStr === bStartStr)) {
+                            dayCounts[day] = (dayCounts[day] || 0) + (b.numCottages || 1);
+                        }
                     }
                 }
                 // Also count blocked dates towards occupancy (for multi-unit properties)
@@ -1523,6 +1573,356 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
         { key: "1y", label: "Yearly" },
     ];
 
+    // ─── STATUS ROW COMPONENT & SHARED BOOKING HELPERS ────────────────────────
+    const getDisplayBookingsForEntity = (entity: any, mode: "checkin" | "checkout"): any[] => {
+        if (mode === "checkin") {
+            return entity?.booked ? [entity] : [];
+        }
+        const checkoutEntries = Array.isArray(entity?._checkoutBookings) && entity._checkoutBookings.length > 0
+            ? entity._checkoutBookings
+            : (entity?._checkoutBooking
+                ? [entity._checkoutBooking]
+                : (entity?.booked && entity?.isCheckoutDay ? [entity] : []));
+        if (entity?._isCottageUnit) {
+            return entity.booked ? (checkoutEntries.length > 0 ? checkoutEntries : [entity]) : [];
+        }
+        return checkoutEntries;
+    };
+
+    const mapBookingEntryForStatusDisplay = (rawEntry: any, parentEntity: any, mode: "checkin" | "checkout") => {
+        const isFlattened = rawEntry === parentEntity;
+        const meta = getStayMetaFromBooking(rawEntry, parentEntity?.name);
+        const rawStatus = isFlattened
+            ? (parentEntity.bookingStatus ?? null)
+            : (rawEntry?.bookingStatus ?? rawEntry?.status ?? null);
+        const isCheckedOut =
+            rawStatus === "checked_out" ||
+            rawStatus === "completed" ||
+            rawStatus === "Completed";
+        const isCheckedIn = isFlattened
+            ? Boolean(parentEntity.checkedIn || rawStatus === "checked_in")
+            : rawStatus === "checked_in";
+        const resolvedStatus = isCheckedOut
+            ? "Checked Out"
+            : (mode === "checkin"
+                ? (isCheckedIn ? "Checked In" : "Pending")
+                : "Pending");
+
+        return {
+            meta,
+            guestName: isFlattened ? parentEntity.guest : (rawEntry?.customerName || "Guest"),
+            guestsCount: isFlattened ? (parentEntity.guests || 0) : (rawEntry?.numGuests || 0),
+            kidsCount: isFlattened ? (parentEntity.kids || 0) : (rawEntry?.numKids || 0),
+            guestPhone: isFlattened ? parentEntity.phone : (rawEntry?.customerPhone || null),
+            checkInDateStr: isFlattened
+                ? parentEntity.checkInDate
+                : (rawEntry?.checkInDate ? new Date(rawEntry.checkInDate).toLocaleDateString('en-IN') : null),
+            checkOutDateStr: isFlattened
+                ? parentEntity.checkOutDate
+                : (rawEntry?.checkOutDate ? new Date(rawEntry.checkOutDate).toLocaleDateString('en-IN') : null),
+            balanceAmt: isFlattened ? parentEntity.balanceAmount : (rawEntry?.balanceAmount ?? null),
+            isBalanceCollected: isFlattened
+                ? Boolean(parentEntity.balanceCollected)
+                : Boolean(rawEntry?.balanceCollected || rawEntry?.status === 'checked_out' || rawEntry?.balanceAmount === 0 || (rawEntry?.collectedAmount > 0)),
+            depositAmt: isFlattened ? parentEntity.depositAmount : (rawEntry?.securityDeposit ?? null),
+            isDepositCollected: isFlattened
+                ? Boolean(parentEntity.depositCollected)
+                : Boolean(rawEntry?.depositCollected || rawEntry?.status === 'checked_out' || rawEntry?.depositRefunded),
+            isDepositRefunded: isFlattened ? Boolean(parentEntity.depositRefunded) : Boolean(rawEntry?.depositRefunded),
+            depositRefundMethod: isFlattened ? parentEntity.depositRefundMethod : (rawEntry?.depositRefundMethod || null),
+            depositRefundedAt: isFlattened ? parentEntity.depositRefundedAt : (rawEntry?.depositRefundedAt || null),
+            addonsList: isFlattened ? parentEntity.addons : (rawEntry?.addons ?? null),
+            extraGuestsList: isFlattened ? (parentEntity.extraGuests || []) : (rawEntry?.extraGuests || []),
+            resolvedStatus,
+            showContinueRed: mode === "checkin" && Boolean(parentEntity.booked) && !Boolean(parentEntity.isCheckinDay) && !meta.isOneDayStay,
+            balanceMode: isFlattened ? (parentEntity.balanceMode || "Online") : (rawEntry?.balanceMethod || "Online"),
+            balanceTime: isFlattened
+                ? parentEntity.balanceTime
+                : (rawEntry?.balanceCollectedAt ? new Date(rawEntry.balanceCollectedAt).toLocaleString('en-IN') : null),
+            balanceUpiId: isFlattened ? parentEntity.balanceUpiId : (rawEntry?.balanceUpiId || null),
+            depositMode: isFlattened ? (parentEntity.depositMode || "UPI") : (rawEntry?.depositMethod || "UPI"),
+            depositTime: isFlattened
+                ? parentEntity.depositTime
+                : (rawEntry?.depositCollectedAt ? new Date(rawEntry.depositCollectedAt).toLocaleString('en-IN') : null),
+            depositUpiId: isFlattened ? parentEntity.depositUpiId : (rawEntry?.depositUpiId || null),
+        };
+    };
+
+    const renderStayBadgesForHeader = (displayBookings: any[], contextName?: string) => {
+        if (displayBookings.length === 0) return null;
+        if (displayBookings.length > 1) {
+            return (
+                <>
+                    <span className="px-2 py-0.5 bg-purple-50 text-purple-700 text-[10px] font-bold rounded-md border border-purple-200 uppercase">
+                        {displayBookings.length} Checkouts
+                    </span>
+                    {displayBookings.map((bk: any, idx: number) => {
+                        const m = getStayMetaFromBooking(bk, contextName);
+                        return (
+                            <span
+                                key={bk.id || bk.bookingRef || idx}
+                                className={`px-2 py-0.5 text-[10px] font-bold rounded-md border uppercase ${
+                                    m.isOneDayStay
+                                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                                        : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                }`}
+                            >
+                                {m.stayTypeBadge} · {m.isOneDayStay ? "8:00 PM" : "10:00 AM"}
+                            </span>
+                        );
+                    })}
+                </>
+            );
+        }
+        const m = getStayMetaFromBooking(displayBookings[0], contextName);
+        return (
+            <>
+                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border uppercase ${
+                    m.isOneDayStay
+                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                }`}>
+                    {m.stayTypeBadge}
+                </span>
+                {m.showFoodBadge && m.foodBadge && (
+                    <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border uppercase ${
+                        m.foodBadge === "With Food"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-rose-50 text-rose-700 border-rose-200"
+                    }`}>
+                        {m.foodBadge}
+                    </span>
+                )}
+            </>
+        );
+    };
+
+    const renderBookingEntryDetails = (rawEntry: any, parentEntity: any, idx: number, totalCount: number) => {
+        const info = mapBookingEntryForStatusDisplay(rawEntry, parentEntity, propertyStatusMode);
+        const {
+            meta, guestName, guestsCount, kidsCount, guestPhone, checkInDateStr, checkOutDateStr,
+            balanceAmt, isBalanceCollected, depositAmt, isDepositCollected, isDepositRefunded,
+            depositRefundMethod, depositRefundedAt, addonsList, extraGuestsList, resolvedStatus,
+            showContinueRed, balanceMode, balanceTime, balanceUpiId, depositMode, depositTime, depositUpiId
+        } = info;
+        return (
+            <div
+                key={rawEntry?.id || rawEntry?.bookingRef || `${parentEntity?.name || "unit"}-${idx}`}
+                className={totalCount > 1 ? "mt-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50" : ""}
+            >
+                {(propertyStatusMode === "checkout" || meta.isOneDayStay || totalCount > 1) && (
+                    <div className={`flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100 ${totalCount > 1 ? "" : "mt-3"}`}>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border uppercase ${
+                                meta.isOneDayStay
+                                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                                    : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                            }`}>
+                                {meta.stayTypeBadge}
+                            </span>
+                            {meta.showFoodBadge && meta.foodBadge && (
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded-md border uppercase ${
+                                    meta.foodBadge === "With Food"
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-rose-50 text-rose-700 border-rose-200"
+                                }`}>
+                                    {meta.foodBadge}
+                                </span>
+                            )}
+                        </div>
+                        <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                            <Clock size={11} className="text-slate-400" />
+                            {propertyStatusMode === "checkout"
+                                ? `${meta.stayTypeBadge} · ${meta.isOneDayStay ? "8:00 PM" : "10:00 AM"}`
+                                : `${meta.checkInTime} – ${meta.checkOutTime}`}
+                        </span>
+                    </div>
+                )}
+                <div className={`grid grid-cols-2 sm:grid-cols-5 gap-4 ${!(propertyStatusMode === "checkout" || meta.isOneDayStay || totalCount > 1) ? "mt-3" : ""}`}>
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guest</p>
+                        <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
+                            <UserIcon size={12} className="shrink-0" />
+                            <span className="truncate">{guestName}</span>
+                        </p>
+                        {showContinueRed && (
+                            <p className="text-[10px] text-red-600 font-extrabold animate-pulse mt-0.5">(Continue)</p>
+                        )}
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guests</p>
+                        <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
+                            <Users size={12} />
+                            {guestsCount} adult{guestsCount !== 1 ? 's' : ''}
+                            {kidsCount > 0 && <span className="text-blue-600 ml-1">{kidsCount} child{kidsCount !== 1 ? 'ren' : ''}</span>}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone</p>
+                        <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1 truncate max-w-[180px]">
+                            <Phone size={12} />
+                            {guestPhone && guestPhone.length < 20 ? guestPhone : 'On file'}
+                        </p>
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                            {meta.isOneDayStay ? "Same-Day Stay" : "Check-out"}
+                        </p>
+                        <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
+                            <CalendarDays size={12} />
+                            {meta.isOneDayStay ? (checkInDateStr || checkOutDateStr || 'N/A') : (checkOutDateStr || 'N/A')}
+                        </p>
+                        {meta.isOneDayStay && (
+                            <p className="text-[10px] font-bold text-amber-700 mt-0.5">
+                                {meta.checkInTime} – {meta.checkOutTime}
+                            </p>
+                        )}
+                    </div>
+                    <div>
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</p>
+                        <p className="text-sm font-bold text-slate-800 mt-0.5">
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-extrabold uppercase border ${
+                                resolvedStatus === 'Checked In' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
+                                resolvedStatus === 'Checked Out' ? 'bg-slate-100 border-slate-300 text-slate-600' :
+                                'bg-amber-50 border-amber-200 text-amber-700'
+                            }`}>
+                                {resolvedStatus}
+                            </span>
+                        </p>
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                    <div className={`p-3 rounded-lg border ${isBalanceCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
+                        <p className={`text-[10px] font-bold uppercase tracking-wider ${isBalanceCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            Balance {isBalanceCollected ? '✓ Collected' : '⏳ Pending'}
+                        </p>
+                        {balanceAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(balanceAmt).toLocaleString('en-IN')}</p>}
+                        {isBalanceCollected && (
+                            <div className="flex items-center justify-between gap-2 mt-1">
+                                <p className="text-xs font-medium text-slate-600">
+                                    via {balanceMode} · {balanceTime || 'N/A'}
+                                </p>
+                                {balanceUpiId && (
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            onClick={() => handleViewProof(balanceUpiId)}
+                                            className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
+                                            title="View proof"
+                                        >
+                                            <Eye size={12} />
+                                        </button>
+                                        <button
+                                            onClick={() => handleDownloadProof(balanceUpiId)}
+                                            className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
+                                            title="Download proof"
+                                        >
+                                            <Download size={12} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                    <div className={`p-3 rounded-lg border ${isDepositCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
+                        <p className={`text-[10px] font-bold uppercase tracking-wider ${isDepositCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                            Security Deposit {isDepositCollected ? '✓ Collected' : '⏳ Pending'}
+                        </p>
+                        {depositAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
+                        {isDepositCollected && (
+                            <div className="flex items-center justify-between gap-2 mt-1">
+                                <p className="text-xs font-medium text-slate-600">
+                                    via {depositMode} · {depositTime || 'N/A'}
+                                </p>
+                                {depositUpiId && (
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            onClick={() => handleViewProof(depositUpiId)}
+                                            className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
+                                            title="View proof"
+                                        >
+                                            <Eye size={12} />
+                                        </button>
+                                        <button
+                                            onClick={() => handleDownloadProof(depositUpiId)}
+                                            className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
+                                            title="Download proof"
+                                        >
+                                            <Download size={12} />
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                    {isDepositRefunded && (
+                        <div className="p-3 rounded-lg border bg-rose-50 border-rose-200">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
+                                Security Deposit ↩ Refunded
+                            </p>
+                            {depositAmt && <p className="text-xs font-bold text-rose-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
+                            <p className="text-xs font-medium text-slate-600 mt-1">
+                                via {(depositRefundMethod || 'N/A').toUpperCase()}{depositRefundedAt ? ` · ${new Date(depositRefundedAt).toLocaleString('en-IN', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''}
+                            </p>
+                        </div>
+                    )}
+                    {(() => {
+                        const celebrationAddon = addonsList && Array.isArray(addonsList)
+                            ? addonsList.find((a: any) => a.name === 'Celebration Add-on')
+                            : null;
+                        if (!celebrationAddon) return null;
+                        return (
+                            <div className="col-span-2 p-3 rounded-lg border bg-purple-50 border-purple-100">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Celebration Add-on</p>
+                                <p className="text-xs font-bold text-purple-800 mt-0.5">₹{Number(celebrationAddon.price || 2000).toLocaleString('en-IN')}</p>
+                                {celebrationAddon.cakeMessage && <p className="text-[10px] text-slate-600 mt-1">Cake: {celebrationAddon.cakeMessage}</p>}
+                                {celebrationAddon.occasion && <p className="text-[10px] text-slate-600">Occasion: {celebrationAddon.occasion}</p>}
+                            </div>
+                        );
+                    })()}
+                    {(() => {
+                        const mudBathAddon = addonsList && Array.isArray(addonsList)
+                            ? addonsList.find((a: any) => a.name === 'Mud Bath')
+                            : null;
+                        if (!mudBathAddon) return null;
+                        return (
+                            <div className="col-span-2 p-3 rounded-lg border bg-amber-50 border-amber-200">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Mud Bath Add-on</p>
+                                <p className="text-xs font-bold text-amber-900 mt-0.5">₹{Number(mudBathAddon.price || 1500).toLocaleString('en-IN')}</p>
+                                <p className="text-[10px] text-slate-600 mt-1">{mudBathAddon.persons || 1} Person{Number(mudBathAddon.persons) === 2 ? 's' : ''} · {mudBathAddon.duration || '1 Hour'}</p>
+                            </div>
+                        );
+                    })()}
+                </div>
+
+                {/* Extra Guests Display */}
+                {extraGuestsList && extraGuestsList.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-slate-100">
+                        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Extra Guests Added ({extraGuestsList.length})</h4>
+                        <div className="space-y-2">
+                            {extraGuestsList.map((eg: any, egIdx: number) => (
+                                <div key={egIdx} className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center text-slate-400">
+                                            <Users size={12} />
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-800">{eg.guestName || eg.name}</p>
+                                            <p className="text-[9px] font-medium text-slate-500">{eg.idProofType || eg.idType}</p>
+                                        </div>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-xs font-bold text-emerald-600">+₹{eg.chargeAmount || eg.amount || 0}</p>
+                                        <p className="text-[9px] font-bold text-slate-400 uppercase">{eg.paymentMethod || eg.paymentMode}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
     // ─── STATUS ROW COMPONENT ──────────────────────────────────────────────────
     const StatusRow = ({ item }: { item: any }) => {
         const isExpanded = expandedProperty === item.name || expandedVilla === item.name;
@@ -1531,307 +1931,35 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
             else setExpandedProperty(isExpanded ? null : item.name);
         };
 
-        const displayBooking = propertyStatusMode === "checkin"
-            ? (item.booked ? item : null)
-            : (item._checkoutBooking || (item.booked && item.isCheckoutDay ? item : null));
-
-        const isBooked = !!displayBooking;
+        const displayBookings = getDisplayBookingsForEntity(item, propertyStatusMode);
+        const isBooked = displayBookings.length > 0;
 
         // Unified Status Badge (No check-in/out pending flags in headers)
         const renderStatusBadges = () => {
             if (isBooked) {
-                return <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md border border-blue-200 uppercase font-black">Booked</span>;
+                return (
+                    <>
+                        <span className="px-2.5 py-1 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md border border-blue-200 uppercase font-black">Booked</span>
+                        {renderStayBadgesForHeader(displayBookings, item.name)}
+                    </>
+                );
             }
             return <span className="px-2.5 py-1 bg-slate-100 text-slate-500 text-[10px] font-bold rounded-md border border-slate-200 uppercase font-black">Vacant</span>;
         };
 
-        // Dynamically resolve properties based on displayBooking
-        const guestName = displayBooking === item
-            ? item.guest
-            : (item._checkoutBooking?.customerName || item.guest);
-
-        const guestsCount = displayBooking === item
-            ? item.guests
-            : (item._checkoutBooking?.numGuests || item.guests);
-
-        const kidsCount = displayBooking === item
-            ? item.kids
-            : (item._checkoutBooking?.numKids || item.kids || 0);
-
-        const guestPhone = displayBooking === item
-            ? item.phone
-            : (item._checkoutBooking?.customerPhone || item.phone);
-
-        const checkOutDateStr = displayBooking === item
-            ? item.checkOutDate
-            : (item._checkoutBooking?.checkOutDate
-                ? new Date(item._checkoutBooking.checkOutDate).toLocaleDateString('en-IN')
-                : item.checkOutDate);
-
-        const balanceAmt = displayBooking === item
-            ? item.balanceAmount
-            : (item._checkoutBooking?.balanceAmount ?? item.balanceAmount);
-
-        const isBalanceCollected = displayBooking === item
-            ? item.balanceCollected
-            : (item._checkoutBooking?.status === 'checked_out' || item._checkoutBooking?.balanceAmount === 0 || (item._checkoutBooking?.collectedAmount > 0));
-
-        const depositAmt = displayBooking === item
-            ? item.depositAmount
-            : (item._checkoutBooking?.securityDeposit ?? item.depositAmount);
-
-        const isDepositCollected = displayBooking === item
-            ? item.depositCollected
-            : (item._checkoutBooking?.status === 'checked_out' || item._checkoutBooking?.depositRefunded);
-
-        const isDepositRefunded = displayBooking === item
-            ? item.depositRefunded
-            : (item._checkoutBooking?.depositRefunded ?? item.depositRefunded);
-
-        const depositRefundMethod = displayBooking === item
-            ? item.depositRefundMethod
-            : (item._checkoutBooking?.depositRefundMethod ?? item.depositRefundMethod);
-
-        const depositRefundedAt = displayBooking === item
-            ? item.depositRefundedAt
-            : (item._checkoutBooking?.depositRefundedAt ?? item.depositRefundedAt);
-
-        const addonsList = displayBooking === item
-            ? item.addons
-            : (item._checkoutBooking?.addons ?? item.addons);
-
-        const extraGuestsList = displayBooking === item
-            ? item.extraGuests
-            : (item._checkoutBooking?.extraGuests ?? item.extraGuests);
-
-        const isCheckedOut = displayBooking?.bookingStatus === "checked_out" || 
-                             displayBooking?.status === "checked_out" || 
-                             displayBooking?.status === "completed" || 
-                             displayBooking?.status === "Completed" || 
-                             item.bookingStatus === "checked_out" || 
-                             item.status === "checked_out" || 
-                             item.status === "completed" || 
-                             item.status === "Completed" || 
-                             item._checkoutBooking?.status === "checked_out" ||
-                             item._checkoutBooking?.status === "completed" ||
-                             item._checkoutBooking?.status === "Completed";
-
-        const resolvedStatus = isCheckedOut 
-            ? "Checked Out" 
-            : (propertyStatusMode === "checkin"
-                ? (item.checkedIn ? "Checked In" : "Pending")
-                : "Pending");
-
-        const showContinueRed = propertyStatusMode === "checkin" && item.booked && !item.isCheckinDay;
-
-        const balanceMode = displayBooking === item
-            ? item.balanceMode
-            : (item._checkoutBooking?.balanceMethod || "Online");
-
-        const balanceTime = displayBooking === item
-            ? item.balanceTime
-            : (item._checkoutBooking?.balanceCollectedAt ? new Date(item._checkoutBooking.balanceCollectedAt).toLocaleString('en-IN') : null);
-
-        const balanceUpiId = displayBooking === item
-            ? item.balanceUpiId
-            : (item._checkoutBooking?.balanceUpiId || null);
-
-        const depositMode = displayBooking === item
-            ? item.depositMode
-            : (item._checkoutBooking?.depositMethod || "UPI");
-
-        const depositTime = displayBooking === item
-            ? item.depositTime
-            : (item._checkoutBooking?.depositCollectedAt ? new Date(item._checkoutBooking.depositCollectedAt).toLocaleString('en-IN') : null);
-
-        const depositUpiId = displayBooking === item
-            ? item.depositUpiId
-            : (item._checkoutBooking?.depositUpiId || null);
-
         return (
             <div className="border border-slate-200 rounded-xl overflow-hidden">
                 <button onClick={toggle} className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                         <span className="font-bold text-slate-800 text-sm">{item.name}</span>
                         {renderStatusBadges()}
                     </div>
-                    <ChevronRight size={16} className={`text-slate-400 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                    <ChevronRight size={16} className={`text-slate-400 shrink-0 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
                 </button>
                 {isExpanded && isBooked && (
-                    <div className="p-4 pt-0 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200">
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mt-3">
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guest</p>
-                                <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                    <UserIcon size={12} className="shrink-0" />
-                                    <span className="truncate">{guestName}</span>
-                                </p>
-                                {showContinueRed && (
-                                    <p className="text-[10px] text-red-600 font-extrabold animate-pulse mt-0.5">(Continue)</p>
-                                )}
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guests</p>
-                                <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                    <Users size={12} />
-                                    {guestsCount} adult{guestsCount !== 1 ? 's' : ''}
-                                    {kidsCount > 0 && <span className="text-blue-600 ml-1">{kidsCount} child{kidsCount !== 1 ? 'ren' : ''}</span>}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone</p>
-                                <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1 truncate max-w-[180px]">
-                                    <Phone size={12} />
-                                    {guestPhone && guestPhone.length < 20 ? guestPhone : 'On file'}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Check-out</p>
-                                <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                    <CalendarDays size={12} />
-                                    {checkOutDateStr || 'N/A'}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</p>
-                                <p className="text-sm font-bold text-slate-800 mt-0.5">
-                                    <span className={`px-2 py-0.5 rounded text-[11px] font-extrabold uppercase border ${
-                                        resolvedStatus === 'Checked In' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
-                                        resolvedStatus === 'Checked Out' ? 'bg-slate-100 border-slate-300 text-slate-600' :
-                                        'bg-amber-50 border-amber-200 text-amber-700'
-                                    }`}>
-                                        {resolvedStatus}
-                                    </span>
-                                </p>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                            <div className={`p-3 rounded-lg border ${isBalanceCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
-                                <p className={`text-[10px] font-bold uppercase tracking-wider ${isBalanceCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                    Balance {isBalanceCollected ? '✓ Collected' : '⏳ Pending'}
-                                </p>
-                                {balanceAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(balanceAmt).toLocaleString('en-IN')}</p>}
-                                {isBalanceCollected && (
-                                    <div className="flex items-center justify-between gap-2 mt-1">
-                                        <p className="text-xs font-medium text-slate-600">
-                                            via {balanceMode} · {balanceTime || 'N/A'}
-                                        </p>
-                                        {balanceUpiId && (
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    onClick={() => handleViewProof(balanceUpiId)}
-                                                    className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
-                                                    title="View proof"
-                                                >
-                                                    <Eye size={12} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDownloadProof(balanceUpiId)}
-                                                    className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
-                                                    title="Download proof"
-                                                >
-                                                    <Download size={12} />
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            <div className={`p-3 rounded-lg border ${isDepositCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
-                                <p className={`text-[10px] font-bold uppercase tracking-wider ${isDepositCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                    Security Deposit {isDepositCollected ? '✓ Collected' : '⏳ Pending'}
-                                </p>
-                                {depositAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
-                                {isDepositCollected && (
-                                    <div className="flex items-center justify-between gap-2 mt-1">
-                                        <p className="text-xs font-medium text-slate-600">
-                                            via {depositMode} · {depositTime || 'N/A'}
-                                        </p>
-                                        {depositUpiId && (
-                                            <div className="flex items-center gap-1.5">
-                                                <button
-                                                    onClick={() => handleViewProof(depositUpiId)}
-                                                    className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
-                                                    title="View proof"
-                                                >
-                                                    <Eye size={12} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDownloadProof(depositUpiId)}
-                                                    className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
-                                                    title="Download proof"
-                                                >
-                                                    <Download size={12} />
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                            {isDepositRefunded && (
-                                <div className="p-3 rounded-lg border bg-rose-50 border-rose-200">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
-                                        Security Deposit ↩ Refunded
-                                    </p>
-                                    {depositAmt && <p className="text-xs font-bold text-rose-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
-                                    <p className="text-xs font-medium text-slate-600 mt-1">
-                                        via {(depositRefundMethod || 'N/A').toUpperCase()}{depositRefundedAt ? ` · ${new Date(depositRefundedAt).toLocaleString('en-IN', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''}
-                                    </p>
-                                </div>
-                            )}
-                            {(() => {
-                                const celebrationAddon = addonsList && Array.isArray(addonsList)
-                                    ? addonsList.find((a: any) => a.name === 'Celebration Add-on')
-                                    : null;
-                                if (!celebrationAddon) return null;
-                                return (
-                                    <div className="col-span-2 p-3 rounded-lg border bg-purple-50 border-purple-100">
-                                        <p className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Celebration Add-on</p>
-                                        <p className="text-xs font-bold text-purple-800 mt-0.5">₹{Number(celebrationAddon.price || 2000).toLocaleString('en-IN')}</p>
-                                        {celebrationAddon.cakeMessage && <p className="text-[10px] text-slate-600 mt-1">Cake: {celebrationAddon.cakeMessage}</p>}
-                                        {celebrationAddon.occasion && <p className="text-[10px] text-slate-600">Occasion: {celebrationAddon.occasion}</p>}
-                                    </div>
-                                );
-                            })()}
-                            {(() => {
-                                const mudBathAddon = addonsList && Array.isArray(addonsList)
-                                    ? addonsList.find((a: any) => a.name === 'Mud Bath')
-                                    : null;
-                                if (!mudBathAddon) return null;
-                                return (
-                                    <div className="col-span-2 p-3 rounded-lg border bg-amber-50 border-amber-200">
-                                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Mud Bath Add-on</p>
-                                        <p className="text-xs font-bold text-amber-900 mt-0.5">₹{Number(mudBathAddon.price || 1500).toLocaleString('en-IN')}</p>
-                                        <p className="text-[10px] text-slate-600 mt-1">{mudBathAddon.persons || 1} Person{Number(mudBathAddon.persons) === 2 ? 's' : ''} · {mudBathAddon.duration || '1 Hour'}</p>
-                                    </div>
-                                );
-                            })()}
-                        </div>
-
-                        {/* Extra Guests Display */}
-                        {extraGuestsList && extraGuestsList.length > 0 && (
-                            <div className="mt-4 pt-4 border-t border-slate-100">
-                                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Extra Guests Added ({extraGuestsList.length})</h4>
-                                <div className="space-y-2">
-                                    {extraGuestsList.map((eg: any, idx: number) => (
-                                        <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                                            <div className="flex items-center gap-2">
-                                                <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center text-slate-400">
-                                                    <Users size={12} />
-                                                </div>
-                                                <div>
-                                                    <p className="text-xs font-bold text-slate-800">{eg.guestName || eg.name}</p>
-                                                    <p className="text-[9px] font-medium text-slate-500">{eg.idProofType || eg.idType}</p>
-                                                </div>
-                                            </div>
-                                            <div className="text-right">
-                                                <p className="text-xs font-bold text-emerald-600">+₹{eg.chargeAmount || eg.amount || 0}</p>
-                                                <p className="text-[9px] font-bold text-slate-400 uppercase">{eg.paymentMethod || eg.paymentMode}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
+                    <div className="p-4 pt-0 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200 space-y-3">
+                        {displayBookings.map((rawEntry: any, bIdx: number) =>
+                            renderBookingEntryDetails(rawEntry, item, bIdx, displayBookings.length)
                         )}
                     </div>
                 )}
@@ -3313,36 +3441,85 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                     if (stdCottage) {
                                         // Expand bookings by numCottages: a booking with numCottages=2 fills 2 unit slots
                                         const stdBookings = stdCottage._allBookings || [];
-                                        const filteredStdBookings = propertyStatusMode === "checkin"
-                                            ? stdBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) !== selectedDateStr || bk.checkInDate?.slice(0, 10) === selectedDateStr)
-                                            : stdBookings.filter((bk: any) => bk.checkOutDate?.slice(0, 10) === selectedDateStr);
+                                        const stdContext = stdCottage.name || "Standard Cottage";
+                                        const filteredRawStd = stdBookings.filter((bk: any) => {
+                                            const bStartStr = bk.checkInDate ? String(bk.checkInDate).slice(0, 10) : "";
+                                            const bEndStr = bk.checkOutDate ? String(bk.checkOutDate).slice(0, 10) : "";
+                                            const meta = getStayMetaFromBooking(bk, stdContext);
+                                            if (propertyStatusMode === "checkin") {
+                                                return meta.isOneDayStay
+                                                    ? bStartStr === selectedDateStr
+                                                    : !(bEndStr === selectedDateStr && bStartStr !== selectedDateStr);
+                                            }
+                                            return meta.isOneDayStay
+                                                ? bStartStr === selectedDateStr
+                                                : bEndStr === selectedDateStr;
+                                        });
+                                        const filteredStdBookings = propertyStatusMode === "checkout"
+                                            ? sortCheckoutBookings(filteredRawStd, stdContext)
+                                            : filteredRawStd;
 
                                         const expandedBookings: any[] = [];
                                         for (const bk of filteredStdBookings) {
                                             const nc = bk.numCottages || 1;
                                             for (let c = 0; c < nc; c++) expandedBookings.push(bk);
                                         }
+                                        const slotBuckets: any[][] = Array.from({ length: STANDARD_UNITS }, () => []);
+                                        for (const eb of expandedBookings) {
+                                            let targetIdx = slotBuckets.findIndex(list => list.length === 0);
+                                            if (targetIdx === -1 && propertyStatusMode === "checkout") {
+                                                const ebIsOneDay = getStayMetaFromBooking(eb, stdContext).isOneDayStay;
+                                                targetIdx = slotBuckets.findIndex(list =>
+                                                    !list.some(existing => getStayMetaFromBooking(existing, stdContext).isOneDayStay === ebIsOneDay)
+                                                );
+                                                if (targetIdx === -1) {
+                                                    targetIdx = slotBuckets.reduce((minIdx, list, idx, arr) =>
+                                                        list.length < arr[minIdx].length ? idx : minIdx, 0);
+                                                }
+                                            }
+                                            if (targetIdx !== -1) {
+                                                slotBuckets[targetIdx].push(eb);
+                                            }
+                                        }
+
                                         for (let i = 1; i <= STANDARD_UNITS; i++) {
-                                            const booking = expandedBookings[i - 1]; // Assign bookings sequentially to units
+                                            const unitName = `Standard Cottage ${i}`;
+                                            const slotList = propertyStatusMode === "checkout"
+                                                ? sortCheckoutBookings(slotBuckets[i - 1], unitName)
+                                                : slotBuckets[i - 1];
+                                            const booking = slotList[0] || null; // Assign bookings sequentially to units
                                             if (booking) {
+                                                const bStartStr = booking.checkInDate ? String(booking.checkInDate).slice(0, 10) : "";
+                                                const bEndStr = booking.checkOutDate ? String(booking.checkOutDate).slice(0, 10) : "";
+                                                const meta = getStayMetaFromBooking(booking, unitName);
                                                 expanded.push({
                                                     ...stdCottage,
-                                                    name: `Standard Cottage ${i}`,
+                                                    name: unitName,
                                                     booked: true,
                                                     _isCottageUnit: true,
                                                     bookingStatus: booking.status,
                                                     checkedIn: booking.status === 'checked_in',
-                                                    guest: booking.customerName || stdCottage.guest,
-                                                    guests: booking.numGuests || stdCottage.guests,
-                                                    kids: booking.numKids || stdCottage.kids || 0,
-                                                    phone: booking.customerPhone || stdCottage.phone,
+                                                    guest: booking.customerName ?? null,
+                                                    guests: booking.numGuests ?? 0,
+                                                    kids: booking.numKids ?? 0,
+                                                    phone: booking.customerPhone ?? null,
                                                     checkInDate: booking.checkInDate ? new Date(booking.checkInDate).toLocaleDateString('en-IN') : null,
                                                     checkOutDate: booking.checkOutDate ? new Date(booking.checkOutDate).toLocaleDateString('en-IN') : null,
-                                                    isCheckinDay: booking.checkInDate ? booking.checkInDate.slice(0, 10) === selectedDateStr : false,
-                                                    isCheckoutDay: booking.checkOutDate ? booking.checkOutDate.slice(0, 10) === selectedDateStr : false,
-                                                    balanceAmount: booking.balanceAmount ?? stdCottage.balanceAmount,
-                                                    depositAmount: booking.securityDeposit ?? stdCottage.depositAmount,
-                                                    totalAmount: booking.totalAmount ?? stdCottage.totalAmount,
+                                                    rawCheckInDate: booking.checkInDate || null,
+                                                    rawCheckOutDate: booking.checkOutDate || null,
+                                                    isCheckinDay: bStartStr === selectedDateStr,
+                                                    isCheckoutDay: meta.isOneDayStay ? bStartStr === selectedDateStr : bEndStr === selectedDateStr,
+                                                    isOneDayStay: meta.isOneDayStay,
+                                                    stayTypeBadge: meta.stayTypeBadge,
+                                                    showFoodBadge: meta.showFoodBadge,
+                                                    foodBadge: meta.foodBadge,
+                                                    checkInTime: meta.checkInTime,
+                                                    checkOutTime: meta.checkOutTime,
+                                                    subPropertySlug: booking.subProperty?.slug || stdCottage.slug || null,
+                                                    assignedUnit: booking.assignedUnit || null,
+                                                    balanceAmount: booking.balanceAmount ?? null,
+                                                    depositAmount: booking.securityDeposit ?? null,
+                                                    totalAmount: booking.totalAmount ?? null,
                                                     addons: booking.addons || null,
                                                     balanceCollected: booking.balanceCollected || false,
                                                     balanceMode: booking.balanceMethod || "Online",
@@ -3357,23 +3534,38 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                                     depositRefundedAt: booking.depositRefundedAt || null,
                                                     extraGuests: booking.extraGuests || [],
                                                     _numCottages: booking.numCottages || 1,
+                                                    _checkoutBookings: propertyStatusMode === "checkout" ? slotList : [],
+                                                    _checkoutBooking: propertyStatusMode === "checkout" ? (slotList[0] || null) : null,
                                                 });
                                             } else {
                                                 expanded.push({
                                                     ...stdCottage,
-                                                    name: `Standard Cottage ${i}`,
+                                                    name: unitName,
                                                     booked: false,
                                                     _isCottageUnit: true,
                                                     bookingStatus: null,
                                                     guest: null,
                                                     guests: 0,
+                                                    kids: 0,
                                                     phone: null,
                                                     checkedIn: false,
                                                     isCheckinDay: false,
                                                     isCheckoutDay: false,
+                                                    isOneDayStay: false,
+                                                    stayTypeBadge: null,
+                                                    showFoodBadge: false,
+                                                    foodBadge: null,
+                                                    checkInTime: null,
+                                                    checkOutTime: null,
+                                                    subPropertySlug: stdCottage.slug || null,
+                                                    assignedUnit: null,
+                                                    rawCheckInDate: null,
+                                                    rawCheckOutDate: null,
                                                     balanceAmount: null,
                                                     depositAmount: null,
                                                     totalAmount: null,
+                                                    _checkoutBookings: [],
+                                                    _checkoutBooking: null,
                                                 });
                                             }
                                         }
@@ -3387,121 +3579,20 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                 return displayVillas;
                             })()
                                 .map((villa: any) => {
-                                const displayBooking = villa._isCottageUnit
-                                    ? (villa.booked ? villa : null)
-                                    : (propertyStatusMode === "checkin"
-                                        ? (villa.booked ? villa : null)
-                                        : (villa._checkoutBooking || (villa.booked && villa.isCheckoutDay ? villa : null)));
-                                const isBooked = !!displayBooking;
+                                const displayBookings = getDisplayBookingsForEntity(villa, propertyStatusMode);
+                                const isBooked = displayBookings.length > 0;
 
                                 const renderVillaStatusBadges = () => {
                                     if (isBooked) {
-                                        return <span className="px-2 py-1 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md border border-blue-200 uppercase">Booked</span>;
+                                        return (
+                                            <>
+                                                <span className="px-2 py-1 bg-blue-50 text-blue-700 text-[10px] font-bold rounded-md border border-blue-200 uppercase">Booked</span>
+                                                {renderStayBadgesForHeader(displayBookings, villa.name)}
+                                            </>
+                                        );
                                     }
                                     return <span className="px-2 py-1 bg-slate-100 text-slate-500 text-[10px] font-bold rounded-md border border-slate-200 uppercase">Vacant</span>;
                                 };
-
-                                const guestName = displayBooking === villa
-                                    ? villa.guest
-                                    : (villa._checkoutBooking?.customerName || villa.guest);
-
-                                const guestsCount = displayBooking === villa
-                                    ? villa.guests
-                                    : (villa._checkoutBooking?.numGuests || villa.guests);
-
-                                const kidsCount = displayBooking === villa
-                                    ? villa.kids
-                                    : (villa._checkoutBooking?.numKids || villa.kids || 0);
-
-                                const guestPhone = displayBooking === villa
-                                    ? villa.phone
-                                    : (villa._checkoutBooking?.customerPhone || villa.phone);
-
-                                const checkOutDateStr = displayBooking === villa
-                                    ? villa.checkOutDate
-                                    : (villa._checkoutBooking?.checkOutDate
-                                        ? new Date(villa._checkoutBooking.checkOutDate).toLocaleDateString('en-IN')
-                                        : villa.checkOutDate);
-
-                                const balanceAmt = displayBooking === villa
-                                    ? villa.balanceAmount
-                                    : (villa._checkoutBooking?.balanceAmount ?? villa.balanceAmount);
-
-                                const isBalanceCollected = displayBooking === villa
-                                    ? villa.balanceCollected
-                                    : (villa._checkoutBooking?.status === 'checked_out' || villa._checkoutBooking?.balanceAmount === 0 || (villa._checkoutBooking?.collectedAmount > 0));
-
-                                const depositAmt = displayBooking === villa
-                                    ? villa.depositAmount
-                                    : (villa._checkoutBooking?.securityDeposit ?? villa.depositAmount);
-
-                                const isDepositCollected = displayBooking === villa
-                                    ? villa.depositCollected
-                                    : (villa._checkoutBooking?.status === 'checked_out' || villa._checkoutBooking?.depositRefunded);
-
-                                const isCheckedOut = displayBooking?.bookingStatus === "checked_out" || 
-                                                     displayBooking?.status === "checked_out" || 
-                                                     displayBooking?.status === "completed" || 
-                                                     displayBooking?.status === "Completed" || 
-                                                     villa.bookingStatus === "checked_out" || 
-                                                     villa.status === "checked_out" || 
-                                                     villa.status === "completed" || 
-                                                     villa.status === "Completed" || 
-                                                     villa._checkoutBooking?.status === "checked_out" ||
-                                                     villa._checkoutBooking?.status === "completed" ||
-                                                     villa._checkoutBooking?.status === "Completed";
-
-                                const isDepositRefunded = displayBooking === villa
-                                    ? villa.depositRefunded
-                                    : (villa._checkoutBooking?.depositRefunded ?? villa.depositRefunded);
-
-                                const depositRefundMethod = displayBooking === villa
-                                    ? villa.depositRefundMethod
-                                    : (villa._checkoutBooking?.depositRefundMethod ?? villa.depositRefundMethod);
-
-                                const depositRefundedAt = displayBooking === villa
-                                    ? villa.depositRefundedAt
-                                    : (villa._checkoutBooking?.depositRefundedAt ?? villa.depositRefundedAt);
-
-                                const addonsList = displayBooking === villa
-                                    ? villa.addons
-                                    : (villa._checkoutBooking?.addons ?? villa.addons);
-
-                                const extraGuestsList = displayBooking === villa
-                                    ? villa.extraGuests
-                                    : (villa._checkoutBooking?.extraGuests ?? villa.extraGuests);
-
-                                const resolvedStatus = isCheckedOut 
-                                     ? "Checked Out" 
-                                     : (propertyStatusMode === "checkin"
-                                         ? (villa.checkedIn ? "Checked In" : "Pending")
-                                         : "Pending");
-
-                                const showContinueRed = propertyStatusMode === "checkin" && villa.booked && !villa.isCheckinDay;
-
-                                const balanceMode = displayBooking === villa
-                                    ? villa.balanceMode
-                                    : (villa._checkoutBooking?.balanceMethod || "Online");
-
-                                const balanceTime = displayBooking === villa
-                                    ? villa.balanceTime
-                                    : (villa._checkoutBooking?.balanceCollectedAt ? new Date(villa._checkoutBooking.balanceCollectedAt).toLocaleString('en-IN') : null);
-
-                                const balanceUpiId = displayBooking === villa
-                                    ? villa.balanceUpiId
-                                    : (villa._checkoutBooking?.balanceUpiId || null);
-
-                                const depositMode = displayBooking === villa
-                                    ? villa.depositMode
-                                    : (villa._checkoutBooking?.depositMethod || "UPI");
-
-                                const depositTime = displayBooking === villa
-                                    ? villa.depositTime
-                                    : (villa._checkoutBooking?.depositCollectedAt ? new Date(villa._checkoutBooking.depositCollectedAt).toLocaleString('en-IN') : null);
-
-                                const depositUpiId = displayBooking === villa
-                                    ? villa.depositUpiId
-                                    : (villa._checkoutBooking?.depositUpiId || null);
 
                                 return (
                                 <div key={villa.name} className="border border-slate-200 rounded-xl overflow-hidden">
@@ -3509,185 +3600,16 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                                         onClick={() => setExpandedVilla(expandedVilla === villa.name ? null : villa.name)}
                                         className="w-full flex items-center justify-between p-4 hover:bg-slate-50 transition-colors"
                                     >
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                                             <span className="font-bold text-slate-800 text-sm">{villa.name}</span>
                                             {renderVillaStatusBadges()}
                                         </div>
-                                        <ChevronRight size={16} className={`text-slate-400 transition-transform ${expandedVilla === villa.name ? "rotate-90" : ""}`} />
+                                        <ChevronRight size={16} className={`text-slate-400 shrink-0 transition-transform ${expandedVilla === villa.name ? "rotate-90" : ""}`} />
                                     </button>
                                     {expandedVilla === villa.name && isBooked && (
-                                        <div className="p-4 pt-0 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200">
-                                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mt-3">
-                                                <div>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guest</p>
-                                                    <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                                        <UserIcon size={12} className="shrink-0" />
-                                                        <span className="truncate">{guestName}</span>
-                                                    </p>
-                                                    {showContinueRed && (
-                                                        <p className="text-[10px] text-red-600 font-extrabold animate-pulse mt-0.5">(Continue)</p>
-                                                    )}
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Guests</p>
-                                                    <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                                        <Users size={12} />
-                                                        {guestsCount} adult{guestsCount !== 1 ? 's' : ''}
-                                                        {kidsCount > 0 && <span className="text-blue-600 ml-1">{kidsCount} child{kidsCount !== 1 ? 'ren' : ''}</span>}
-                                                    </p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Phone</p>
-                                                    <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1 truncate max-w-[180px]">
-                                                        <Phone size={12} />
-                                                        {guestPhone && guestPhone.length < 20 ? guestPhone : 'On file'}
-                                                    </p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Check-out</p>
-                                                    <p className="text-sm font-bold text-slate-800 mt-0.5 flex items-center gap-1">
-                                                        <CalendarDays size={12} />
-                                                        {checkOutDateStr || 'N/A'}
-                                                    </p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</p>
-                                                    <p className="text-sm font-bold text-slate-800 mt-0.5">
-                                                        <span className={`px-2 py-0.5 rounded text-[11px] font-extrabold uppercase border ${
-                                                            resolvedStatus === 'Checked In' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
-                                                            resolvedStatus === 'Checked Out' ? 'bg-slate-100 border-slate-300 text-slate-600' :
-                                                            'bg-amber-50 border-amber-200 text-amber-700'
-                                                        }`}>
-                                                            {resolvedStatus}
-                                                        </span>
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                                                <div className={`p-3 rounded-lg border ${isBalanceCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
-                                                    <p className={`text-[10px] font-bold uppercase tracking-wider ${isBalanceCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                                        Balance {isBalanceCollected ? '✓ Collected' : '⏳ Pending'}
-                                                    </p>
-                                                    {balanceAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(balanceAmt).toLocaleString('en-IN')}</p>}
-                                                    {isBalanceCollected && (
-                                                        <div className="flex items-center justify-between gap-2 mt-1">
-                                                            <p className="text-xs font-medium text-slate-600">
-                                                                via {balanceMode} · {balanceTime || 'N/A'}
-                                                            </p>
-                                                            {balanceUpiId && (
-                                                                <div className="flex items-center gap-1.5">
-                                                                    <button
-                                                                        onClick={() => handleViewProof(balanceUpiId)}
-                                                                        className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
-                                                                        title="View proof"
-                                                                    >
-                                                                        <Eye size={12} />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => handleDownloadProof(balanceUpiId)}
-                                                                        className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
-                                                                        title="Download proof"
-                                                                    >
-                                                                        <Download size={12} />
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                <div className={`p-3 rounded-lg border ${isDepositCollected ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
-                                                    <p className={`text-[10px] font-bold uppercase tracking-wider ${isDepositCollected ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                                        Security Deposit {isDepositCollected ? '✓ Collected' : '⏳ Pending'}
-                                                    </p>
-                                                    {depositAmt && <p className="text-xs font-bold text-slate-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
-                                                    {isDepositCollected && (
-                                                        <div className="flex items-center justify-between gap-2 mt-1">
-                                                            <p className="text-xs font-medium text-slate-600">
-                                                                via {depositMode} · {depositTime || 'N/A'}
-                                                            </p>
-                                                            {depositUpiId && (
-                                                                <div className="flex items-center gap-1.5">
-                                                                    <button
-                                                                        onClick={() => handleViewProof(depositUpiId)}
-                                                                        className="p-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded transition-colors"
-                                                                        title="View proof"
-                                                                    >
-                                                                        <Eye size={12} />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => handleDownloadProof(depositUpiId)}
-                                                                        className="p-1 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded transition-colors"
-                                                                        title="Download proof"
-                                                                    >
-                                                                        <Download size={12} />
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                {isDepositRefunded && (
-                                                    <div className="p-3 rounded-lg border bg-rose-50 border-rose-200">
-                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-600">
-                                                            Security Deposit ↩ Refunded
-                                                        </p>
-                                                        {depositAmt && <p className="text-xs font-bold text-rose-700 mt-0.5">₹{Number(depositAmt).toLocaleString('en-IN')}</p>}
-                                                        <p className="text-xs font-medium text-slate-600 mt-1">
-                                                            via {(depositRefundMethod || 'N/A').toUpperCase()}{depositRefundedAt ? ` · ${new Date(depositRefundedAt).toLocaleString('en-IN', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}` : ''}
-                                                        </p>
-                                                    </div>
-                                                )}
-                                                {(() => {
-                                                    const celebrationAddon = addonsList && Array.isArray(addonsList)
-                                                        ? addonsList.find((a: any) => a.name === 'Celebration Add-on')
-                                                        : null;
-                                                    if (!celebrationAddon) return null;
-                                                    return (
-                                                        <div className="col-span-2 p-3 rounded-lg border bg-purple-50 border-purple-100">
-                                                            <p className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Celebration Add-on</p>
-                                                            <p className="text-xs font-bold text-purple-800 mt-0.5">₹{Number(celebrationAddon.price || 2000).toLocaleString('en-IN')}</p>
-                                                            {celebrationAddon.cakeMessage && <p className="text-[10px] text-slate-600 mt-1">Cake: {celebrationAddon.cakeMessage}</p>}
-                                                            {celebrationAddon.occasion && <p className="text-[10px] text-slate-600">Occasion: {celebrationAddon.occasion}</p>}
-                                                        </div>
-                                                    );
-                                                })()}
-                                                {(() => {
-                                                    const mudBathAddon = addonsList && Array.isArray(addonsList)
-                                                        ? addonsList.find((a: any) => a.name === 'Mud Bath')
-                                                        : null;
-                                                    if (!mudBathAddon) return null;
-                                                    return (
-                                                        <div className="col-span-2 p-3 rounded-lg border bg-amber-50 border-amber-200">
-                                                            <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Mud Bath Add-on</p>
-                                                            <p className="text-xs font-bold text-amber-900 mt-0.5">₹{Number(mudBathAddon.price || 1500).toLocaleString('en-IN')}</p>
-                                                            <p className="text-[10px] text-slate-600 mt-1">{mudBathAddon.persons || 1} Person{Number(mudBathAddon.persons) === 2 ? 's' : ''} · {mudBathAddon.duration || '1 Hour'}</p>
-                                                        </div>
-                                                    );
-                                                })()}
-                                            </div>
-
-                                            {/* Extra Guests Display */}
-                                            {extraGuestsList && extraGuestsList.length > 0 && (
-                                                <div className="mt-4 pt-4 border-t border-slate-100">
-                                                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Extra Guests Added ({extraGuestsList.length})</h4>
-                                                    <div className="space-y-2">
-                                                        {extraGuestsList.map((eg: any, idx: number) => (
-                                                            <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                                                                <div className="flex items-center gap-2">
-                                                                    <Users size={12} className="text-slate-400" />
-                                                                    <div>
-                                                                        <p className="text-xs font-bold text-slate-800">{eg.guestName || eg.name}</p>
-                                                                        <p className="text-[9px] font-medium text-slate-500">{eg.idProofType || eg.idType}</p>
-                                                                    </div>
-                                                                </div>
-                                                                <div className="text-right">
-                                                                    <p className="text-xs font-bold text-emerald-600">+₹{eg.chargeAmount || eg.amount || 0}</p>
-                                                                    <p className="text-[9px] font-bold text-slate-400 uppercase">{eg.paymentMethod || eg.paymentMode}</p>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
+                                        <div className="p-4 pt-0 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200 space-y-3">
+                                            {displayBookings.map((rawEntry: any, bIdx: number) =>
+                                                renderBookingEntryDetails(rawEntry, villa, bIdx, displayBookings.length)
                                             )}
                                         </div>
                                     )}
@@ -4076,23 +3998,53 @@ export default function OwnerDashboard({ initialTab = "dashboard" }: { initialTa
                         <div className="p-6 space-y-4">
                             {selectedCell.status === "booked" ? (
                                 <div className="space-y-3">
-                                    {selectedCell.bookings && selectedCell.bookings.map((b: any, idx: number) => (
-                                        <div key={idx} className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-sm space-y-2">
-                                            <div className="flex justify-between items-start">
-                                                <div>
-                                                    <p className="font-bold text-indigo-900">{b.customerName || "Guest"}</p>
-                                                    <p className="text-xs text-indigo-700 mt-0.5">{`Booking ID: #${b.bookingRef || (b.id?.toString().slice(0, 8) || "")}`}</p>
+                                    {selectedCell.bookings && selectedCell.bookings.map((b: any, idx: number) => {
+                                        const meta = getStayMetaFromBooking(b, selectedCell.colName);
+                                        return (
+                                            <div key={idx} className="bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-sm space-y-2">
+                                                <div className="flex flex-wrap justify-between items-start gap-2">
+                                                    <div>
+                                                        <p className="font-bold text-indigo-900">{b.customerName || "Guest"}</p>
+                                                        <p className="text-xs text-indigo-700 mt-0.5">{`Booking ID: #${b.bookingRef || (b.id?.toString().slice(0, 8) || "")}`}</p>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="bg-indigo-600 text-white font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider">Booked</span>
+                                                        <span className={`font-extrabold text-[10px] px-2 py-0.5 rounded-full border uppercase tracking-wider ${
+                                                            meta.isOneDayStay
+                                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                : "bg-indigo-100 text-indigo-700 border-indigo-200"
+                                                        }`}>
+                                                            {meta.stayTypeBadge}
+                                                        </span>
+                                                        {meta.showFoodBadge && meta.foodBadge && (
+                                                            <span className={`font-extrabold text-[10px] px-2 py-0.5 rounded-full border uppercase tracking-wider ${
+                                                                meta.foodBadge === "With Food"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-rose-50 text-rose-700 border-rose-200"
+                                                            }`}>
+                                                                {meta.foodBadge}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
-                                                <span className="bg-indigo-600 text-white font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider">Booked</span>
+                                                <div className="pt-2 border-t border-indigo-200/40 text-xs text-indigo-800 space-y-1">
+                                                    {meta.isOneDayStay ? (
+                                                        <>
+                                                            <p><span className="font-bold">Date:</span> {new Date(b.checkInDate).toLocaleDateString('en-IN')}</p>
+                                                            <p className="font-semibold text-amber-800">1 Day Stay · 11:00 AM – 8:00 PM</p>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <p><span className="font-bold">Check-in:</span> {new Date(b.checkInDate).toLocaleDateString('en-IN')}</p>
+                                                            <p><span className="font-bold">Check-out:</span> {new Date(b.checkOutDate).toLocaleDateString('en-IN')}</p>
+                                                        </>
+                                                    )}
+                                                    {b.numGuests && <p><span className="font-bold">Guests:</span> {b.numGuests} Adults {b.numKids ? `, ${b.numKids} Kids` : ''}</p>}
+                                                    {b.numCottages && b.numCottages > 1 && <p><span className="font-bold">Units Booked:</span> {b.numCottages} Cottages</p>}
+                                                </div>
                                             </div>
-                                            <div className="pt-2 border-t border-indigo-200/40 text-xs text-indigo-800 space-y-1">
-                                                <p><span className="font-bold">Check-in:</span> {new Date(b.checkInDate).toLocaleDateString('en-IN')}</p>
-                                                <p><span className="font-bold">Check-out:</span> {new Date(b.checkOutDate).toLocaleDateString('en-IN')}</p>
-                                                {b.numGuests && <p><span className="font-bold">Guests:</span> {b.numGuests} Adults {b.numKids ? `, ${b.numKids} Kids` : ''}</p>}
-                                                {b.numCottages && b.numCottages > 1 && <p><span className="font-bold">Units Booked:</span> {b.numCottages} Cottages</p>}
-                                            </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                     <button
                                         onClick={() => setSelectedCell(null)}
                                         className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold rounded-xl transition-all"

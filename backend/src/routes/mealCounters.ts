@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { PrismaClient } from "@prisma/client";
 import { authMiddleware } from "../middleware/auth";
+import { getStayDisplayInfo } from "../lib/stayDisplayHelpers";
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -38,7 +39,10 @@ router.get("/", authMiddleware, async (req, res) => {
                 assignedUnit: true,
                 numGuests: true,
                 checkInDate: true,
-                checkOutDate: true
+                checkOutDate: true,
+                addons: true,
+                subProperty: { select: { id: true, slug: true, name: true } },
+                property: { select: { id: true, slug: true, name: true } }
             }
         });
 
@@ -51,37 +55,70 @@ router.get("/", authMiddleware, async (req, res) => {
         });
 
         // Map them together
-        const bookingsWithMeals = filteredBookings.map(b => {
-            const record = mealRecords.find(r => r.bookingId === b.id);
+        const bookingsWithMeals = filteredBookings
+            .filter(b => {
+                const stayInfo = getStayDisplayInfo(b);
+                if (stayInfo.isOneDayStay) {
+                    const checkInStr = b.checkInDate.toISOString().split("T")[0];
+                    if (dateStr !== checkInStr) return false;
+                }
+                return true;
+            })
+            .map(b => {
+                const record = mealRecords.find(r => r.bookingId === b.id);
+                const stayInfo = getStayDisplayInfo(b);
 
-            // Local date formatted string YYYY-MM-DD
-            const checkInStr = b.checkInDate.toISOString().split("T")[0];
-            const checkOutStr = b.checkOutDate.toISOString().split("T")[0];
+                // Local date formatted string YYYY-MM-DD
+                const checkInStr = b.checkInDate.toISOString().split("T")[0];
+                const checkOutStr = b.checkOutDate.toISOString().split("T")[0];
 
-            const isCheckInDay = (checkInStr === dateStr);
-            const isCheckOutDay = (checkOutStr === dateStr);
+                const isCheckInDay = (checkInStr === dateStr);
+                const isCheckOutDay = (checkOutStr === dateStr);
 
-            const guestsCount = b.numGuests || 0;
+                const guestsCount = b.numGuests || 0;
 
-            const breakfastEligible = isCheckOutDay || (!isCheckInDay && !isCheckOutDay);
-            const lunchEligible = isCheckInDay || (!isCheckInDay && !isCheckOutDay);
-            const dinnerEligible = isCheckInDay || (!isCheckInDay && !isCheckOutDay);
+                let breakfastEligible: boolean;
+                let lunchEligible: boolean;
+                let dinnerEligible: boolean;
 
-            return {
-                bookingId: b.id,
-                bookingRef: b.bookingRef,
-                guestName: b.customerName,
-                villaName: b.assignedUnit!,
-                numGuests: guestsCount,
-                breakfast: record ? record.breakfast : 0,
-                lunch: record ? record.lunch : 0,
-                dinner: record ? record.dinner : 0,
-                breakfastEligible: breakfastEligible ? guestsCount : 0,
-                lunchEligible: lunchEligible ? guestsCount : 0,
-                dinnerEligible: dinnerEligible ? guestsCount : 0,
-                isNewGuest: isCheckInDay
-            };
-        });
+                if (stayInfo.isOneDayStay) {
+                    if (dateStr !== checkInStr) {
+                        breakfastEligible = false;
+                        lunchEligible = false;
+                        dinnerEligible = false;
+                    } else {
+                        breakfastEligible = false;
+                        dinnerEligible = false;
+                        lunchEligible = stayInfo.foodIncluded;
+                    }
+                } else {
+                    breakfastEligible = isCheckOutDay || (!isCheckInDay && !isCheckOutDay);
+                    lunchEligible = isCheckInDay || (!isCheckInDay && !isCheckOutDay);
+                    dinnerEligible = isCheckInDay || (!isCheckInDay && !isCheckOutDay);
+                }
+
+                return {
+                    bookingId: b.id,
+                    bookingRef: b.bookingRef,
+                    guestName: b.customerName,
+                    villaName: b.assignedUnit!,
+                    numGuests: guestsCount,
+                    breakfast: stayInfo.isOneDayStay && !breakfastEligible ? 0 : (record ? record.breakfast : 0),
+                    lunch: stayInfo.isOneDayStay && !lunchEligible ? 0 : (record ? record.lunch : 0),
+                    dinner: stayInfo.isOneDayStay && !dinnerEligible ? 0 : (record ? record.dinner : 0),
+                    breakfastEligible: breakfastEligible ? guestsCount : 0,
+                    lunchEligible: lunchEligible ? guestsCount : 0,
+                    dinnerEligible: dinnerEligible ? guestsCount : 0,
+                    isNewGuest: isCheckInDay,
+                    stayType: stayInfo.stayType,
+                    stayTypeBadge: stayInfo.stayTypeBadge,
+                    mealPlan: stayInfo.mealPlan,
+                    isBamboosa: stayInfo.isBamboosa,
+                    foodBadge: stayInfo.foodBadge,
+                    addons: b.addons || null,
+                    subProperty: b.subProperty || null
+                };
+            });
 
         // Compute aggregates
         const totalGuests = bookingsWithMeals.reduce((sum, b) => sum + b.numGuests, 0);
@@ -161,13 +198,35 @@ router.post("/update", authMiddleware, async (req, res) => {
 
         // Verify booking exists
         const booking = await prisma.staycationBooking.findUnique({
-            where: { id: bId }
+            where: { id: bId },
+            include: {
+                property: { select: { id: true, slug: true, name: true } },
+                subProperty: { select: { id: true, slug: true, name: true } }
+            }
         });
         if (!booking) {
             return res.status(404).json({ error: "Booking not found" });
         }
 
         const maxGuests = booking.numGuests || 0;
+        const stayInfo = getStayDisplayInfo(booking);
+
+        let breakfastCap = maxGuests;
+        let lunchCap = maxGuests;
+        let dinnerCap = maxGuests;
+
+        if (stayInfo.isOneDayStay) {
+            const checkInStr = booking.checkInDate.toISOString().split("T")[0];
+            if (dateStr !== checkInStr) {
+                breakfastCap = 0;
+                lunchCap = 0;
+                dinnerCap = 0;
+            } else {
+                breakfastCap = 0;
+                lunchCap = stayInfo.foodIncluded ? maxGuests : 0;
+                dinnerCap = 0;
+            }
+        }
 
         // Upsert record
         const counter = await prisma.bookingMealRecord.upsert({
@@ -178,16 +237,16 @@ router.post("/update", authMiddleware, async (req, res) => {
                 }
             },
             update: {
-                breakfast: breakfast !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(breakfast))) : undefined,
-                lunch: lunch !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(lunch))) : undefined,
-                dinner: dinner !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(dinner))) : undefined
+                breakfast: breakfast !== undefined ? Math.min(breakfastCap, Math.max(0, parseInt(breakfast))) : undefined,
+                lunch: lunch !== undefined ? Math.min(lunchCap, Math.max(0, parseInt(lunch))) : undefined,
+                dinner: dinner !== undefined ? Math.min(dinnerCap, Math.max(0, parseInt(dinner))) : undefined
             },
             create: {
                 date: dateStr,
                 bookingId: bId,
-                breakfast: breakfast !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(breakfast))) : 0,
-                lunch: lunch !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(lunch))) : 0,
-                dinner: dinner !== undefined ? Math.min(maxGuests, Math.max(0, parseInt(dinner))) : 0
+                breakfast: breakfast !== undefined ? Math.min(breakfastCap, Math.max(0, parseInt(breakfast))) : 0,
+                lunch: lunch !== undefined ? Math.min(lunchCap, Math.max(0, parseInt(lunch))) : 0,
+                dinner: dinner !== undefined ? Math.min(dinnerCap, Math.max(0, parseInt(dinner))) : 0
             }
         });
 

@@ -134,6 +134,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                 "/admin3/views-paraiso",
                 "/admin3/ambrose",
                 "/admin3/amstel",
+                "/admin3/amara-farms",
                 "/admin3/security",
                 "/admin3/chef",
                 "/admin3/housekeeping",
@@ -373,6 +374,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                                     {renderNavItem({ name: "Mount View & La Paraiso", href: "/admin3/views-paraiso", icon: Hotel }, true)}
                                     {renderNavItem({ name: "Ambrose", href: "/admin3/ambrose", icon: Hotel }, true)}
                                     {renderNavItem({ name: "Amstel Nest", href: "/admin3/amstel", icon: Hotel }, true)}
+                                    {renderNavItem({ name: "Amara Farms", href: "/admin3/amara-farms", icon: Hotel }, true)}
                                     <div className="pt-3 pb-1 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                                         Management
                                     </div>

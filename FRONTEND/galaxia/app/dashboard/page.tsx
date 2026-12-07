@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useMemo, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "../../lib/api";
+import { getStayMetaFromBooking, normalizeAddonsList } from "@/lib/stayPricing";
 
 type Tab = "bookings" | "profile" | "reviews";
 type Category = "all" | "staycation" | "celebration";
@@ -77,6 +78,11 @@ interface Booking {
     roomType?: string;
     taxes?: string;
     addons?: any[];
+    isDayStay?: boolean;
+    foodBadge?: "With Food" | "Without Food" | null;
+    stayTypeBadge?: "1 Day" | "Night Stay";
+    showFoodBadge?: boolean;
+    stayDurationLabel?: string;
 }
 
 function DashboardContent() {
@@ -184,12 +190,20 @@ function DashboardContent() {
             const formattedStay = (res.stayBookings || []).map((b: any): Booking => {
                 const ci = new Date(b.checkInDate);
                 const co = new Date(b.checkOutDate);
+                const meta = getStayMetaFromBooking(b);
                 
                 const coDate = new Date(co);
                 coDate.setHours(0, 0, 0, 0);
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
-                const isUpcoming = coDate >= today;
+                
+                const ciYmd = meta.checkInYmd || String(b.checkInDate).slice(0, 10);
+                const ciDisplay = meta.isOneDayStay
+                    ? new Date(`${ciYmd}T12:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", month: "short", day: "numeric", year: "numeric" })
+                    : "";
+                const isUpcoming = meta.isOneDayStay
+                    ? Date.now() < new Date(`${ciYmd}T20:00:00+05:30`).getTime()
+                    : coDate >= today;
                 
                 const formatPrice = (val: number) => `₹${val.toLocaleString("en-IN")}`;
                 
@@ -207,7 +221,9 @@ function DashboardContent() {
                     balanceCollected: b.balanceCollected,
                     property: b.property?.name || "Staycation Property",
                     propertyDbId: b.propertyId,
-                    dates: `${ci.toLocaleDateString("en-IN", { month: "short", day: "numeric" })}-${co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}`,
+                    dates: meta.isOneDayStay
+                        ? `${ciDisplay} · 11:00 AM – 8:00 PM`
+                        : `${ci.toLocaleDateString("en-IN", { month: "short", day: "numeric" })}-${co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}`,
                     status: b.status.charAt(0).toUpperCase() + b.status.slice(1),
                     amount: formatPrice(b.totalAmount),
                     guests: b.numGuests,
@@ -234,13 +250,24 @@ function DashboardContent() {
                     payAtVenue: formatPrice(Math.max(0, b.balanceAmount ?? Math.round(b.totalAmount * 0.2))),
                     securityDeposit: b.securityDeposit ? formatPrice(b.securityDeposit) : "—",
                     depositRefunded: b.depositRefunded || false,
-                    checkIn: ci.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkInTime || "1:00 PM"),
-                    checkOut: co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkOutTime || "10:00 AM"),
+                    checkIn: meta.isOneDayStay
+                        ? `${ciDisplay} · ${meta.checkInTime}`
+                        : ci.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkInTime || "1:00 PM"),
+                    checkOut: meta.isOneDayStay
+                        ? `${ciDisplay} · ${meta.checkOutTime}`
+                        : co.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) + " · " + (b.property?.checkOutTime || "10:00 AM"),
                     roomType: b.subProperty?.name
                         ? `${b.subProperty.name}${b.numCottages > 1 ? ` × ${b.numCottages}` : ""}`
                         : "Entire Property",
                     taxes: formatPrice(b.gstAmount || 0),
-                    addons: b.addons || [],
+                    addons: normalizeAddonsList(b.addons),
+                    ...(meta.isOneDayStay ? {
+                        isDayStay: true,
+                        stayTypeBadge: "1 Day" as const,
+                        showFoodBadge: meta.showFoodBadge,
+                        foodBadge: meta.foodBadge,
+                        stayDurationLabel: "1 Day Stay",
+                    } : {}),
                 };
             });
             
@@ -364,6 +391,7 @@ function DashboardContent() {
     function BookingDetail({ booking }: { booking: Booking }) {
         const isUpcoming = booking.time === "upcoming";
         const isStaycation = booking.type === "staycation";
+        const pricedAddons = normalizeAddonsList(booking.addons).filter((a: any) => a && Number(a.price) > 0);
 
         return (
             <div className={`mt-4 ${bgDetail} rounded-xl border ${borderMain} p-5 sm:p-6 animate-in slide-in-from-top-2 duration-300`}>
@@ -375,6 +403,12 @@ function DashboardContent() {
                             <DetailRow label="Check-in" value={booking.checkIn || "—"} />
                             <DetailRow label="Check-out" value={booking.checkOut || "—"} />
                             <DetailRow label="Guests" value={`${booking.guests} person${booking.guests > 1 ? "s" : ""}`} />
+                            {booking.isDayStay && (
+                                <DetailRow label="Duration" value={booking.stayDurationLabel || "1 Day Stay"} />
+                            )}
+                            {booking.isDayStay && booking.showFoodBadge && booking.foodBadge && (
+                                <DetailRow label="Meal Plan" value={booking.foodBadge} />
+                            )}
                         </>
                     ) : (
                         <>
@@ -388,9 +422,9 @@ function DashboardContent() {
                 </div>
 
                 {/* Add-ons (above Payment Details) */}
-                {booking.addons && booking.addons.filter((a: any) => a.price > 0).length > 0 && (
+                {pricedAddons.length > 0 && (
                     <div className={`border-t ${borderMain} pt-4 mb-4 space-y-2`}>
-                        {booking.addons.filter((a: any) => a.price > 0).map((addon: any, idx: number) => (
+                        {pricedAddons.map((addon: any, idx: number) => (
                             <div key={idx} className={`flex justify-between items-center p-3 rounded-lg ${isDark ? "bg-amber-900/10 border border-amber-900/30" : "bg-amber-50 border border-amber-200"}`}>
                                 <div>
                                     <p className={`font-inter text-xs font-semibold ${isDark ? "text-amber-400" : "text-amber-700"}`}>
@@ -630,6 +664,22 @@ function DashboardContent() {
                                                 <div className="flex flex-wrap items-center gap-2 mb-1">
                                                     <h3 className={`font-cinzel text-sm sm:text-base font-semibold ${textPrimary}`}>{booking.property}</h3>
                                                     <StatusBadge status={booking.status} />
+                                                    {booking.isDayStay && (
+                                                        <>
+                                                            <span className={`text-[10px] font-inter font-medium px-2 py-0.5 rounded-full border ${isDark ? "bg-amber-900/20 text-amber-300 border-amber-700/40" : "bg-amber-50 text-amber-800 border-amber-200"}`}>
+                                                                1 Day Stay
+                                                            </span>
+                                                            {booking.showFoodBadge && booking.foodBadge && (
+                                                                <span className={`text-[10px] font-inter font-medium px-2 py-0.5 rounded-full border ${
+                                                                    booking.foodBadge === "With Food"
+                                                                        ? (isDark ? "bg-emerald-900/20 text-emerald-300 border-emerald-700/40" : "bg-emerald-50 text-emerald-700 border-emerald-200")
+                                                                        : (isDark ? "bg-slate-800 text-slate-300 border-slate-700" : "bg-slate-100 text-slate-600 border-slate-200")
+                                                                }`}>
+                                                                    {booking.foodBadge}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    )}
                                                 </div>
                                                 <p className={`${textSecondary} font-inter text-xs mb-1`}>Booking ID: {booking.id}</p>
                                                 <p className={`${textSecondary} font-inter text-xs`}>{booking.dates} • {booking.guests} guests</p>
@@ -1008,7 +1058,16 @@ function CustomerStayCancelModal({ booking, onClose, onSuccess, isDark }: Custom
                     {/* Stay Dates & Window */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className={`p-3.5 rounded-xl border ${isDark ? 'bg-[#111] border-[#2a2a2a]' : 'bg-slate-50 border-slate-200'}`}>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Stay Dates</p>
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    {booking.isDayStay ? "Stay Date" : "Stay Dates"}
+                                </p>
+                                {booking.isDayStay && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-100 text-amber-800">
+                                        1 Day Stay
+                                    </span>
+                                )}
+                            </div>
                             <p className={`text-xs font-bold mt-1 ${isDark ? 'text-white' : 'text-slate-800'}`}>{booking.dates}</p>
                             <p className="text-[10px] text-amber-600 font-semibold mt-0.5">{booking.roomType}</p>
                         </div>

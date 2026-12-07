@@ -1,6 +1,12 @@
 import { Router } from "express";
 import Razorpay from "razorpay";
 import crypto from "crypto";
+import {
+    extractStayTypeMeta,
+    isBamboosaBooking,
+    preserveStayTypeAddons,
+    validateOneDayStayEligibility,
+} from "../lib/stayDisplayHelpers";
 
 const router = Router();
 
@@ -40,6 +46,101 @@ router.post("/create-order", async (req, res) => {
 
         if (!amount || amount <= 0) {
             return res.status(400).json({ error: "Valid amount is required" });
+        }
+
+        if (type === "stay" && bookingPayload) {
+            const isOneDayOrder =
+                bookingPayload.stayType === "one_day" ||
+                extractStayTypeMeta(bookingPayload.addons) !== null ||
+                (Array.isArray(bookingPayload.items) &&
+                    bookingPayload.items.some(
+                        (it: any) => it?.stayType === "one_day" || extractStayTypeMeta(it?.addons) !== null
+                    ));
+
+            if (isOneDayOrder) {
+                if (bookingPayload.isMulti && Array.isArray(bookingPayload.items)) {
+                    for (const item of bookingPayload.items) {
+                        let propId = item?.propertyId
+                            ? parseInt(item.propertyId)
+                            : bookingPayload.propertyId
+                              ? parseInt(bookingPayload.propertyId)
+                              : NaN;
+
+                        if (isNaN(propId)) {
+                            const propSlug = String(
+                                item?.propertySlug || item?.property || bookingPayload.propertySlug || "ambrose"
+                            );
+                            const propRow = await prisma.property.findFirst({
+                                where: { slug: propSlug },
+                                select: { id: true },
+                            });
+                            if (propRow) propId = propRow.id;
+                        }
+
+                        if (isNaN(propId)) {
+                            return res.status(400).json({ error: "Invalid property for 1-Day Stay." });
+                        }
+
+                        let subId: number | null = item?.subPropertyId ? parseInt(item.subPropertyId) : null;
+                        if (subId !== null && isNaN(subId)) subId = null;
+
+                        if (!subId && item?.villaId) {
+                            const subRow = await prisma.subProperty.findFirst({
+                                where: { propertyId: propId, slug: String(item.villaId) },
+                                select: { id: true },
+                            });
+                            if (subRow) subId = subRow.id;
+                        }
+
+                        const itemEligibility = await validateOneDayStayEligibility(
+                            prisma,
+                            propId,
+                            subId,
+                            item?.checkInDate || bookingPayload.checkInDate
+                        );
+                        if (!itemEligibility.valid) {
+                            return res.status(400).json({ error: itemEligibility.error });
+                        }
+                    }
+                } else {
+                    let propId = bookingPayload.propertyId ? parseInt(bookingPayload.propertyId) : NaN;
+                    if (isNaN(propId) && (bookingPayload.propertySlug || bookingPayload.property)) {
+                        const propSlug = String(bookingPayload.propertySlug || bookingPayload.property);
+                        const propRow = await prisma.property.findFirst({
+                            where: { slug: propSlug },
+                            select: { id: true },
+                        });
+                        if (propRow) propId = propRow.id;
+                    }
+
+                    if (isNaN(propId)) {
+                        return res.status(400).json({ error: "Invalid property for 1-Day Stay." });
+                    }
+
+                    let subId: number | null = bookingPayload.subPropertyId
+                        ? parseInt(bookingPayload.subPropertyId)
+                        : null;
+                    if (subId !== null && isNaN(subId)) subId = null;
+
+                    if (!subId && bookingPayload.villaId) {
+                        const subRow = await prisma.subProperty.findFirst({
+                            where: { propertyId: propId, slug: String(bookingPayload.villaId) },
+                            select: { id: true },
+                        });
+                        if (subRow) subId = subRow.id;
+                    }
+
+                    const eligibility = await validateOneDayStayEligibility(
+                        prisma,
+                        propId,
+                        subId,
+                        bookingPayload.checkInDate
+                    );
+                    if (!eligibility.valid) {
+                        return res.status(400).json({ error: eligibility.error });
+                    }
+                }
+            }
         }
 
         const { instance, keyId } = getRazorpay(type);
@@ -596,7 +697,7 @@ async function processPendingStayBooking(pendingRecord: any, razorpayPaymentId: 
                 couponId,
                 discountAmount,
                 specialDiscount: parseInt(p.specialDiscount) || 0,
-                addons: p.addons || null,
+                addons: preserveStayTypeAddons(p.addons, null, p.stayType, p.mealPlan, isBamboosaBooking(p)),
             },
             include: { property: { include: { pricing: true } }, subProperty: { include: { pricing: true } }, coupon: true },
         });
@@ -643,6 +744,22 @@ async function processPendingMultiStayBooking(pendingRecord: any, razorpayPaymen
     const items = p.items || [];
     const bookingRefs: string[] = [];
 
+    const rawFallbackAddonSource = extractStayTypeMeta(p.addons)
+        ? p.addons
+        : items.find((it: any) => extractStayTypeMeta(it?.addons) !== null)?.addons || null;
+    const rawFallbackMeta = extractStayTypeMeta(rawFallbackAddonSource);
+    const fallbackAddonSource = rawFallbackMeta
+        ? {
+              name: rawFallbackMeta.name,
+              stayType: rawFallbackMeta.stayType,
+              ...(rawFallbackMeta.mealPlan && !rawFallbackMeta.isBamboosa
+                  ? { mealPlan: rawFallbackMeta.mealPlan }
+                  : {}),
+              ...(rawFallbackMeta.checkInTime ? { checkInTime: rawFallbackMeta.checkInTime } : {}),
+              ...(rawFallbackMeta.checkOutTime ? { checkOutTime: rawFallbackMeta.checkOutTime } : {}),
+          }
+        : null;
+
     // For multi-villa, we create each booking individually
     // The items array contains villa metadata; full payloads are constructed from shared data
     for (let idx = 0; idx < items.length; idx++) {
@@ -681,7 +798,13 @@ async function processPendingMultiStayBooking(pendingRecord: any, razorpayPaymen
                     specialDiscount: idx === 0 ? (item.specialDiscount ?? p.specialDiscount ?? 0) : (item.specialDiscount ?? 0),
                     source: "website",
                     bookedVia: item.bookedVia || pendingRecord.bookingPayload?.bookedVia || null,
-                    addons: item.addons || null,
+                    addons: preserveStayTypeAddons(
+                        item.addons || null,
+                        fallbackAddonSource,
+                        item.stayType ?? p.stayType,
+                        item.mealPlan ?? p.mealPlan,
+                        isBamboosaBooking(item, item?.villaId)
+                    ),
                 },
             };
             const ref = await processPendingStayBooking(singlePayload, razorpayPaymentId);

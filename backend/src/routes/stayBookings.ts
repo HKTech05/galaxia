@@ -9,6 +9,14 @@ import { generateStaycationBookingPDF } from "../lib/pdfService";
 import { sendStaycationWhatsAppForBooking, sendWhatsAppTemplateMessage } from "../lib/whatsappService";
 import { deductItemStock } from "./hospitality";
 import { AMARA_DEPOSIT_PER_ROOM, AMARA_PET_CHARGE, checkAmaraAvailability, createAmaraHold, getAmaraBookedDates, isAmaraProperty } from "../lib/amaraFarms";
+import {
+    extractStayTypeMeta,
+    formatDateIST,
+    getStayDisplayInfo,
+    isBamboosaBooking,
+    preserveStayTypeAddons,
+    validateOneDayStayEligibility,
+} from "../lib/stayDisplayHelpers";
 
 const router = Router();
 
@@ -199,6 +207,24 @@ router.post("/", async (req, res) => {
         const numNights = Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 3600 * 24)));
         const parsedPropertyId = parseInt(propertyId);
         if (isNaN(parsedPropertyId)) return res.status(400).json({ error: "Invalid property ID" });
+        const parsedSubPropId = subPropertyId ? parseInt(subPropertyId) : null;
+        const normalizedSubPropId = parsedSubPropId !== null && !isNaN(parsedSubPropId) ? parsedSubPropId : null;
+
+        const isOneDayRequest = req.body.stayType === "one_day" || extractStayTypeMeta(addons) !== null;
+        if (isOneDayRequest) {
+            if (numNights > 1) {
+                return res.status(400).json({ error: "1-Day Stay is only valid for a single day." });
+            }
+            const oneDayEligibility = await validateOneDayStayEligibility(
+                prisma,
+                parsedPropertyId,
+                normalizedSubPropId,
+                checkInDate
+            );
+            if (!oneDayEligibility.valid) {
+                return res.status(400).json({ error: oneDayEligibility.error });
+            }
+        }
 
         // Extract logged-in user ID from token (JWT verification)
         let loggedInUserId: number | null = null;
@@ -290,6 +316,21 @@ router.post("/", async (req, res) => {
                 checkOut,
                 numCottages || 1
             );
+
+            if (isOneDayRequest && assignedSubPropertyId) {
+                const assignedEligibility = await validateOneDayStayEligibility(
+                    tx,
+                    parsedPropertyId,
+                    assignedSubPropertyId,
+                    checkInDate
+                );
+                if (!assignedEligibility.valid) {
+                    throw new Error(
+                        "ONE_DAY_STAY_INELIGIBLE:" +
+                            (assignedEligibility.error || "1-Day Stay is not available on the selected date.")
+                    );
+                }
+            }
 
             // Handle coupon
             const isAmara = property.slug === "amara-farms";
@@ -482,6 +523,9 @@ router.post("/", async (req, res) => {
 
         return res.status(201).json(booking);
     } catch (error: any) {
+        if (typeof error?.message === "string" && error.message.startsWith("ONE_DAY_STAY_INELIGIBLE:")) {
+            return res.status(400).json({ error: error.message.slice("ONE_DAY_STAY_INELIGIBLE:".length) });
+        }
         if (error?.message === "DATE_CONFLICT") {
             // Check if webhook already created the booking (race condition)
             try {
@@ -1230,16 +1274,20 @@ router.get("/daily-report", authMiddleware, async (req: AuthRequest, res) => {
             },
             include: {
                 property: { select: { id: true, name: true, slug: true } },
-                subProperty: { select: { id: true, name: true } },
+                subProperty: { select: { id: true, name: true, slug: true } },
             },
             orderBy: [{ propertyId: "asc" }, { checkInDate: "asc" }],
         });
 
         // Decrypt and map response
         const mapped = bookings.map(b => {
+            const stayInfo = getStayDisplayInfo(b);
+
             // Extract food preference from addons JSON
             let foodPreference = "Regular";
-            if (b.addons && Array.isArray(b.addons)) {
+            if (stayInfo.isOneDayStay && !stayInfo.foodIncluded) {
+                foodPreference = "Without Food";
+            } else if (b.addons && Array.isArray(b.addons)) {
                 const foodPrefs: string[] = [];
                 for (const a of b.addons as any[]) {
                     if (a && a.name === "Food Preference" && a.foodType) {
@@ -1270,12 +1318,17 @@ router.get("/daily-report", authMiddleware, async (req: AuthRequest, res) => {
                 propertyName: b.property?.name || "Unknown",
                 subPropertyName: b.subProperty?.name || null,
                 numCottages: b.numCottages || 1,
-                checkInDate: b.checkInDate.toISOString().split("T")[0],
-                checkOutDate: b.checkOutDate.toISOString().split("T")[0],
+                checkInDate: checkInDateStr,
+                checkOutDate: stayInfo.isOneDayStay ? checkInDateStr : b.checkOutDate.toISOString().split("T")[0],
                 numNights,
                 numAdults: b.numGuests || 0,
                 numChildren: b.numKids || 0,
                 foodPreference,
+                stayType: stayInfo.stayTypeBadge,
+                mealPlan: stayInfo.mealPlan,
+                isBamboosa: stayInfo.isBamboosa,
+                foodBadge: stayInfo.foodBadge,
+                addons: b.addons || null,
                 isCheckInToday,
                 balanceAmount: b.balanceAmount || 0,
                 comments: b.comments || "",
@@ -1305,12 +1358,27 @@ router.get("/daily-report", authMiddleware, async (req: AuthRequest, res) => {
         // Food preference counts — count actual people, not bookings
         let jainCount = 0;
         let regularCount = 0;
+        let withoutFoodCount = 0;
         let newJainCount = 0;
         let newRegularCount = 0;
+        let newWithoutFoodCount = 0;
         let continueJainCount = 0;
         let continueRegularCount = 0;
+        let continueWithoutFoodCount = 0;
 
         for (const b of bookings) {
+            const stayInfo = getStayDisplayInfo(b);
+            if (stayInfo.isOneDayStay && !stayInfo.foodIncluded) {
+                const totalWithoutFoodGuests = (b.numGuests || 0) + (b.numKids || 0);
+                withoutFoodCount += totalWithoutFoodGuests;
+                if (b.checkInDate.toISOString().split("T")[0] === targetDateStr) {
+                    newWithoutFoodCount += totalWithoutFoodGuests;
+                } else {
+                    continueWithoutFoodCount += totalWithoutFoodGuests;
+                }
+                continue;
+            }
+
             let hasExplicitCount = false;
             let bJain = 0;
             let bRegular = 0;
@@ -1379,10 +1447,13 @@ router.get("/daily-report", authMiddleware, async (req: AuthRequest, res) => {
                 foodPreference: { 
                     jain: jainCount, 
                     regular: regularCount,
+                    withoutFood: withoutFoodCount,
                     newJain: newJainCount,
                     newRegular: newRegularCount,
+                    newWithoutFood: newWithoutFoodCount,
                     continueJain: continueJainCount,
-                    continueRegular: continueRegularCount
+                    continueRegular: continueRegularCount,
+                    continueWithoutFood: continueWithoutFoodCount,
                 },
             },
         });
@@ -1495,15 +1566,32 @@ router.get("/booked-dates", async (req, res) => {
 // POST /api/bookings/staycation/hold — Create a temporary hold
 router.post("/hold", async (req, res) => {
     try {
-        const { propertyId, subPropertyId, checkInDate, checkOutDate, numCottages } = req.body;
+        const { propertyId, subPropertyId, checkInDate, checkOutDate, numCottages, stayType, addons } = req.body;
         if (!propertyId || !checkInDate || !checkOutDate) {
             return res.status(400).json({ error: "Missing required fields" });
         }
 
         const parsedPropertyId = parseInt(propertyId);
         const parsedSubPropertyId = subPropertyId ? parseInt(subPropertyId) : null;
+        const normalizedSubPropertyId = parsedSubPropertyId !== null && !isNaN(parsedSubPropertyId) ? parsedSubPropertyId : null;
         const checkIn = new Date(checkInDate);
         const checkOut = new Date(checkOutDate);
+
+        const isOneDayHold = stayType === "one_day" || extractStayTypeMeta(addons) !== null;
+        if (isOneDayHold) {
+            if (isNaN(parsedPropertyId)) {
+                return res.status(400).json({ error: "Invalid property ID" });
+            }
+            const eligibility = await validateOneDayStayEligibility(
+                prisma,
+                parsedPropertyId,
+                normalizedSubPropertyId,
+                checkInDate
+            );
+            if (!eligibility.valid) {
+                return res.status(400).json({ error: eligibility.error });
+            }
+        }
 
         if (await isAmaraProperty(prisma, parsedPropertyId)) {
             const holdResult = await createAmaraHold(parsedPropertyId, parsedSubPropertyId, checkIn, checkOut, parseInt(numCottages) || 1);
@@ -1699,17 +1787,14 @@ router.post("/:id/cancel", authMiddleware, async (req: AuthRequest, res) => {
         });
 
         // Format dates for emails
-        const fmtDateStr = (d: string | Date) =>
-            new Date(d).toLocaleDateString("en-IN", {
-                weekday: "short",
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-            });
+        const stayInfo = getStayDisplayInfo(booking);
+        const fmtDateIST = (d: string | Date) => formatDateIST(d, "short");
 
-        const checkInFormatted = fmtDateStr(booking.checkInDate);
-        const checkOutFormatted = fmtDateStr(booking.checkOutDate);
-        const bookedAtFormatted = fmtDateStr(booking.bookedAt || new Date());
+        const checkInFormatted = fmtDateIST(booking.checkInDate);
+        const checkOutFormatted = stayInfo.isOneDayStay
+            ? fmtDateIST(booking.checkInDate)
+            : fmtDateIST(booking.checkOutDate);
+        const bookedAtFormatted = fmtDateIST(booking.bookedAt || new Date());
 
         const propName = booking.subProperty
             ? `${booking.subProperty.name} — ${booking.property.name}`
@@ -1837,17 +1922,14 @@ router.post("/:id/user-cancel", customerAuthMiddleware, async (req: CustomerAuth
         });
 
         // Format dates for emails
-        const fmtDateStr = (d: string | Date) =>
-            new Date(d).toLocaleDateString("en-IN", {
-                weekday: "short",
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-            });
+        const stayInfo = getStayDisplayInfo(booking);
+        const fmtDateIST = (d: string | Date) => formatDateIST(d, "short");
 
-        const checkInFormatted = fmtDateStr(booking.checkInDate);
-        const checkOutFormatted = fmtDateStr(booking.checkOutDate);
-        const bookedAtFormatted = fmtDateStr(booking.bookedAt || new Date());
+        const checkInFormatted = fmtDateIST(booking.checkInDate);
+        const checkOutFormatted = stayInfo.isOneDayStay
+            ? fmtDateIST(booking.checkInDate)
+            : fmtDateIST(booking.checkOutDate);
+        const bookedAtFormatted = fmtDateIST(booking.bookedAt || new Date());
 
         const propName = booking.subProperty
             ? `${booking.subProperty.name} — ${booking.property.name}`
@@ -2012,6 +2094,22 @@ router.post("/:id/transfer", authMiddleware, async (req: AuthRequest, res) => {
             ? (newSubPropertyId ? parseInt(newSubPropertyId) : null)
             : original.subPropertyId;
 
+        const oneDayMeta = extractStayTypeMeta(original.addons, original.checkInDate, original.checkOutDate);
+        if (oneDayMeta) {
+            if (newNights > 1) {
+                return res.status(400).json({ error: "1-Day Stay is only valid for a single day." });
+            }
+            const preEligibility = await validateOneDayStayEligibility(
+                prisma,
+                targetPropertyId,
+                targetSubPropertyId,
+                newCheckIn
+            );
+            if (!preEligibility.valid) {
+                return res.status(400).json({ error: preEligibility.error });
+            }
+        }
+
         const { newBooking } = await prisma.$transaction(async (tx) => {
             // Check availability for the new transfer details, excluding this booking ID
             const assignedSubPropertyId = await checkAvailability(
@@ -2023,6 +2121,84 @@ router.post("/:id/transfer", authMiddleware, async (req: AuthRequest, res) => {
                 original.numCottages || 1,
                 bookingId
             );
+
+            const resolvedSubPropId = assignedSubPropertyId || targetSubPropertyId;
+            let transferredAddons: any = Array.isArray(origAddons)
+                ? [...(origAddons as any[]), { transferInfo }]
+                : [origAddons, { transferInfo }];
+
+            if (oneDayMeta) {
+                const resolvedEligibility = await validateOneDayStayEligibility(
+                    tx,
+                    targetPropertyId,
+                    resolvedSubPropId,
+                    newCheckIn
+                );
+                if (!resolvedEligibility.valid) {
+                    throw new Error(
+                        "ONE_DAY_STAY_INELIGIBLE:" +
+                            (resolvedEligibility.error || "1-Day Stay is not available on the selected date.")
+                    );
+                }
+
+                const [targetProp, targetSubProp] = await Promise.all([
+                    tx.property.findUnique({
+                        where: { id: targetPropertyId },
+                        select: { id: true, name: true, slug: true },
+                    }),
+                    resolvedSubPropId
+                        ? tx.subProperty.findUnique({
+                              where: { id: resolvedSubPropId },
+                              select: { id: true, name: true, slug: true },
+                          })
+                        : Promise.resolve(null),
+                ]);
+
+                const targetIsBamboosa = isBamboosaBooking({
+                    property: targetProp,
+                    subProperty: targetSubProp,
+                });
+
+                const preserved = preserveStayTypeAddons(
+                    origAddons,
+                    null,
+                    "one_day",
+                    oneDayMeta.mealPlan,
+                    targetIsBamboosa
+                );
+
+                const sanitizedPreserved = targetIsBamboosa
+                    ? preserved
+                    : (Array.isArray(preserved) ? preserved : [preserved]).map((entry: any) => {
+                          if (entry && typeof entry === "object" && "isBamboosa" in entry) {
+                              const { isBamboosa: _removed, ...rest } = entry;
+                              return rest;
+                          }
+                          return entry;
+                      });
+
+                const targetDisplayInfo = getStayDisplayInfo({
+                    property: targetProp,
+                    subProperty: targetSubProp,
+                    addons: sanitizedPreserved,
+                });
+
+                const finalPreserved = (
+                    Array.isArray(sanitizedPreserved) ? sanitizedPreserved : [sanitizedPreserved]
+                ).map((entry: any) => {
+                    if (
+                        entry &&
+                        typeof entry === "object" &&
+                        entry.name === "Stay Type" &&
+                        targetDisplayInfo.mealPlan
+                    ) {
+                        return { ...entry, mealPlan: targetDisplayInfo.mealPlan };
+                    }
+                    return entry;
+                });
+
+                transferredAddons = [...finalPreserved, { transferInfo }];
+            }
 
             // Create new booking with same details + ₹1000 transfer fee
             const created = await tx.staycationBooking.create({
@@ -2061,9 +2237,7 @@ router.post("/:id/transfer", authMiddleware, async (req: AuthRequest, res) => {
                     couponId: original.couponId,
                     discountAmount: original.discountAmount,
                     createdBy: req.admin!.id,
-                    addons: Array.isArray(origAddons)
-                        ? [...(origAddons as any[]), { transferInfo }]
-                        : [origAddons, { transferInfo }],
+                    addons: transferredAddons,
                 },
             });
 
@@ -2134,6 +2308,9 @@ router.post("/:id/transfer", authMiddleware, async (req: AuthRequest, res) => {
 
         return res.json({ original: { id: bookingId, status: "transferred" }, newBooking });
     } catch (error: any) {
+        if (typeof error?.message === "string" && error.message.startsWith("ONE_DAY_STAY_INELIGIBLE:")) {
+            return res.status(400).json({ error: error.message.slice("ONE_DAY_STAY_INELIGIBLE:".length) });
+        }
         if (error?.message === "DATE_CONFLICT") {
             return res.status(409).json({ error: "Property is already booked for these dates. Please choose different dates." });
         }

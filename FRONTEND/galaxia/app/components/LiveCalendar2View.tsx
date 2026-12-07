@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Download, ChevronRight, X, Lock, CheckCircle2, AlertTriangle, ShieldAlert } from "lucide-react";
 import { api } from "../../lib/api";
+import { getStayMetaFromBooking } from "@/lib/stayPricing";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -201,7 +202,7 @@ export default function LiveCalendar2View() {
             }
             const bStartStr = parseLocalDateStr(b.checkInDate);
             const bEndStr = parseLocalDateStr(b.checkOutDate);
-            return dateStr >= bStartStr && dateStr < bEndStr;
+            return (dateStr >= bStartStr && dateStr < bEndStr) || (bStartStr === bEndStr && dateStr === bStartStr);
         });
 
         if (colType === "amara") {
@@ -209,10 +210,10 @@ export default function LiveCalendar2View() {
             const isFamily = nameUpper.includes("FAMILY");
             const unitNum = nameUpper.endsWith("2") ? 2 : 1;
             const unitLabel = `${isFamily ? "Family Room" : "Couple Room"} ${unitNum}`;
-            const explicitBooking = bookings.find(b =>
+            const explicitBookings = bookings.filter(b =>
                 b.assignedUnit && b.assignedUnit.split(",").map((u: string) => u.trim().toLowerCase()).includes(unitLabel.toLowerCase())
             );
-            if (explicitBooking) return { status: "booked", bookings: [explicitBooking] };
+            if (explicitBookings.length > 0) return { status: "booked", bookings: explicitBookings };
 
             const unassigned = bookings.filter(b => !b.assignedUnit);
             const expandedUnassigned: any[] = [];
@@ -1118,15 +1119,46 @@ export default function LiveCalendar2View() {
                                         <span>Status: BOOKED</span>
                                     </div>
 
-                                    {selectedCell.bookings && selectedCell.bookings.map((b: any) => (
-                                        <div key={b.id || b.bookingRef} className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
-                                            <p className="font-bold text-slate-800">{b.customerName}</p>
-                                            <p className="text-slate-500">Ref: {b.bookingRef}</p>
-                                            <p className="text-slate-500">
-                                                Dates: {parseLocalDateStr(b.checkInDate)} to {parseLocalDateStr(b.checkOutDate)} ({b.numNights} night{b.numNights > 1 ? 's' : ''})
-                                            </p>
-                                        </div>
-                                    ))}
+                                    {selectedCell.bookings && selectedCell.bookings.map((b: any) => {
+                                        const meta = getStayMetaFromBooking(b, selectedCell.colName);
+                                        const computedNights = Math.round((new Date(String(b.checkOutDate).slice(0, 10) + 'T12:00:00').getTime() - new Date(String(b.checkInDate).slice(0, 10) + 'T12:00:00').getTime()) / 86400000);
+                                        const nights = b.numNights || (Number.isFinite(computedNights) ? Math.max(1, computedNights) : 1);
+                                        return (
+                                            <div key={b.id || b.bookingRef} className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <p className="font-bold text-slate-800">{b.customerName}</p>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${
+                                                            meta.isOneDayStay
+                                                                ? "bg-amber-50 text-amber-700 border-amber-200"
+                                                                : "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                                        }`}>
+                                                            {meta.stayTypeBadge}
+                                                        </span>
+                                                        {meta.showFoodBadge && meta.foodBadge && (
+                                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${
+                                                                meta.foodBadge === "With Food"
+                                                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                    : "bg-rose-50 text-rose-700 border-rose-200"
+                                                            }`}>
+                                                                {meta.foodBadge}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <p className="text-slate-500">Ref: {b.bookingRef}</p>
+                                                {meta.isOneDayStay ? (
+                                                    <p className="text-slate-600 font-medium">
+                                                        Date: {parseLocalDateStr(b.checkInDate)} (1 Day · 11:00 AM – 8:00 PM)
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-slate-500">
+                                                        Dates: {parseLocalDateStr(b.checkInDate)} to {parseLocalDateStr(b.checkOutDate)} ({nights} night{nights > 1 ? 's' : ''})
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>

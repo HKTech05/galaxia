@@ -2,6 +2,7 @@ import { Router } from "express";
 import prisma from "../lib/prisma";
 import { encrypt, decrypt } from "../lib/encryption";
 import { authMiddleware, requireRole } from "../middleware/auth";
+import { getStayDisplayInfo } from "../lib/stayDisplayHelpers";
 
 const router = Router();
 
@@ -329,6 +330,7 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                 return checkOutStr !== todayStr || checkInStr === todayStr;
             });
             const booking = propBookings[0];
+            const stayInfo = booking ? getStayDisplayInfo(booking) : null;
 
             const propUpiPayments = booking ? upiPayments.filter(upi => {
                 if (!upi.bookingRef || !booking.bookingRef) return false;
@@ -349,6 +351,7 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                         return checkOutStr !== todayStr || checkInStr === todayStr;
                     });
                     const spBooking = spBookings[0];
+                    const spStayInfo = spBooking ? getStayDisplayInfo(spBooking) : null;
 
                     const spUpiPayments = spBooking ? upiPayments.filter(upi => {
                         if (!upi.bookingRef || !spBooking.bookingRef) return false;
@@ -369,9 +372,15 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                         kids: spBooking?.numKids || 0,
                         phone: spBooking?.customerPhone ? decrypt(spBooking.customerPhone) : null,
                         checkInDate: spBooking?.checkInDate ? new Date(spBooking.checkInDate).toLocaleDateString('en-IN') : null,
-                        checkOutDate: spBooking?.checkOutDate ? new Date(spBooking.checkOutDate).toLocaleDateString('en-IN') : null,
+                        checkOutDate: spBooking && spStayInfo?.effectiveCheckOutDate ? new Date(spStayInfo.effectiveCheckOutDate).toLocaleDateString('en-IN') : null,
                         isCheckinDay: spBooking ? new Date(spBooking.checkInDate).toISOString().split('T')[0] === todayStr : false,
-                        isCheckoutDay: spBooking ? new Date(spBooking.checkOutDate).toISOString().split('T')[0] === todayStr : false,
+                        isCheckoutDay: spBooking ? (spStayInfo?.isOneDayStay ? new Date(spBooking.checkInDate).toISOString().split('T')[0] === todayStr : new Date(spBooking.checkOutDate).toISOString().split('T')[0] === todayStr) : false,
+                        addons: spBooking?.addons || null,
+                        stayType: spStayInfo?.stayTypeBadge || null,
+                        mealPlan: spStayInfo?.mealPlan || null,
+                        isBamboosa: spStayInfo?.isBamboosa || false,
+                        isOneDayStay: spStayInfo?.isOneDayStay || false,
+                        foodBadge: spStayInfo?.foodBadge || null,
                         balanceCollected: spBooking?.balanceCollected || false,
                         balanceMode: spBooking?.balanceMethod || "Online",
                         balanceTime: spBooking?.balanceCollectedAt ? new Date(spBooking.balanceCollectedAt).toLocaleString('en-IN') : null,
@@ -383,6 +392,7 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                         depositUpiId: spDepositUpi?.id || null,
                         ...(p.slug === "amara-farms" ? {
                             bookings: spBookings.map(sb => {
+                                const sbStayInfo = getStayDisplayInfo(sb);
                                 const sbUpis = upiPayments.filter(upi => {
                                     if (!upi.bookingRef || !sb.bookingRef) return false;
                                     const uRef = upi.bookingRef.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^st/, "");
@@ -401,9 +411,15 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                                     status: sb.status,
                                     checkedIn: sb.status === "checked_in",
                                     checkInDate: new Date(sb.checkInDate).toLocaleDateString('en-IN'),
-                                    checkOutDate: new Date(sb.checkOutDate).toLocaleDateString('en-IN'),
+                                    checkOutDate: sbStayInfo.effectiveCheckOutDate ? new Date(sbStayInfo.effectiveCheckOutDate).toLocaleDateString('en-IN') : new Date(sb.checkOutDate).toLocaleDateString('en-IN'),
                                     isCheckinDay: new Date(sb.checkInDate).toISOString().split('T')[0] === todayStr,
-                                    isCheckoutDay: new Date(sb.checkOutDate).toISOString().split('T')[0] === todayStr,
+                                    isCheckoutDay: sbStayInfo.isOneDayStay ? new Date(sb.checkInDate).toISOString().split('T')[0] === todayStr : new Date(sb.checkOutDate).toISOString().split('T')[0] === todayStr,
+                                    addons: sb.addons || null,
+                                    stayType: sbStayInfo.stayTypeBadge,
+                                    mealPlan: sbStayInfo.mealPlan,
+                                    isBamboosa: sbStayInfo.isBamboosa,
+                                    isOneDayStay: sbStayInfo.isOneDayStay,
+                                    foodBadge: sbStayInfo.foodBadge,
                                     balanceCollected: sb.balanceCollected || false,
                                     balanceMode: sb.balanceMethod || "Online",
                                     depositCollected: sb.depositCollected || false,
@@ -424,9 +440,15 @@ router.get("/property-status", authMiddleware, async (req, res) => {
                 kids: booking?.numKids || 0,
                 phone: booking?.customerPhone ? decrypt(booking.customerPhone) : null,
                 checkInDate: booking?.checkInDate ? new Date(booking.checkInDate).toLocaleDateString('en-IN') : null,
-                checkOutDate: booking?.checkOutDate ? new Date(booking.checkOutDate).toLocaleDateString('en-IN') : null,
+                checkOutDate: booking && stayInfo?.effectiveCheckOutDate ? new Date(stayInfo.effectiveCheckOutDate).toLocaleDateString('en-IN') : null,
                 isCheckinDay: booking ? new Date(booking.checkInDate).toISOString().split('T')[0] === todayStr : false,
-                isCheckoutDay: booking ? new Date(booking.checkOutDate).toISOString().split('T')[0] === todayStr : false,
+                isCheckoutDay: booking ? (stayInfo?.isOneDayStay ? new Date(booking.checkInDate).toISOString().split('T')[0] === todayStr : new Date(booking.checkOutDate).toISOString().split('T')[0] === todayStr) : false,
+                addons: booking?.addons || null,
+                stayType: stayInfo?.stayTypeBadge || null,
+                mealPlan: stayInfo?.mealPlan || null,
+                isBamboosa: stayInfo?.isBamboosa || false,
+                isOneDayStay: stayInfo?.isOneDayStay || false,
+                foodBadge: stayInfo?.foodBadge || null,
                 balanceCollected: booking?.balanceCollected || false,
                 balanceMode: booking?.balanceMethod || "Online",
                 balanceTime: booking?.balanceCollectedAt ? new Date(booking.balanceCollectedAt).toLocaleString('en-IN') : null,
@@ -457,8 +479,15 @@ router.get("/property-status", authMiddleware, async (req, res) => {
             const balanceUpi = bookingUpiPayments.find(upi => upi.paymentType === "balance");
             const depositUpi = bookingUpiPayments.find(upi => upi.paymentType === "deposit");
             const refundUpi = bookingUpiPayments.find(upi => upi.paymentType === "deposit_refund");
+            const stayInfo = getStayDisplayInfo(b);
             return {
                 ...b,
+                addons: b.addons || null,
+                stayType: stayInfo.stayTypeBadge,
+                mealPlan: stayInfo.mealPlan,
+                isBamboosa: stayInfo.isBamboosa,
+                isOneDayStay: stayInfo.isOneDayStay,
+                foodBadge: stayInfo.foodBadge,
                 customerPhone: b.customerPhone ? decrypt(b.customerPhone) : null,
                 balanceUpiId: balanceUpi?.id || null,
                 depositUpiId: depositUpi?.id || null,

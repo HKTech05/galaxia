@@ -11,6 +11,22 @@ import { initiateRazorpayPayment } from "../../../../lib/razorpay";
 import PhoneAuthModal from "../../../components/PhoneAuthModal";
 import { useBookedDates } from "../../../hooks/useBookedDates";
 import { Ticket } from "lucide-react";
+import {
+    StayMode,
+    DayMealPlan,
+    ONE_DAY_CHECKIN_TIME,
+    ONE_DAY_CHECKOUT_TIME,
+    ONE_DAY_BANNER_TITLE,
+    ONE_DAY_WRITEUP,
+    formatYmdLocal,
+    addDaysToYmd,
+    isSaturdayYmd,
+    isBamboosaIdentifier,
+    supportsDayMealPlanToggle,
+    buildStayTypeAddon,
+    getOneDayRates,
+    calculateOneDayGuestsBreakdown,
+} from "@/lib/stayPricing";
 
 interface CartItem {
     villaId: string;
@@ -60,6 +76,10 @@ export default function BookMultiPage() {
     const [checkInDate, setCheckInDate] = useState<Date | null>(null);
     const [checkOutDate, setCheckOutDate] = useState<Date | null>(null);
     const [nights, setNights] = useState(0);
+    const [stayType, setStayType] = useState<StayMode>("night");
+    const [dayMealPlan, setDayMealPlan] = useState<DayMealPlan>("with_lunch");
+    const [liveDbPrimeDatesSet, setLiveDbPrimeDatesSet] = useState<Set<string>>(new Set());
+    const [oneDayDateNotice, setOneDayDateNotice] = useState<string>("");
 
     // Step state
     const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
@@ -227,13 +247,23 @@ export default function BookMultiPage() {
     const [amaraConflicts, setAmaraConflicts] = useState<Record<string, { date: string; available: number }[]>>({});
 
     // Derived: separate by property
+    const isItemBamboosa = (c: CartItem) => isBamboosaIdentifier(c.villaId, c.villaName);
+    const isItemAmstel = (c: CartItem) => c.property === "amstel-nest";
+    const isItemAmara = (c: CartItem) => c.property === "amara-farms";
     const ambroseItems = cart.filter(c => !c.property || c.property === "ambrose");
     const amstelItems = cart.filter(c => c.property === "amstel-nest");
     const amaraItems = cart.filter(c => c.property === "amara-farms");
+    const hasBamboosa = cart.some(isItemBamboosa);
+    const hasFoodSelectableDayItem = cart.some(c => supportsDayMealPlanToggle(c.property || "ambrose", c.villaId));
+    const showMealPlanPill = stayType === "one_day" && hasFoodSelectableDayItem;
+    const cartItemsKey = cart.map(c => `${c.property || "ambrose"}:${c.villaId}`).join("|");
 
     // Fetch booked dates for the date picker (must be before any early returns)
     const hasAmstelOnly = ambroseItems.length === 0 && amaraItems.length === 0 && amstelItems.length > 0;
     const hasAmaraOnly = ambroseItems.length === 0 && amstelItems.length === 0 && amaraItems.length > 0;
+    const showFoodAndMenuStep2 = stayType === "night"
+        ? !hasAmaraOnly
+        : (hasBamboosa || (hasFoodSelectableDayItem && dayMealPlan === "with_lunch"));
     const bookedDatesForPicker = useBookedDates(
         hasAmstelOnly ? (dbPropertyMap["amstel-nest"] || null)
             : hasAmaraOnly ? (dbPropertyMap["amara-farms"] || null)
@@ -345,17 +375,42 @@ export default function BookMultiPage() {
         const ambId = dbPropertyMap["ambrose"];
         const anId = dbPropertyMap["amstel-nest"];
         const amaraId = dbPropertyMap["amara-farms"];
+        if (cart.length === 0) {
+            setLiveDbPrimeDatesSet(new Set());
+            return;
+        }
         if (!ambId && !anId && !amaraId) return;
-        if (cart.length === 0) return;
 
         (async () => {
             try {
                 const pricingMap: Record<string, { weekday: string; weekend: string; saturday: string; dateOverrides?: Record<string, number>; dateOverrideDetails?: Record<string, { price: number; extraAdult: number; kidsPrice: number; personsLabel: string | null }>; personsLabel: string; weekendPersonsLabel?: string; saturdayPersonsLabel?: string; extraAdultRate?: number; weekendAdultRate?: number; kidsRate?: number }> = {};
+                const primeDates = new Set<string>();
+                const activeAmbroseVillas = new Set(
+                    cart.filter(c => !c.property || c.property === "ambrose").map(c => c.villaId)
+                );
+                const activeAmstelVillas = new Set(
+                    cart.filter(c => c.property === "amstel-nest").map(c => c.villaId)
+                );
+                const activeAmaraVillas = new Set(
+                    cart.filter(c => c.property === "amara-farms").map(c => c.villaId)
+                );
+                const addOverrideKeys = (overrides?: Record<string, unknown> | null) => {
+                    if (!overrides || typeof overrides !== "object") return;
+                    for (const dateKey of Object.keys(overrides)) {
+                        const clean = String(dateKey || "").trim().slice(0, 10);
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+                            primeDates.add(clean);
+                        }
+                    }
+                };
 
                 // Fetch Ambrose availability
                 if (ambId) {
                     try {
                         const ambData = await api.get(`/properties/ambrose/availability`);
+                        if (activeAmbroseVillas.size > 0) {
+                            addOverrideKeys(ambData.pricing?.dateOverrides);
+                        }
                         // Get parent-level pricing as fallback
                         const ambParentWd = ambData.pricing?.weekday?.price || "5500";
                         const ambParentWe = ambData.pricing?.weekend?.price || "6500";
@@ -375,6 +430,9 @@ export default function BookMultiPage() {
                             for (const sp of ambData.subProperties) {
                                 const spPricing = ambData.subPropertyPricing[sp.id];
                                 const key = sp.slug || sp.name.toLowerCase().replace(/\s+/g, "-");
+                                if (activeAmbroseVillas.has(key)) {
+                                    addOverrideKeys(spPricing?.dateOverrides);
+                                }
                                 // Use sub-property pricing if it has actual values, otherwise fall back to parent
                                 const hasSubPricing = spPricing && (spPricing.weekday?.price || spPricing.weekend?.price);
                                 pricingMap[key] = {
@@ -398,6 +456,9 @@ export default function BookMultiPage() {
                 if (anId) {
                     try {
                         const anData = await api.get(`/properties/amstel-nest/availability`);
+                        if (activeAmstelVillas.size > 0) {
+                            addOverrideKeys(anData.pricing?.dateOverrides);
+                        }
                         // Get parent-level pricing as fallback
                         const anParentWd = anData.pricing?.weekday?.price || "4950";
                         const anParentWe = anData.pricing?.weekend?.price || "5950";
@@ -409,6 +470,9 @@ export default function BookMultiPage() {
                             for (const sp of anData.subProperties) {
                                 const spPricing = anData.subPropertyPricing[sp.id];
                                 const key = sp.slug || sp.name.toLowerCase().replace(/\s+/g, "-");
+                                if (activeAmstelVillas.has(key)) {
+                                    addOverrideKeys(spPricing?.dateOverrides);
+                                }
                                 const isFam = key.includes("family");
                                 // Use sub-property pricing if it has actual values, otherwise fall back to parent
                                 const hasSubPricing = spPricing && (spPricing.weekday?.price || spPricing.weekend?.price);
@@ -431,6 +495,9 @@ export default function BookMultiPage() {
                 if (amaraId) {
                     try {
                         const amaraData = await api.get(`/properties/amara-farms/availability`);
+                        if (activeAmaraVillas.size > 0) {
+                            addOverrideKeys(amaraData.pricing?.dateOverrides);
+                        }
                         const amWdAdult = amaraData.pricing?.weekday?.extraAdult || 1200;
                         const amWeAdult = amaraData.pricing?.weekend?.extraAdult || 1800;
                         const amKid = amaraData.pricing?.weekday?.kidsPrice || 800;
@@ -438,6 +505,9 @@ export default function BookMultiPage() {
                             for (const sp of amaraData.subProperties) {
                                 const spPricing = amaraData.subPropertyPricing[sp.id];
                                 const key = sp.slug || sp.name.toLowerCase().replace(/\s+/g, "-");
+                                if (activeAmaraVillas.has(key)) {
+                                    addOverrideKeys(spPricing?.dateOverrides);
+                                }
                                 const isFam = key === "amarafamily" || key.includes("family");
                                 pricingMap[key] = {
                                     weekday: spPricing?.weekday?.price || (isFam ? "4800" : "2400"),
@@ -454,6 +524,8 @@ export default function BookMultiPage() {
                         }
                     } catch {}
                 }
+
+                setLiveDbPrimeDatesSet(primeDates);
 
                 // Update cart items with live DB prices
                 if (Object.keys(pricingMap).length > 0) {
@@ -485,7 +557,7 @@ export default function BookMultiPage() {
                 }
             } catch {}
         })();
-    }, [dbPropertyMap, cart.length]);
+    }, [dbPropertyMap, cartItemsKey]);
 
     // Fetch per-villa booked dates for conflict detection (Ambrose villas only)
     useEffect(() => {
@@ -516,13 +588,14 @@ export default function BookMultiPage() {
 
     // Check conflicts when dates change
     useEffect(() => {
-        if (!checkInDate || !checkOutDate) { setVillaConflicts({}); return; }
+        if (!checkInDate || (stayType !== "one_day" && !checkOutDate)) { setVillaConflicts({}); return; }
         const conflicts: Record<string, string[]> = {};
-        const n = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
+        const n = checkOutDate ? Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)) : 1;
+        const effectiveN = stayType === "one_day" ? 1 : n;
         for (const item of ambroseItems) {
             const booked = villaBookedDates[item.villaId] || [];
             const conflictDates: string[] = [];
-            for (let i = 0; i < n; i++) {
+            for (let i = 0; i < effectiveN; i++) {
                 const d = new Date(checkInDate);
                 d.setDate(d.getDate() + i);
                 const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -531,7 +604,7 @@ export default function BookMultiPage() {
             if (conflictDates.length > 0) conflicts[item.villaId] = conflictDates;
         }
         setVillaConflicts(conflicts);
-    }, [checkInDate, checkOutDate, ambroseItems.length, villaBookedDates]);
+    }, [checkInDate, checkOutDate, ambroseItems.length, villaBookedDates, stayType]);
 
     // Fetch Amstel Nest booked dates
     useEffect(() => {
@@ -570,14 +643,15 @@ export default function BookMultiPage() {
 
     // Check Amstel Nest conflicts: unitCount vs available
     useEffect(() => {
-        if (!checkInDate || !checkOutDate || amstelItems.length === 0) { setAmstelConflicts({}); return; }
-        const n = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (!checkInDate || (stayType !== "one_day" && !checkOutDate) || amstelItems.length === 0) { setAmstelConflicts({}); return; }
+        const n = checkOutDate ? Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)) : 1;
+        const effectiveN = stayType === "one_day" ? 1 : n;
         const conflicts: Record<string, { date: string; available: number }[]> = {};
         for (const item of amstelItems) {
             const maxUnits = item.villaId === 'standard-cottage' ? 14 : 1;
             const units = item.unitCount || 1;
             const itemConflicts: { date: string; available: number }[] = [];
-            for (let i = 0; i < n; i++) {
+            for (let i = 0; i < effectiveN; i++) {
                 const d = new Date(checkInDate);
                 d.setDate(d.getDate() + i);
                 const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -590,7 +664,7 @@ export default function BookMultiPage() {
             if (itemConflicts.length > 0) conflicts[item.villaId] = itemConflicts;
         }
         setAmstelConflicts(conflicts);
-    }, [checkInDate, checkOutDate, amstelItems, amstelBookingCounts, familyBookingCounts]);
+    }, [checkInDate, checkOutDate, amstelItems, amstelBookingCounts, familyBookingCounts, stayType]);
 
     // Fetch Amara Farms booked dates
     useEffect(() => {
@@ -624,14 +698,15 @@ export default function BookMultiPage() {
 
     // Check Amara Farms conflicts: unitCount vs 2 available rooms per room type
     useEffect(() => {
-        if (!checkInDate || !checkOutDate || amaraItems.length === 0) { setAmaraConflicts({}); return; }
-        const n = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (!checkInDate || (stayType !== "one_day" && !checkOutDate) || amaraItems.length === 0) { setAmaraConflicts({}); return; }
+        const n = checkOutDate ? Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)) : 1;
+        const effectiveN = stayType === "one_day" ? 1 : n;
         const conflicts: Record<string, { date: string; available: number }[]> = {};
         for (const item of amaraItems) {
             const countsMap = item.villaId === "amarafamily" ? amaraFamilyCounts : amaraCoupleCounts;
             const units = item.unitCount || 1;
             const itemConflicts: { date: string; available: number }[] = [];
-            for (let i = 0; i < n; i++) {
+            for (let i = 0; i < effectiveN; i++) {
                 const d = new Date(checkInDate);
                 d.setDate(d.getDate() + i);
                 const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -641,7 +716,7 @@ export default function BookMultiPage() {
             if (itemConflicts.length > 0) conflicts[item.villaId] = itemConflicts;
         }
         setAmaraConflicts(conflicts);
-    }, [checkInDate, checkOutDate, amaraItems, amaraCoupleCounts, amaraFamilyCounts]);
+    }, [checkInDate, checkOutDate, amaraItems, amaraCoupleCounts, amaraFamilyCounts, stayType]);
 
     const hasAnyConflicts = Object.keys(villaConflicts).length > 0 || Object.keys(amstelConflicts).length > 0 || Object.keys(amaraConflicts).length > 0;
 
@@ -680,12 +755,13 @@ export default function BookMultiPage() {
 
     const getMaxAvailableUnits = useCallback((item: CartItem): number => {
         if (item.property === "amara-farms") {
-            if (!checkInDate || !checkOutDate) return 2;
-            const n = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
-            if (n <= 0) return 2;
+            if (!checkInDate || (stayType !== "one_day" && !checkOutDate)) return 2;
+            const n = checkOutDate ? Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)) : 1;
+            const effectiveN = stayType === "one_day" ? 1 : n;
+            if (effectiveN <= 0) return 2;
             const countsMap = item.villaId === "amarafamily" ? amaraFamilyCounts : amaraCoupleCounts;
             let minAvail = 2;
-            for (let i = 0; i < n; i++) {
+            for (let i = 0; i < effectiveN; i++) {
                 const d = new Date(checkInDate);
                 d.setDate(d.getDate() + i);
                 const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -697,13 +773,14 @@ export default function BookMultiPage() {
         if (item.villaId === 'family-cottage') return 1;
         if (item.villaId !== 'standard-cottage') return 99;
 
-        if (!checkInDate || !checkOutDate) return 14;
+        if (!checkInDate || (stayType !== "one_day" && !checkOutDate)) return 14;
 
-        const n = Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24));
-        if (n <= 0) return 14;
+        const n = checkOutDate ? Math.ceil((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24)) : 1;
+        const effectiveN = stayType === "one_day" ? 1 : n;
+        if (effectiveN <= 0) return 14;
 
         let minAvail = 14;
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < effectiveN; i++) {
             const d = new Date(checkInDate);
             d.setDate(d.getDate() + i);
             const ds = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -712,7 +789,7 @@ export default function BookMultiPage() {
             if (avail < minAvail) minAvail = avail;
         }
         return Math.max(1, minAvail);
-    }, [checkInDate, checkOutDate, amstelBookingCounts, amaraCoupleCounts, amaraFamilyCounts]);
+    }, [checkInDate, checkOutDate, amstelBookingCounts, amaraCoupleCounts, amaraFamilyCounts, stayType]);
 
     const updateUnitCount = (villaId: string, count: number) => {
         const item = cart.find(c => c.villaId === villaId);
@@ -725,7 +802,7 @@ export default function BookMultiPage() {
 
     // Auto-clamp cart items if unitCount exceeds available count on newly selected dates
     useEffect(() => {
-        if (!checkInDate || !checkOutDate || cart.length === 0) return;
+        if (!checkInDate || (stayType !== "one_day" && !checkOutDate) || cart.length === 0) return;
         let cartModified = false;
         const updatedCart = cart.map(item => {
             const maxAvail = getMaxAvailableUnits(item);
@@ -739,9 +816,78 @@ export default function BookMultiPage() {
             setCart(updatedCart);
             localStorage.setItem("ambrose_cart", JSON.stringify(updatedCart));
         }
-    }, [checkInDate, checkOutDate, amstelBookingCounts, getMaxAvailableUnits, cart]);
+    }, [checkInDate, checkOutDate, amstelBookingCounts, getMaxAvailableUnits, cart, stayType]);
+
+    // Reactive guard for 1-Day Stay: clear Saturdays/DB prime overrides, or clamp multi-night ranges to 1 day
+    useEffect(() => {
+        if (stayType !== "one_day") {
+            setOneDayDateNotice("");
+            return;
+        }
+        if (!checkInDate) return;
+
+        const ciYmd = formatYmdLocal(checkInDate);
+        const isSat = isSaturdayYmd(ciYmd);
+        const isPrime = liveDbPrimeDatesSet.has(ciYmd);
+
+        if (isSat || isPrime) {
+            setCheckInDate(null);
+            setCheckOutDate(null);
+            setNights(0);
+            try {
+                localStorage.removeItem("ambrose_cart_dates");
+                localStorage.removeItem("galaxia_search_checkin");
+                localStorage.removeItem("galaxia_search_checkout");
+            } catch {}
+            setOneDayDateNotice(
+                isSat
+                    ? "1-Day Stay is not available on Saturdays. Selected dates were cleared — please choose another date or switch to Night Stay."
+                    : "1-Day Stay is not available on prime / price-overridden dates. Selected dates were cleared — please choose another date or switch to Night Stay."
+            );
+            return;
+        }
+
+        const nextYmd = addDaysToYmd(ciYmd, 1);
+        const currentCoYmd = checkOutDate ? formatYmdLocal(checkOutDate) : "";
+        if (!checkOutDate || currentCoYmd !== nextYmd || nights !== 1) {
+            setCheckOutDate(new Date(`${nextYmd}T12:00:00`));
+            setNights(1);
+            try {
+                if (localStorage.getItem("ambrose_cart_dates")) {
+                    localStorage.setItem("ambrose_cart_dates", JSON.stringify({ checkIn: ciYmd, checkOut: nextYmd }));
+                }
+            } catch {}
+        }
+    }, [stayType, checkInDate, checkOutDate, nights, liveDbPrimeDatesSet]);
 
     const handleDatesChange = (ci: Date | null, co: Date | null) => {
+        if (stayType === "one_day") {
+            if (!ci) {
+                setCheckInDate(null);
+                setCheckOutDate(null);
+                setNights(0);
+                return;
+            }
+            const ciYmd = formatYmdLocal(ci);
+            if (isSaturdayYmd(ciYmd) || liveDbPrimeDatesSet.has(ciYmd)) {
+                setCheckInDate(null);
+                setCheckOutDate(null);
+                setNights(0);
+                setOneDayDateNotice(
+                    isSaturdayYmd(ciYmd)
+                        ? "1-Day Stay is not available on Saturdays. Please choose another date or switch to Night Stay."
+                        : "1-Day Stay is not available on prime / price-overridden dates. Please choose another date or switch to Night Stay."
+                );
+                return;
+            }
+            const nextYmd = addDaysToYmd(ciYmd, 1);
+            setOneDayDateNotice("");
+            setCheckInDate(ci);
+            setCheckOutDate(new Date(`${nextYmd}T12:00:00`));
+            setNights(1);
+            return;
+        }
+
         setCheckInDate(ci);
         setCheckOutDate(co);
         if (ci && co) {
@@ -749,11 +895,58 @@ export default function BookMultiPage() {
         }
     };
 
+    const parseNumericPrice = (val?: string | number | null): number => {
+        if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+        if (!val) return 0;
+        return parseInt(String(val).replace(/[^0-9]/g, ""), 10) || 0;
+    };
+
+    const getOneDayItemMealPlan = (item: CartItem): DayMealPlan => {
+        if (isItemBamboosa(item)) return "with_lunch";
+        if (supportsDayMealPlanToggle(item.property || "ambrose", item.villaId)) return dayMealPlan;
+        return "without_food";
+    };
+
     const formatPrice = (n: number) => `₹${n.toLocaleString("en-IN")}`;
     const formatDateShort = (d: Date) => `${d.getDate()} ${MONTH_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 
     // Calculate pricing per item
     const getItemPrice = (item: CartItem) => {
+        if (stayType === "one_day") {
+            if (!checkInDate) return 0;
+            const d = checkInDate;
+            const day = d.getDay();
+            const units = item.unitCount || 1;
+
+            if (item.property === "amara-farms") {
+                const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
+                const wdAdult = item.extraAdultRate ?? 1200;
+                const weAdult = item.weekendAdultRate ?? 1800;
+                const minMult = item.villaId === "amarafamily" ? 4 : 2;
+                const minBase = minMult * units;
+                const billableAdults = Math.max(minBase, guests.adults);
+                const isWe = day === 0 || day === 5 || day === 6;
+                return billableAdults * (isWe ? weAdult : wdAdult);
+            }
+
+            const isBamboosa = isItemBamboosa(item);
+            const itemMealPlan = getOneDayItemMealPlan(item);
+            const rates = getOneDayRates({
+                propertySlug: item.property || "ambrose",
+                subSlug: item.villaId || item.villaName,
+                dayOfWeek: day,
+                mealPlan: itemMealPlan,
+                livePricing: isBamboosa
+                    ? {
+                          weekday: parseNumericPrice(item.weekdayPrice) || 10500,
+                          weekend: parseNumericPrice(item.weekendPrice) || 11500,
+                          extraAdult: item.extraAdultRate || 2000,
+                          kidsPrice: item.kidsRate || 1000,
+                      }
+                    : undefined,
+            });
+            return rates.basePrice * units;
+        }
         if (!checkInDate || nights <= 0) return 0;
         if (item.property === "amara-farms") {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
@@ -840,6 +1033,10 @@ export default function BookMultiPage() {
     };
 
     const getExtraCharges = (item: CartItem) => {
+        if (stayType === "one_day") {
+            const breakdown = getExtraChargeBreakdown(item);
+            return breakdown.adultCharge + breakdown.kidsCharge + breakdown.petCharge;
+        }
         if (item.property === "amara-farms") {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
             const units = item.unitCount || 1;
@@ -897,6 +1094,56 @@ export default function BookMultiPage() {
     };
 
     const getExtraChargeBreakdown = (item: CartItem) => {
+        if (stayType === "one_day") {
+            const d = checkInDate || new Date();
+            const units = item.unitCount || 1;
+
+            if (item.property === "amara-farms") {
+                const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
+                const minBase = (item.villaId === "amarafamily" ? 4 : 2) * units;
+                const freeKidSlots = Math.max(0, minBase - guests.adults);
+                const billableKids = Math.max(0, guests.kids - freeKidSlots);
+                const kidRate = item.kidsRate ?? 800;
+                return {
+                    adultCharge: 0,
+                    kidsCharge: billableKids * kidRate,
+                    petCharge: (petsPerVilla[item.villaId] || 0) * 500,
+                };
+            }
+
+            const guests = guestsPerVilla[item.villaId] || { adults: 2, kids: 0 };
+            const isAmstel = item.property === "amstel-nest";
+            const isBamboosa = isItemBamboosa(item);
+            const itemMealPlan = getOneDayItemMealPlan(item);
+            const rates = getOneDayRates({
+                propertySlug: item.property || "ambrose",
+                subSlug: item.villaId || item.villaName,
+                dayOfWeek: d.getDay(),
+                mealPlan: itemMealPlan,
+                livePricing: isBamboosa
+                    ? {
+                          weekday: parseNumericPrice(item.weekdayPrice) || 10500,
+                          weekend: parseNumericPrice(item.weekendPrice) || 11500,
+                          extraAdult: item.extraAdultRate || 2000,
+                          kidsPrice: item.kidsRate || 1000,
+                      }
+                    : undefined,
+            });
+            const guestBreakdown = calculateOneDayGuestsBreakdown({
+                adults: guests.adults,
+                kids: guests.kids,
+                baseGuestsPerUnit: rates.baseGuests,
+                unitCount: units,
+                poolUnitsForBase: isAmstel,
+                extraAdultRate: rates.extraAdultPrice,
+                kidsRate: rates.kidsPrice,
+            });
+            return {
+                adultCharge: guestBreakdown.adultCharge,
+                kidsCharge: guestBreakdown.kidsCharge,
+                petCharge: isAmstel ? 0 : (petsPerVilla[item.villaId] || 0) * PET_CHARGE,
+            };
+        }
         if (item.property === "amara-farms") {
             const guests = guestsPerVilla[item.villaId] || { adults: item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
             const units = item.unitCount || 1;
@@ -960,6 +1207,7 @@ export default function BookMultiPage() {
     const grandSubtotal = cart.reduce((sum, item) => sum + getItemPrice(item) + getExtraCharges(item), 0);
 
     const specialDiscount = (() => {
+        if (stayType === "one_day") return 0;
         if (!checkInDate || nights <= 0) return 0;
         let totalDiscount = 0;
         for (const item of cart) {
@@ -1051,7 +1299,21 @@ export default function BookMultiPage() {
     const totalSecurityDeposit = amstelDeposit + ambroseDeposit + amaraDeposit;
 
     const handleProceed = () => {
-        if (!checkInDate || !checkOutDate || nights <= 0) return;
+        if (!checkInDate || !checkOutDate || nights <= 0 || hasAnyConflicts) return;
+        if (stayType === "one_day") {
+            const ciYmd = formatYmdLocal(checkInDate);
+            if (isSaturdayYmd(ciYmd) || liveDbPrimeDatesSet.has(ciYmd)) {
+                setCheckInDate(null);
+                setCheckOutDate(null);
+                setNights(0);
+                setOneDayDateNotice(
+                    isSaturdayYmd(ciYmd)
+                        ? "1-Day Stay is not available on Saturdays. Selected dates were cleared — please choose another date or switch to Night Stay."
+                        : "1-Day Stay is not available on prime / price-overridden dates. Selected dates were cleared — please choose another date or switch to Night Stay."
+                );
+                return;
+            }
+        }
         const token = localStorage.getItem("galaxia_token");
         if (!token) { setShowLoginPrompt(true); return; }
         setCurrentStep(2);
@@ -1157,7 +1419,7 @@ export default function BookMultiPage() {
 
     const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!formData.firstName || !formData.phone || !formData.agreedToTerms || (!hasAmaraOnly && !formData.agreedToMenu)) return;
+        if (!formData.firstName || !formData.phone || !formData.agreedToTerms || (showFoodAndMenuStep2 && !formData.agreedToMenu)) return;
         if (!idFile) { setIdError("Government ID is required"); return; }
         setCurrentStep(3);
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1179,6 +1441,37 @@ export default function BookMultiPage() {
             setBookingError("Please enter a valid 10-digit mobile number.");
             return;
         }
+
+        if (!checkInDate || !checkOutDate || nights <= 0) {
+            setBookingError("Please select valid stay dates before making payment.");
+            return;
+        }
+
+        const ciYmd = formatYmdLocal(checkInDate);
+        const coYmd = stayType === "one_day" ? addDaysToYmd(ciYmd, 1) : formatYmdLocal(checkOutDate);
+
+        if (stayType === "one_day") {
+            if (isSaturdayYmd(ciYmd) || liveDbPrimeDatesSet.has(ciYmd)) {
+                setBookingError(
+                    isSaturdayYmd(ciYmd)
+                        ? "1-Day Stay is not available on Saturdays. Please choose Night Stay or select another date."
+                        : "1-Day Stay is not available on prime / price-overridden dates. Please choose Night Stay or select another date."
+                );
+                return;
+            }
+        }
+
+        for (const item of cart) {
+            const isAmstel = isItemAmstel(item);
+            const isAmara = isItemAmara(item);
+            const propertyId = isAmstel ? dbPropertyMap["amstel-nest"] : isAmara ? dbPropertyMap["amara-farms"] : dbPropertyMap["ambrose"];
+            const subPropertyId = dbSubPropertyMap[item.villaId] || null;
+            if (!propertyId || !subPropertyId) {
+                setBookingError(`Property configuration is still loading or unavailable for ${item.villaName}. Please try again.`);
+                return;
+            }
+        }
+
         setIsSubmitting(true);
         setBookingError("");
 
@@ -1192,30 +1485,47 @@ export default function BookMultiPage() {
                 : totalAmstelVillasForPayload <= 10 ? 5000
                 : 10000;
 
+            const firstNonAmaraIdx = cart.findIndex(c => !isItemAmara(c));
+            const firstFoodIdx = cart.findIndex(c => getOneDayItemMealPlan(c) === "with_lunch");
+
             const bookingPayloadItems: any[] = [];
-            for (const item of cart) {
+            for (let cartIdx = 0; cartIdx < cart.length; cartIdx++) {
+                const item = cart[cartIdx];
                 const guests = guestsPerVilla[item.villaId] || { adults: item.property === "amara-farms" && item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
                 const isAmstel = item.property === "amstel-nest";
                 const isAmara = item.property === "amara-farms";
                 const propertyId = isAmstel ? dbPropertyMap["amstel-nest"] : isAmara ? dbPropertyMap["amara-farms"] : dbPropertyMap["ambrose"];
                 const subPropertyId = dbSubPropertyMap[item.villaId] || null;
                 const units = item.unitCount || 1;
-                const isFirstItem = cart.indexOf(item) === 0;
+                const isFirstItem = cartIdx === 0;
 
                 if (isAmstel || isAmara) {
                     const totalPrice = getItemPrice(item);
                     const totalExtra = getExtraCharges(item);
                     const totalSubtotal = totalPrice + totalExtra;
-                    const addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstItem && !isAmara && mudBathAddon ? mudBathPrice : 0);
+                    const breakdown = getExtraChargeBreakdown(item);
+
+                    let addonAmount: number;
+                    let itemAddons: any[];
+                    if (stayType === "one_day") {
+                        const isMudBathTarget = mudBathAddon && cartIdx === firstNonAmaraIdx;
+                        addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isMudBathTarget ? mudBathPrice : 0);
+                        itemAddons = [buildStayTypeAddon(getOneDayItemMealPlan(item), false)];
+                        if (isFirstItem && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                        if (isMudBathTarget) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                        if (cartIdx === firstFoodIdx) itemAddons.push({ name: 'Food Preference', foodType });
+                    } else {
+                        addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstItem && !isAmara && mudBathAddon ? mudBathPrice : 0);
+                        itemAddons = [];
+                        if (isFirstItem && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                        if (isFirstItem && !isAmara && mudBathAddon) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                        if (isFirstItem && !isAmara) itemAddons.push({ name: 'Food Preference', foodType });
+                    }
+
                     const totalGst = Math.round(totalSubtotal * 0.05);
                     const totalTotal = Math.round((totalSubtotal + addonAmount + totalGst) / 10) * 10;
                     const totalPayNow = Math.round(Math.round(totalTotal * 0.8) / 10) * 10;
                     const totalPayAtVenue = totalTotal - totalPayNow;
-                    const breakdown = getExtraChargeBreakdown(item);
-                    const itemAddons: any[] = [];
-                    if (isFirstItem && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
-                    if (isFirstItem && !isAmara && mudBathAddon) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
-                    if (isFirstItem && !isAmara) itemAddons.push({ name: 'Food Preference', foodType });
 
                     bookingPayloadItems.push({
                         villaId: item.villaId,
@@ -1231,7 +1541,7 @@ export default function BookMultiPage() {
                         unitCount: units,
                         nightlyRate: isAmara ? Math.round(totalPrice / Math.max(nights, 1)) : totalPrice / Math.max(nights, 1) / units,
                         basePrice: totalPrice,
-                        extraPersonCharge: totalExtra,
+                        extraPersonCharge: stayType === "one_day" ? 0 : totalExtra,
                         extraAdultCharge: breakdown.adultCharge,
                         extraKidsCharge: breakdown.kidsCharge,
                         gstAmount: totalGst,
@@ -1240,7 +1550,7 @@ export default function BookMultiPage() {
                         balanceAmount: totalPayAtVenue,
                         securityDeposit: isAmara ? 2000 * units : amstelDepositForPayload,
                         bookedVia,
-                        addons: isFirstItem && itemAddons.length > 0 ? itemAddons : null,
+                        addons: stayType === "one_day" ? itemAddons : (isFirstItem && itemAddons.length > 0 ? itemAddons : null),
                     });
                 } else {
                     // Ambrose: one entry per unit
@@ -1248,22 +1558,37 @@ export default function BookMultiPage() {
                         const perUnitPrice = getItemPrice({ ...item, unitCount: 1 });
                         const perUnitExtra = getExtraCharges({ ...item, unitCount: 1 });
                         const perUnitSubtotal = perUnitPrice + perUnitExtra;
-                        const isFirstBooking = cart.indexOf(item) === 0 && u === 0;
-                        const unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstBooking && mudBathAddon ? mudBathPrice : 0);
+                        const isFirstBooking = cartIdx === 0 && u === 0;
+                        const perUnitBreakdown = getExtraChargeBreakdown({ ...item, unitCount: 1 });
+
+                        let unitAddon: number;
+                        let itemAddons: any[];
+                        if (stayType === "one_day") {
+                            const isMudBathTarget = mudBathAddon && cartIdx === firstNonAmaraIdx && u === 0;
+                            unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isMudBathTarget ? mudBathPrice : 0);
+                            const isBamboosa = isItemBamboosa(item);
+                            itemAddons = [buildStayTypeAddon(getOneDayItemMealPlan(item), isBamboosa)];
+                            if (isFirstBooking && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                            if (isMudBathTarget) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                            if (cartIdx === firstFoodIdx && u === 0) itemAddons.push({ name: 'Food Preference', foodType });
+                        } else {
+                            unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstBooking && mudBathAddon ? mudBathPrice : 0);
+                            itemAddons = [];
+                            if (isFirstBooking && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                            if (isFirstBooking && mudBathAddon) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                            if (isFirstBooking) itemAddons.push({ name: 'Food Preference', foodType });
+                        }
+
                         const perUnitGst = Math.round(perUnitSubtotal * 0.05);
                         const perUnitTotal = Math.round((perUnitSubtotal + unitAddon + perUnitGst) / 10) * 10;
                         const perUnitPayNow = Math.round(Math.round(perUnitTotal * 0.8) / 10) * 10;
                         const perUnitPayAtVenue = perUnitTotal - perUnitPayNow;
-                        const perUnitBreakdown = getExtraChargeBreakdown({ ...item, unitCount: 1 });
-                        const itemAddons: any[] = [];
-                        if (isFirstBooking && celebrationAddon) itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
-                        if (isFirstBooking && mudBathAddon) itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
-                        if (isFirstBooking) itemAddons.push({ name: 'Food Preference', foodType });
 
                         bookingPayloadItems.push({
                             villaId: item.villaId,
                             villaName: item.villaName,
                             property: item.property,
+                            propertySlug: item.property || "ambrose",
                             propertyId,
                             subPropertyId,
                             numGuests: guests.adults,
@@ -1273,7 +1598,7 @@ export default function BookMultiPage() {
                             unitCount: 1,
                             nightlyRate: perUnitPrice / Math.max(nights, 1),
                             basePrice: perUnitPrice,
-                            extraPersonCharge: perUnitExtra,
+                            extraPersonCharge: stayType === "one_day" ? 0 : perUnitExtra,
                             extraAdultCharge: perUnitBreakdown.adultCharge,
                             extraKidsCharge: perUnitBreakdown.kidsCharge,
                             gstAmount: perUnitGst,
@@ -1282,7 +1607,7 @@ export default function BookMultiPage() {
                             balanceAmount: perUnitPayAtVenue,
                             securityDeposit: 3000,
                             bookedVia,
-                            addons: isFirstBooking && itemAddons.length > 0 ? itemAddons : null,
+                            addons: stayType === "one_day" ? itemAddons : (isFirstBooking && itemAddons.length > 0 ? itemAddons : null),
                         });
                     }
                 }
@@ -1290,11 +1615,12 @@ export default function BookMultiPage() {
 
             const bookingPayload = {
                 isMulti: true,
+                ...(stayType === "one_day" ? { stayType: "one_day" } : {}),
                 customerName,
                 customerPhone: formData.phone,
                 customerEmail: formData.email,
-                checkInDate: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined,
-                checkOutDate: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined,
+                checkInDate: ciYmd,
+                checkOutDate: coYmd,
                 items: bookingPayloadItems,
                 totalAmount: payNow,
                 couponCode: appliedCoupon?.code || null,
@@ -1317,8 +1643,9 @@ export default function BookMultiPage() {
                     notes: {
                         bookingType: "staycation-multi",
                         villaCount: String(cart.length),
-                        checkIn: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : '',
-                        checkOut: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : '',
+                        checkIn: ciYmd,
+                        checkOut: coYmd,
+                        ...(stayType === "one_day" ? { stayType: "one_day" } : {}),
                     },
                     bookingPayload,
                 });
@@ -1339,7 +1666,8 @@ export default function BookMultiPage() {
                 : 10000;
             let amstelDepositAssigned = false;
 
-            for (const item of cart) {
+            for (let cartIdx = 0; cartIdx < cart.length; cartIdx++) {
+                const item = cart[cartIdx];
                 const guests = guestsPerVilla[item.villaId] || { adults: item.property === "amara-farms" && item.villaId === "amarafamily" ? 4 : 2, kids: 0 };
                 const itemSubtotal = getItemPrice(item) + getExtraCharges(item);
                 const itemGst = Math.round(itemSubtotal * 0.05);
@@ -1355,30 +1683,48 @@ export default function BookMultiPage() {
                 if (!propertyId) { setBookingError("Property not found. Please try again."); return; }
 
                 const units = item.unitCount || 1;
+                const isFirstItem = cartIdx === 0;
 
                 if (isAmstel || isAmara) {
                     // Amstel Nest & Amara Farms: single booking with numCottages
                     const totalPrice = getItemPrice(item);
                     const totalExtra = getExtraCharges(item);
                     const totalSubtotal = totalPrice + totalExtra;
-                    const isFirstItem = cart.indexOf(item) === 0;
-                    const addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstItem && !isAmara && mudBathAddon ? mudBathPrice : 0);
+                    const breakdown = getExtraChargeBreakdown(item);
+
+                    let addonAmount: number;
+                    let itemAddons: any[];
+                    if (stayType === "one_day") {
+                        const isMudBathTarget = mudBathAddon && cartIdx === firstNonAmaraIdx;
+                        addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isMudBathTarget ? mudBathPrice : 0);
+                        itemAddons = [buildStayTypeAddon(getOneDayItemMealPlan(item), false)];
+                        if (isFirstItem && celebrationAddon) {
+                            itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                        }
+                        if (isMudBathTarget) {
+                            itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                        }
+                        if (cartIdx === firstFoodIdx) {
+                            itemAddons.push({ name: 'Food Preference', foodType });
+                        }
+                    } else {
+                        addonAmount = (isFirstItem && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstItem && !isAmara && mudBathAddon ? mudBathPrice : 0);
+                        itemAddons = [];
+                        if (isFirstItem && celebrationAddon) {
+                            itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                        }
+                        if (isFirstItem && !isAmara && mudBathAddon) {
+                            itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                        }
+                        if (isFirstItem && !isAmara) {
+                            itemAddons.push({ name: 'Food Preference', foodType });
+                        }
+                    }
+
                     const totalGst = Math.round(totalSubtotal * 0.05);
                     const totalTotal = Math.round((totalSubtotal + addonAmount + totalGst) / 10) * 10;
                     const totalPayNow = Math.round(Math.round(totalTotal * 0.8) / 10) * 10;
                     const totalPayAtVenue = totalTotal - totalPayNow;
-                    const breakdown = getExtraChargeBreakdown(item);
-
-                    const itemAddons: any[] = [];
-                    if (isFirstItem && celebrationAddon) {
-                        itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
-                    }
-                    if (isFirstItem && !isAmara && mudBathAddon) {
-                        itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
-                    }
-                    if (isFirstItem && !isAmara) {
-                        itemAddons.push({ name: 'Food Preference', foodType });
-                    }
 
                     const booking = await api.post("/bookings/staycation", {
                         customerName,
@@ -1390,11 +1736,11 @@ export default function BookMultiPage() {
                         numKids: guests.kids,
                         numPets: petsPerVilla[item.villaId] || 0,
                         numCottages: units,
-                        checkInDate: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,"0")}-${String(checkInDate.getDate()).padStart(2,"0")}` : undefined,
-                        checkOutDate: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,"0")}-${String(checkOutDate.getDate()).padStart(2,"0")}` : undefined,
+                        checkInDate: ciYmd,
+                        checkOutDate: coYmd,
                         nightlyRate: isAmara ? Math.round(totalPrice / Math.max(nights, 1)) : totalPrice / Math.max(nights, 1) / units,
                         basePrice: totalPrice,
-                        extraPersonCharge: totalExtra,
+                        extraPersonCharge: stayType === "one_day" ? 0 : totalExtra,
                         extraAdultCharge: breakdown.adultCharge,
                         extraKidsCharge: breakdown.kidsCharge,
                         gstAmount: totalGst,
@@ -1407,7 +1753,7 @@ export default function BookMultiPage() {
                         razorpayOrderId: paymentResult?.razorpay_order_id || undefined,
                         source: "website",
                         bookedVia,
-                        addons: isFirstItem && itemAddons.length > 0 ? itemAddons : null,
+                        addons: stayType === "one_day" ? itemAddons : (isFirstItem && itemAddons.length > 0 ? itemAddons : null),
                         ...(isFirstItem && appliedCoupon ? { couponCode: appliedCoupon.code, discountAmount: discountAmount } : {}),
                     });
 
@@ -1427,25 +1773,43 @@ export default function BookMultiPage() {
                         const perUnitPrice = getItemPrice({ ...item, unitCount: 1 });
                         const perUnitExtra = getExtraCharges({ ...item, unitCount: 1 });
                         const perUnitSubtotal = perUnitPrice + perUnitExtra;
-                        const isFirstBooking = cart.indexOf(item) === 0 && u === 0;
-                        const unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstBooking && mudBathAddon ? mudBathPrice : 0);
+                        const isFirstBooking = cartIdx === 0 && u === 0;
+                        const perUnitBreakdown = getExtraChargeBreakdown({ ...item, unitCount: 1 });
+
+                        let unitAddon: number;
+                        let itemAddons: any[];
+                        if (stayType === "one_day") {
+                            const isMudBathTarget = mudBathAddon && cartIdx === firstNonAmaraIdx && u === 0;
+                            unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isMudBathTarget ? mudBathPrice : 0);
+                            const isBamboosa = isItemBamboosa(item);
+                            itemAddons = [buildStayTypeAddon(getOneDayItemMealPlan(item), isBamboosa)];
+                            if (isFirstBooking && celebrationAddon) {
+                                itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                            }
+                            if (isMudBathTarget) {
+                                itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                            }
+                            if (cartIdx === firstFoodIdx && u === 0) {
+                                itemAddons.push({ name: 'Food Preference', foodType });
+                            }
+                        } else {
+                            unitAddon = (isFirstBooking && celebrationAddon ? CELEBRATION_ADDON_PRICE : 0) + (isFirstBooking && mudBathAddon ? mudBathPrice : 0);
+                            itemAddons = [];
+                            if (isFirstItem && celebrationAddon) {
+                                itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
+                            }
+                            if (isFirstItem && mudBathAddon) {
+                                itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                            }
+                            if (isFirstItem) {
+                                itemAddons.push({ name: 'Food Preference', foodType });
+                            }
+                        }
+
                         const perUnitGst = Math.round(perUnitSubtotal * 0.05);
                         const perUnitTotal = Math.round((perUnitSubtotal + unitAddon + perUnitGst) / 10) * 10;
                         const perUnitPayNow = Math.round(Math.round(perUnitTotal * 0.8) / 10) * 10;
                         const perUnitPayAtVenue = perUnitTotal - perUnitPayNow;
-                        const perUnitBreakdown = getExtraChargeBreakdown({ ...item, unitCount: 1 });
-
-                        const isFirstItem = cart.indexOf(item) === 0;
-                        const itemAddons: any[] = [];
-                        if (isFirstItem && celebrationAddon) {
-                            itemAddons.push({ name: 'Celebration Add-on', price: CELEBRATION_ADDON_PRICE, cakeMessage: celebrationCakeMsg || '', occasion: celebrationOccasion });
-                        }
-                        if (isFirstItem && mudBathAddon) {
-                            itemAddons.push({ name: 'Mud Bath', price: mudBathPrice, persons: mudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${mudBathPersons} ${mudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
-                        }
-                        if (isFirstItem) {
-                            itemAddons.push({ name: 'Food Preference', foodType });
-                        }
 
                         const booking = await api.post("/bookings/staycation", {
                             customerName,
@@ -1456,11 +1820,11 @@ export default function BookMultiPage() {
                             numGuests: guests.adults,
                             numKids: guests.kids,
                             numPets: petsPerVilla[item.villaId] || 0,
-                            checkInDate: checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,"0")}-${String(checkInDate.getDate()).padStart(2,"0")}` : undefined,
-                            checkOutDate: checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,"0")}-${String(checkOutDate.getDate()).padStart(2,"0")}` : undefined,
+                            checkInDate: ciYmd,
+                            checkOutDate: coYmd,
                             nightlyRate: perUnitPrice / Math.max(nights, 1),
                             basePrice: perUnitPrice,
-                            extraPersonCharge: perUnitExtra,
+                            extraPersonCharge: stayType === "one_day" ? 0 : perUnitExtra,
                             extraAdultCharge: perUnitBreakdown.adultCharge,
                             extraKidsCharge: perUnitBreakdown.kidsCharge,
                             gstAmount: perUnitGst,
@@ -1470,9 +1834,10 @@ export default function BookMultiPage() {
                             securityDeposit: 3000,
                             advancePaid: true,
                             advanceMethod: `Razorpay: ${paymentResult.razorpay_payment_id}`,
+                            razorpayOrderId: paymentResult?.razorpay_order_id || undefined,
                             source: "website",
                             bookedVia,
-                            addons: isFirstItem && itemAddons.length > 0 ? itemAddons : null,
+                            addons: stayType === "one_day" ? itemAddons : (isFirstItem && itemAddons.length > 0 ? itemAddons : null),
                             ...(isFirstBooking && appliedCoupon ? { couponCode: appliedCoupon.code, discountAmount: discountAmount } : {}),
                         });
 
@@ -1529,8 +1894,8 @@ export default function BookMultiPage() {
 
     return (
         <>
-        {/* Scrolling Announcement Bar (hidden for Pure Veg Ala Carte Amara-only carts) */}
-        {!hasAmaraOnly && (
+        {/* Scrolling Announcement Bar (hidden when no meals included) */}
+        {showFoodAndMenuStep2 && (
         <div style={{ background: '#dc2626', color: '#fff', overflow: 'hidden', whiteSpace: 'nowrap', padding: '8px 0', fontSize: '13px', fontWeight: 600, letterSpacing: '0.3px', position: 'relative', zIndex: 10 }}>
             <div style={{ display: 'inline-block', animation: 'marquee 20s linear infinite' }}>
                 ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp; ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp; ⚠️ No changes or customizations will be made to the menu; only the listed food items will be served. &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
@@ -1577,18 +1942,104 @@ export default function BookMultiPage() {
 
                         {/* Date Picker */}
                         <div className="bg-white border border-border-light rounded-xl p-5 sm:p-6 shadow-sm">
-                            <h3 className="font-cinzel text-lg font-semibold text-text-primary mb-4">Select Dates</h3>
+                            <div className="mb-5 pb-5 border-b border-border-light">
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div>
+                                        <span className="text-[10px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Stay Type</span>
+                                        <div className="inline-flex rounded-full bg-soft-gray p-1 border border-border-light">
+                                            <button
+                                                type="button"
+                                                onClick={() => setStayType("night")}
+                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    stayType === "night"
+                                                        ? "bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm"
+                                                        : "text-text-secondary hover:text-text-primary"
+                                                }`}
+                                            >
+                                                Night Stay
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setStayType("one_day")}
+                                                className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                    stayType === "one_day"
+                                                        ? "bg-gradient-to-r from-antique-gold to-dark-gold text-white shadow-sm"
+                                                        : "text-text-secondary hover:text-text-primary"
+                                                }`}
+                                            >
+                                                1 Day Stay
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {showMealPlanPill && (
+                                        <div>
+                                            <span className="text-[10px] font-inter font-semibold uppercase tracking-widest text-text-muted block mb-1.5">Meal Plan</span>
+                                            <div className="inline-flex rounded-full bg-soft-gray p-1 border border-border-light">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDayMealPlan("with_lunch")}
+                                                    className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                        dayMealPlan === "with_lunch"
+                                                            ? "bg-emerald-600 text-white shadow-sm"
+                                                            : "text-text-secondary hover:text-text-primary"
+                                                    }`}
+                                                >
+                                                    With Food
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDayMealPlan("without_food")}
+                                                    className={`px-4 py-1.5 rounded-full text-xs font-inter font-semibold transition-all ${
+                                                        dayMealPlan === "without_food"
+                                                            ? "bg-slate-800 text-white shadow-sm"
+                                                            : "text-text-secondary hover:text-text-primary"
+                                                    }`}
+                                                >
+                                                    Without Food
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {stayType === "one_day" && (
+                                    <div className="mt-4 rounded-xl border border-antique-gold/30 bg-gradient-to-r from-amber-50/80 to-[#faf6ee] p-3.5 sm:p-4">
+                                        <p className="font-cinzel text-sm font-semibold text-dark-gold">{ONE_DAY_BANNER_TITLE}</p>
+                                        <p className="font-inter text-xs text-text-secondary mt-1 leading-relaxed">{ONE_DAY_WRITEUP}</p>
+                                        {hasBamboosa && (
+                                            <p className="font-inter text-[11px] text-emerald-700 font-medium mt-1.5">
+                                                Bamboosa includes lunch and is always billed with meals.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            <h3 className="font-cinzel text-lg font-semibold text-text-primary mb-4">
+                                {stayType === "one_day" ? "Select Date" : "Select Dates"}
+                            </h3>
                             <div className="mb-4">
                                 <DateSelectionBar
-                                    checkIn={checkInDate ? `${checkInDate.getFullYear()}-${String(checkInDate.getMonth()+1).padStart(2,'0')}-${String(checkInDate.getDate()).padStart(2,'0')}` : undefined}
-                                    checkOut={checkOutDate ? `${checkOutDate.getFullYear()}-${String(checkOutDate.getMonth()+1).padStart(2,'0')}-${String(checkOutDate.getDate()).padStart(2,'0')}` : undefined}
+                                    checkIn={checkInDate ? formatYmdLocal(checkInDate) : (stayType === "one_day" ? "" : undefined)}
+                                    checkOut={checkOutDate ? formatYmdLocal(checkOutDate) : (stayType === "one_day" ? "" : undefined)}
                                     disabledDates={bookedDatesForPicker.size > 0 ? bookedDatesForPicker : undefined}
+                                    oneDayMode={stayType === "one_day"}
+                                    disableSaturdays={stayType === "one_day"}
+                                    unavailableDates={stayType === "one_day" ? liveDbPrimeDatesSet : undefined}
+                                    onCheckoutCleared={stayType === "one_day" ? () => { setCheckInDate(null); setCheckOutDate(null); setNights(0); } : undefined}
                                     onDatesChange={(ci, co) => {
                                         const ciDate = new Date(ci + 'T12:00:00');
                                         const coDate = new Date(co + 'T12:00:00');
                                         handleDatesChange(ciDate, coDate);
                                     }}
                                 />
+                                {stayType === "one_day" && oneDayDateNotice && (
+                                    <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs font-inter text-amber-900">
+                                        <span className="shrink-0">⚠️</span>
+                                        <span>{oneDayDateNotice}</span>
+                                    </div>
+                                )}
                             </div>
                             <AvailabilityCalendar
                                 propertyId={hasAmstelOnly ? dbPropertyMap["amstel-nest"] : hasAmaraOnly ? dbPropertyMap["amara-farms"] : dbPropertyMap["ambrose"]}
@@ -1596,8 +2047,11 @@ export default function BookMultiPage() {
                                 weekdayPrice={hasAmstelOnly ? (amstelItems[0]?.weekdayPrice || "4,950") : hasAmaraOnly ? (amaraItems[0]?.weekdayPrice || "2,400") : (ambroseItems[0]?.weekdayPrice || ambrose.pricing.weekday.price)}
                                 weekendPrice={hasAmstelOnly ? (amstelItems[0]?.weekendPrice || "5,950") : hasAmaraOnly ? (amaraItems[0]?.weekendPrice || "3,600") : (ambroseItems[0]?.weekendPrice || ambrose.pricing.weekend.price)}
                                 saturdayPrice={hasAmstelOnly ? (amstelItems[0]?.saturdayPrice || "6,950") : hasAmaraOnly ? (amaraItems[0]?.weekendPrice || "3,600") : (ambroseItems[0]?.saturdayPrice || (ambrose.pricing as any).saturday?.price)}
-                                dateOverrides={hasAmstelOnly ? (amstelItems[0]?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 }) : hasAmaraOnly ? (amaraItems[0]?.dateOverrides || {}) : (ambroseItems[0]?.dateOverrides || ambrose.pricing.dateOverrides || {})}
-                                hidePrice={hasMixedPrices}
+                                dateOverrides={stayType === "one_day" ? undefined : (hasAmstelOnly ? (amstelItems[0]?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 }) : hasAmaraOnly ? (amaraItems[0]?.dateOverrides || {}) : (ambroseItems[0]?.dateOverrides || ambrose.pricing.dateOverrides || {}))}
+                                hidePrice={stayType === "one_day" ? true : hasMixedPrices}
+                                oneDayMode={stayType === "one_day"}
+                                disableSaturdays={stayType === "one_day"}
+                                unavailableDates={stayType === "one_day" ? liveDbPrimeDatesSet : undefined}
                                 totalUnits={hasAmstelOnly ? 14 : hasAmaraOnly ? 2 : undefined}
                                 initialCheckIn={checkInDate}
                                 initialCheckOut={checkOutDate}
@@ -1648,6 +2102,10 @@ export default function BookMultiPage() {
                                                                         subPropertyId={dbSubPropertyMap[item.villaId]}
                                                                         weekdayPrice={item.weekdayPrice}
                                                                         weekendPrice={item.weekendPrice}
+                                                                        oneDayMode={stayType === "one_day"}
+                                                                        disableSaturdays={stayType === "one_day"}
+                                                                        unavailableDates={stayType === "one_day" ? liveDbPrimeDatesSet : undefined}
+                                                                        hidePrice={stayType === "one_day" ? true : undefined}
                                                                         compact
                                                                     />
                                                                 </div>
@@ -1714,6 +2172,11 @@ export default function BookMultiPage() {
                                                     {villaPrice > 0 && (
                                                         <div className="border-t border-border-light pt-4 space-y-1.5 font-inter text-sm">
                                                             {(() => {
+                                                                if (stayType === "one_day") {
+                                                                    const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+                                                                    const dwLabel = checkInDate ? `${DAY_NAMES[checkInDate.getDay()]} · 1 Day Stay` : "1 Day Stay";
+                                                                    return <div className="flex justify-between"><span className="text-text-secondary text-xs">{dwLabel}</span><span className="text-text-primary text-xs">{formatPrice(villaPrice)}</span></div>;
+                                                                }
                                                                 if (!checkInDate || nights <= 0) return <div className="flex justify-between"><span className="text-text-secondary">Room ({nights} night{nights > 1 ? "s" : ""})</span><span className="text-text-primary">{formatPrice(villaPrice)}</span></div>;
                                                                 const DAY_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
                                                                 const units = item.unitCount || 1;
@@ -1813,7 +2276,11 @@ export default function BookMultiPage() {
                                                                         weekdayPrice={item.weekdayPrice}
                                                                         weekendPrice={item.weekendPrice}
                                                                         saturdayPrice={item.saturdayPrice || (item.villaId === 'family-cottage' ? "12,000" : "6,950")}
-                                                                        dateOverrides={item.dateOverrides || (item.villaId === 'family-cottage' ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000 } : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 })}
+                                                                        dateOverrides={stayType === "one_day" ? undefined : (item.dateOverrides || (item.villaId === 'family-cottage' ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000 } : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 }))}
+                                                                        oneDayMode={stayType === "one_day"}
+                                                                        disableSaturdays={stayType === "one_day"}
+                                                                        unavailableDates={stayType === "one_day" ? liveDbPrimeDatesSet : undefined}
+                                                                        hidePrice={stayType === "one_day" ? true : undefined}
                                                                         totalUnits={item.villaId === 'standard-cottage' ? 14 : undefined}
                                                                         compact
                                                                     />
@@ -1862,7 +2329,7 @@ export default function BookMultiPage() {
 
                                                     {itemPrice > 0 && (
                                                         <div className="border-t border-border-light pt-4 space-y-1.5 font-inter text-sm">
-                                                            <div className="flex justify-between"><span className="text-text-secondary">{units} cottage{units > 1 ? "s" : ""} × {nights} night{nights > 1 ? "s" : ""}</span><span className="text-text-primary">{formatPrice(itemPrice)}</span></div>
+                                                            <div className="flex justify-between"><span className="text-text-secondary">{units} cottage{units > 1 ? "s" : ""} × {stayType === "one_day" ? "1 Day Stay" : `${nights} night${nights > 1 ? "s" : ""}`}</span><span className="text-text-primary">{formatPrice(itemPrice)}</span></div>
                                                             {extraCharges > 0 && <div className="flex justify-between"><span className="text-text-secondary">Extra guests</span><span className="text-text-primary">{formatPrice(extraCharges)}</span></div>}
                                                     <div className="flex justify-between font-semibold text-text-primary pt-1"><span>Subtotal</span><span>{formatPrice(itemPrice + extraCharges)}</span></div>
                                                         </div>
@@ -1990,9 +2457,13 @@ export default function BookMultiPage() {
                                                         <div className="border-t border-border-light pt-4 space-y-1.5 font-inter text-sm">
                                                             <div className="flex justify-between">
                                                                 <span className="text-text-secondary">
-                                                                    {guests.adults < minGuests
-                                                                        ? `Stay (${minGuests} min base for ${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`
-                                                                        : `Stay (${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`}
+                                                                    {stayType === "one_day"
+                                                                        ? (guests.adults < minGuests
+                                                                            ? `Stay (${minGuests} min base for ${guests.adults} adult${guests.adults > 1 ? "s" : ""} × 1 Day Stay)`
+                                                                            : `Stay (${guests.adults} adult${guests.adults > 1 ? "s" : ""} × 1 Day Stay)`)
+                                                                        : (guests.adults < minGuests
+                                                                            ? `Stay (${minGuests} min base for ${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`
+                                                                            : `Stay (${guests.adults} adult${guests.adults > 1 ? "s" : ""} × ${nights} night${nights > 1 ? "s" : ""})`)}
                                                                 </span>
                                                                 <span className="text-text-primary">{formatPrice(itemPrice)}</span>
                                                             </div>
@@ -2013,7 +2484,14 @@ export default function BookMultiPage() {
                             <div className="bg-white border border-border-light rounded-xl p-5 sm:p-6 shadow-sm">
                                 <h3 className="font-cinzel text-lg font-semibold text-text-primary mb-4">Booking Summary</h3>
                                 <div className="space-y-2 font-inter text-sm">
-                                    <div className="flex justify-between"><span className="text-text-secondary">Dates</span><span className="text-text-primary">{checkInDate && formatDateShort(checkInDate)} → {checkOutDate && formatDateShort(checkOutDate)}</span></div>
+                                    <div className="flex justify-between">
+                                        <span className="text-text-secondary">Dates</span>
+                                        <span className="text-text-primary">
+                                            {stayType === "one_day"
+                                                ? (checkInDate && `${formatDateShort(checkInDate)} · ${ONE_DAY_CHECKIN_TIME} – ${ONE_DAY_CHECKOUT_TIME}`)
+                                                : (<>{checkInDate && formatDateShort(checkInDate)} → {checkOutDate && formatDateShort(checkOutDate)}</>)}
+                                        </span>
+                                    </div>
                                     <div className="flex justify-between"><span className="text-text-secondary">Subtotal ({cart.length} item{cart.length > 1 ? "s" : ""})</span><span className="text-text-primary">{formatPrice(grandSubtotal)}</span></div>
                                     {discountAmount > 0 && <div className="flex justify-between items-center text-green-600 text-xs"><span>Discount ({appliedCoupon?.code})</span><span>-{formatPrice(discountAmount)}</span></div>}
                                     {specialDiscount > 0 && <div className="flex justify-between items-center text-emerald-600 text-xs"><span>Discount</span><span>-{formatPrice(specialDiscount)}</span></div>}
@@ -2161,17 +2639,17 @@ export default function BookMultiPage() {
                                 <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                     <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-in</span>
                                     <span className="font-cinzel text-base font-semibold text-text-primary block">{`${checkInDate.getDate()} ${MONTH_SHORT[checkInDate.getMonth()]}`}</span>
-                                    <span className="font-inter text-xs text-text-muted">1:00 PM</span>
+                                    <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? ONE_DAY_CHECKIN_TIME : "1:00 PM"}</span>
                                 </div>
                                 <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                     <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-out</span>
-                                    <span className="font-cinzel text-base font-semibold text-text-primary block">{`${checkOutDate.getDate()} ${MONTH_SHORT[checkOutDate.getMonth()]}`}</span>
-                                    <span className="font-inter text-xs text-text-muted">10:00 AM</span>
+                                    <span className="font-cinzel text-base font-semibold text-text-primary block">{stayType === "one_day" ? `${checkInDate.getDate()} ${MONTH_SHORT[checkInDate.getMonth()]}` : `${checkOutDate.getDate()} ${MONTH_SHORT[checkOutDate.getMonth()]}`}</span>
+                                    <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? ONE_DAY_CHECKOUT_TIME : "10:00 AM"}</span>
                                 </div>
                                 <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                     <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Duration</span>
-                                    <span className="font-cinzel text-2xl font-bold text-text-primary block">{nights}</span>
-                                    <span className="font-inter text-xs text-text-muted">Night{nights > 1 ? "s" : ""}</span>
+                                    <span className="font-cinzel text-2xl font-bold text-text-primary block">{stayType === "one_day" ? 1 : nights}</span>
+                                    <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? "1 Day Stay" : `Night${nights > 1 ? "s" : ""}`}</span>
                                 </div>
                                 <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                     <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Properties</span>
@@ -2337,8 +2815,8 @@ export default function BookMultiPage() {
                                     </div>
                                 )}
 
-                                {/* Food Preference (compulsory for Ambrose & Amstel Nest — skipped for Amara-only) */}
-                                {!hasAmaraOnly && (
+                                {/* Food Preference (compulsory when meals are included) */}
+                                {showFoodAndMenuStep2 && (
                                 <div className="mb-6 p-4 border border-emerald-200 rounded-lg bg-emerald-50/50">
                                     <h4 className="font-inter text-sm font-semibold text-text-primary mb-1">Food Preference <span className="text-red-500">*</span></h4>
                                     <p className="font-inter text-[10px] text-text-muted mb-3 uppercase tracking-wider">Both options are vegetarian only</p>
@@ -2353,7 +2831,7 @@ export default function BookMultiPage() {
                                     <input type="checkbox" required checked={formData.agreedToTerms} onChange={(e) => setFormData({ ...formData, agreedToTerms: e.target.checked })} className="mt-1 accent-[#C4A265] w-4 h-4" />
                                     <span className="text-text-secondary font-inter text-xs leading-relaxed">I agree to the booking terms, cancellation policy, and property rules for all selected bookings.</span>
                                 </label>
-                                {!hasAmaraOnly && (
+                                {showFoodAndMenuStep2 && (
                                 <label className="flex items-start gap-3 mt-3 cursor-pointer">
                                     <input type="checkbox" required checked={formData.agreedToMenu} onChange={(e) => setFormData({ ...formData, agreedToMenu: e.target.checked })} className="mt-1 accent-[#C4A265] w-4 h-4" />
                                     <span className="text-text-secondary font-inter text-xs leading-relaxed">I understand that no changes or customizations <strong>can be made</strong> to the menu; only the listed food items will be served.</span>
@@ -2396,17 +2874,17 @@ export default function BookMultiPage() {
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-in</span>
                                 <span className="font-cinzel text-base font-semibold text-text-primary block">{checkInDate && `${checkInDate.getDate()} ${MONTH_SHORT[checkInDate.getMonth()]} ${checkInDate.getFullYear()}`}</span>
-                                <span className="font-inter text-xs text-text-muted">1:00 PM</span>
+                                <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? ONE_DAY_CHECKIN_TIME : "1:00 PM"}</span>
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Check-out</span>
-                                <span className="font-cinzel text-base font-semibold text-text-primary block">{checkOutDate && `${checkOutDate.getDate()} ${MONTH_SHORT[checkOutDate.getMonth()]} ${checkOutDate.getFullYear()}`}</span>
-                                <span className="font-inter text-xs text-text-muted">10:00 AM</span>
+                                <span className="font-cinzel text-base font-semibold text-text-primary block">{stayType === "one_day" ? (checkInDate && `${checkInDate.getDate()} ${MONTH_SHORT[checkInDate.getMonth()]} ${checkInDate.getFullYear()}`) : (checkOutDate && `${checkOutDate.getDate()} ${MONTH_SHORT[checkOutDate.getMonth()]} ${checkOutDate.getFullYear()}`)}</span>
+                                <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? ONE_DAY_CHECKOUT_TIME : "10:00 AM"}</span>
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Duration</span>
-                                <span className="font-cinzel text-2xl font-bold text-text-primary block">{nights}</span>
-                                <span className="font-inter text-xs text-text-muted">Night{nights > 1 ? "s" : ""}</span>
+                                <span className="font-cinzel text-2xl font-bold text-text-primary block">{stayType === "one_day" ? 1 : nights}</span>
+                                <span className="font-inter text-xs text-text-muted">{stayType === "one_day" ? "1 Day Stay" : `Night${nights > 1 ? "s" : ""}`}</span>
                             </div>
                             <div className="bg-white border border-border-light rounded-xl p-4 text-center shadow-sm">
                                 <span className="text-text-muted text-[10px] font-inter uppercase tracking-wider block mb-1">Total Guests</span>
@@ -2427,12 +2905,27 @@ export default function BookMultiPage() {
                                 const guests = guestsPerVilla[item.villaId] || { adults: 2, kids: 0 };
                                 const units = item.unitCount || 1;
                                 const itemGstInc = Math.round(itemTotal * 1.05);
+                                const itemMealPlan = stayType === "one_day" ? getOneDayItemMealPlan(item) : null;
+                                const itemMealLabel = stayType === "one_day"
+                                    ? (isItemBamboosa(item)
+                                        ? null
+                                        : itemMealPlan === "with_lunch"
+                                            ? "With Food"
+                                            : "Without Food")
+                                    : null;
                                 return (
                                     <div key={item.villaId} className="border border-border-light rounded-lg p-4 mb-3">
                                         <div className="flex justify-between items-center">
                                             <div>
                                                 <span className="text-[10px] text-dark-gold font-inter uppercase tracking-wider">{item.property === "amstel-nest" ? "Amstel Nest" : item.property === "amara-farms" ? "Amara Farms" : (item.property || 'ambrose')} · {item.theme}</span>
-                                                <h4 className="font-cinzel font-semibold text-text-primary">{item.villaName}{units > 1 ? ` × ${units}` : ""}</h4>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h4 className="font-cinzel font-semibold text-text-primary">{item.villaName}{units > 1 ? ` × ${units}` : ""}</h4>
+                                                    {stayType === "one_day" && (
+                                                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-antique-gold/30 px-2 py-0.5 text-[10px] font-inter font-semibold text-dark-gold">
+                                                            1 Day Stay{itemMealLabel ? ` · ${itemMealLabel}` : ""}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <p className="text-xs text-text-muted font-inter">{guests.adults} adults{guests.kids > 0 ? `, ${guests.kids} kids` : ""}{units > 1 && item.property === 'amstel-nest' ? ` across ${units} cottages` : units > 1 && item.property === 'amara-farms' ? ` across ${units} rooms` : units > 1 ? " per villa" : ""}</p>
                                             </div>
                                             <span className="font-inter font-semibold text-text-primary">{formatPrice(itemGstInc)}</span>

@@ -1,9 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Users, IndianRupee, X, Plus, Phone, User as UserIcon, CheckCircle } from "lucide-react";
 import CustomDatePicker from "./CustomDatePicker";
 import { api } from "../../lib/api";
+import {
+    StayMode,
+    DayMealPlan,
+    ONE_DAY_BANNER_TITLE,
+    ONE_DAY_WRITEUP,
+    formatYmdLocal,
+    addDaysToYmd,
+    isSaturdayYmd,
+    isBamboosaIdentifier,
+    supportsDayMealPlanToggle,
+    buildStayTypeAddon,
+    getOneDayRates,
+    calculateOneDayGuestsBreakdown,
+    allocateAmbroseOneDayGuests,
+} from "@/lib/stayPricing";
 
 interface ManualBookingModalProps {
     isOpen: boolean;
@@ -46,6 +61,9 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
     // DB property list and live pricing
     const [dbPropertyList, setDbPropertyList] = useState<any[]>([]);
     const [livePricing, setLivePricing] = useState<Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; weekendExtraAdult?: number; kidsCharge: number; baseGuests: number; weekendBaseGuests?: number; saturdayBaseGuests?: number; dateOverrides?: Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }> }>>({});
+    const [stayType, setStayType] = useState<StayMode>('night');
+    const [dayMealPlan, setDayMealPlan] = useState<DayMealPlan>('with_lunch');
+    const [livePrimeOverrides, setLivePrimeOverrides] = useState<Record<string, string[]>>({});
 
     // Split payment state
     const [customSplitMode, setCustomSplitMode] = useState(false);
@@ -77,7 +95,93 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
     const [manualCouponLoading, setManualCouponLoading] = useState(false);
     const [manualDiscountAmount, setManualDiscountAmount] = useState(0);
 
-    const isAmbroseOrAmstel = manualForm.property.includes("Ambrose") || manualForm.property.includes("Amstel");
+    const isAmbrose = manualForm.property.includes("Ambrose");
+    const isAmstel = manualForm.property.includes("Amstel");
+    const isAmara = manualForm.property.includes("Amara");
+    const isAmbroseOrAmstel = isAmbrose || isAmstel;
+    const hasNonBamboosaVilla = selectedAmbroseVillas.some(v => supportsDayMealPlanToggle(manualForm.property, v));
+    const hasBamboosaSelected = selectedAmbroseVillas.some(v => isBamboosaIdentifier(v));
+    const showDayMealPlanToggle =
+        stayType === 'one_day' &&
+        (isAmstel ? supportsDayMealPlanToggle(manualForm.property) : isAmbrose && hasNonBamboosaVilla);
+    const showFoodPreference =
+        isAmbroseOrAmstel &&
+        (stayType === 'night' ||
+            (isAmstel && dayMealPlan === 'with_lunch') ||
+            (isAmbrose && (hasBamboosaSelected || (hasNonBamboosaVilla && dayMealPlan === 'with_lunch'))));
+
+    useEffect(() => {
+        if (!showFoodPreference) {
+            setManualRegularCount("0");
+            setManualJainCount("0");
+        }
+    }, [showFoodPreference]);
+
+    const oneDayPrimeDatesSet = useMemo(() => {
+        const dates = new Set<string>();
+        const propKey = manualForm.property.includes("Hill View")
+            ? "Hill View"
+            : manualForm.property.includes("Mount View")
+                ? "Mount View"
+                : manualForm.property.includes("Heavenly")
+                    ? "Heavenly Villa"
+                    : manualForm.property.includes("La Paraiso")
+                        ? "La Paraiso"
+                        : manualForm.property.includes("Amstel")
+                            ? "Amstel Nest"
+                            : manualForm.property.includes("Ambrose")
+                                ? "Ambrose"
+                                : manualForm.property.includes("Amara")
+                                    ? "Amara Farms"
+                                    : manualForm.property;
+
+        const addDates = (arr?: string[]) => {
+            if (!arr) return;
+            for (const ds of arr) {
+                const clean = String(ds || "").trim().slice(0, 10);
+                if (clean) dates.add(clean);
+            }
+        };
+
+        addDates(livePrimeOverrides[propKey]);
+
+        if (isAmbrose) {
+            for (const v of selectedAmbroseVillas) {
+                addDates(livePrimeOverrides[`Ambrose/${v.toUpperCase()}`]);
+            }
+        } else if (isAmstel) {
+            if (amstelStandardCount > 0) {
+                addDates(livePrimeOverrides["Amstel Nest/STANDARD COTTAGE"]);
+            }
+            if (amstelFamilySelected) {
+                addDates(livePrimeOverrides["Amstel Nest/FAMILY COTTAGE"]);
+            }
+        } else if (isAmara) {
+            if (amaraCoupleCount > 0) {
+                addDates(livePrimeOverrides["Amara Farms/COUPLE ROOM"]);
+            }
+            if (amaraFamilyCount > 0) {
+                addDates(livePrimeOverrides["Amara Farms/FAMILY ROOM"]);
+            }
+        }
+
+        return dates;
+    }, [
+        manualForm.property,
+        livePrimeOverrides,
+        isAmbrose,
+        isAmstel,
+        isAmara,
+        selectedAmbroseVillas,
+        amstelStandardCount,
+        amstelFamilySelected,
+        amaraCoupleCount,
+        amaraFamilyCount,
+    ]);
+
+    const checkInYmd = formatYmdLocal(manualForm.checkInDate);
+    const isOneDaySaturday = stayType === 'one_day' && isSaturdayYmd(checkInYmd);
+    const isOneDayPrime = stayType === 'one_day' && oneDayPrimeDatesSet.has(checkInYmd);
 
     // Load property list and pricing from backend
     useEffect(() => {
@@ -90,11 +194,17 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
         const slugs = ["hill-view", "mount-view", "heavenly-villa", "la-paraiso", "amstel-nest", "ambrose", "amara-farms"];
         (async () => {
             const pm: Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; weekendExtraAdult?: number; kidsCharge: number; baseGuests: number; weekendBaseGuests?: number; saturdayBaseGuests?: number; dateOverrides?: Record<string, { price: number; extraAdult: number; kidsCharge: number; baseGuests: number }> }> = {};
+            const primeMap: Record<string, string[]> = {};
             for (const slug of slugs) {
                 try {
                     const d = await api.get(`/properties/${slug}/availability`);
                     const mapName: Record<string, string> = { "hill-view": "Hill View", "mount-view": "Mount View", "heavenly-villa": "Heavenly Villa", "la-paraiso": "La Paraiso", "amstel-nest": "Amstel Nest", "ambrose": "Ambrose", "amara-farms": "Amara Farms" };
                     const propName = mapName[slug] || slug;
+
+                    const parentOverrides = Object.keys(d.pricing?.dateOverrides || {});
+                    if (parentOverrides.length > 0) {
+                        primeMap[propName] = parentOverrides;
+                    }
                     
                     if (d.pricing) {
                         const wd = d.pricing.weekday; 
@@ -134,6 +244,10 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         for (const sp of d.subProperties) {
                             const spP = d.subPropertyPricing[sp.id];
                             if (spP) {
+                                const spOverrides = Object.keys(spP.dateOverrides || {});
+                                if (spOverrides.length > 0) {
+                                    primeMap[`${propName}/${sp.name.toUpperCase()}`] = spOverrides;
+                                }
                                 const spWd = spP.weekday; 
                                 const spWe = spP.weekend; 
                                 const spSa = spP.saturday;
@@ -171,21 +285,33 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 } catch {}
             }
             setLivePricing(pm);
+            setLivePrimeOverrides(primeMap);
         })();
     }, [isOpen]);
 
     // Reset some configurations when property selection changes
     const handlePropertyChange = (newProp: string) => {
-        const isAmstel = newProp.includes("Amstel");
-        const isAmara = newProp.includes("Amara");
-        const defaultVilla = isAmstel ? "Standard Cottage" : isAmara ? "Couple Room" : "TAKE-1";
-        setManualForm(prev => ({ ...prev, property: newProp, villa: defaultVilla, guests: isAmara ? 2 : prev.guests }));
+        const isAmstelNew = newProp.includes("Amstel");
+        const isAmaraNew = newProp.includes("Amara");
+        const defaultVilla = isAmstelNew ? "Standard Cottage" : isAmaraNew ? "Couple Room" : "TAKE-1";
+        setStayType('night');
+        setDayMealPlan('with_lunch');
+        setManualForm(prev => {
+            const ciMid = new Date(prev.checkInDate.getFullYear(), prev.checkInDate.getMonth(), prev.checkInDate.getDate());
+            const coMid = new Date(prev.checkOutDate.getFullYear(), prev.checkOutDate.getMonth(), prev.checkOutDate.getDate());
+            let nextCo = prev.checkOutDate;
+            if (coMid.getTime() <= ciMid.getTime()) {
+                const nextYmd = addDaysToYmd(formatYmdLocal(ciMid), 1);
+                nextCo = new Date(`${nextYmd}T00:00:00`);
+            }
+            return { ...prev, property: newProp, villa: defaultVilla, guests: isAmaraNew ? 2 : prev.guests, checkOutDate: nextCo };
+        });
         
-        if (isAmstel) {
+        if (isAmstelNew) {
             setAmstelStandardCount(1);
             setAmstelFamilySelected(false);
         }
-        if (isAmara) {
+        if (isAmaraNew) {
             setAmaraCoupleCount(1);
             setAmaraFamilyCount(0);
         }
@@ -276,7 +402,24 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
         return { basePrice, extraAdultPrice, kidsPrice, baseGuests };
     };
 
+    const buildAmbroseLiveRatesByVilla = (): Record<string, { weekday?: number; weekend?: number; extraAdult?: number; kidsPrice?: number }> => {
+        const ratesMap: Record<string, { weekday?: number; weekend?: number; extraAdult?: number; kidsPrice?: number }> = {};
+        for (const v of selectedAmbroseVillas) {
+            const lp = livePricing[`Ambrose/${v.toUpperCase()}`] || livePricing["Ambrose"];
+            if (lp) {
+                ratesMap[v] = {
+                    weekday: lp.weekday,
+                    weekend: lp.weekend,
+                    extraAdult: lp.extraAdult,
+                    kidsPrice: lp.kidsCharge,
+                };
+            }
+        }
+        return ratesMap;
+    };
+
     const calculatePrice = () => {
+        const isOneDay = stayType === 'one_day';
         const isAmstel = manualForm.property.includes("Amstel");
         const isAmbrose = manualForm.property.includes("Ambrose");
         const isAmara = manualForm.property.includes("Amara");
@@ -319,7 +462,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
 
         const start = new Date(manualForm.checkInDate);
         const end = new Date(manualForm.checkOutDate);
-        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
         if (isAmara) {
             if (isCollab) {
@@ -390,7 +533,96 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
 
         const customRate = parseFloat(customBasePriceInput) || 0;
         const hasCustomRate = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRate);
+        let specialDiscount = 0;
 
+        if (isOneDay) {
+            const day = start.getDay();
+            const isWeekend = day === 0 || day === 5 || day === 6;
+            const isSaturday = day === 6;
+
+            if (isAmstel) {
+                if (amstelStandardCount > 0) {
+                    const stdRates = getOneDayRates({
+                        propertySlug: "amstel-nest",
+                        subSlug: "Standard Cottage",
+                        dayOfWeek: day,
+                        mealPlan: dayMealPlan,
+                    });
+                    roomTotal += (hasCustomRate ? customRate : stdRates.basePrice) * amstelStandardCount;
+                    totalBaseGuests += stdRates.baseGuests * amstelStandardCount;
+                    sampleExtraAdultPrice = stdRates.extraAdultPrice;
+                    sampleKidsPrice = stdRates.kidsPrice;
+                }
+                if (amstelFamilySelected) {
+                    const famRates = getOneDayRates({
+                        propertySlug: "amstel-nest",
+                        subSlug: "Family Cottage",
+                        dayOfWeek: day,
+                        mealPlan: dayMealPlan,
+                    });
+                    roomTotal += hasCustomRate ? customRate : famRates.basePrice;
+                    totalBaseGuests += famRates.baseGuests;
+                    sampleExtraAdultPrice = famRates.extraAdultPrice;
+                    sampleKidsPrice = famRates.kidsPrice;
+                }
+                const breakdown = calculateOneDayGuestsBreakdown({
+                    adults: manualForm.guests,
+                    kids: manualForm.kids,
+                    baseGuestsPerUnit: totalBaseGuests,
+                    unitCount: 1,
+                    poolUnitsForBase: true,
+                    extraAdultRate: sampleExtraAdultPrice,
+                    kidsRate: sampleKidsPrice,
+                });
+                extraAdultTotal = breakdown.adultCharge;
+                extraKidsTotal = breakdown.kidsCharge;
+            } else if (isAmbrose) {
+                const alloc = allocateAmbroseOneDayGuests({
+                    villas: selectedAmbroseVillas,
+                    totalAdults: manualForm.guests,
+                    totalKids: manualForm.kids,
+                    dayOfWeek: day,
+                    mealPlan: dayMealPlan,
+                    liveRatesByVilla: buildAmbroseLiveRatesByVilla(),
+                    customUnitBasePrice: hasCustomRate ? customRate : undefined,
+                });
+                roomTotal = alloc.roomTotal;
+                extraAdultTotal = alloc.extraAdultTotal;
+                extraKidsTotal = alloc.extraKidsTotal;
+            } else if (manualForm.property.includes("La Paraiso")) {
+                const lpRates = getOneDayRates({
+                    propertySlug: "la-paraiso",
+                    dayOfWeek: day,
+                    mealPlan: "without_food",
+                });
+                roomTotal = hasCustomRate ? customRate : lpRates.basePrice;
+                const breakdown = calculateOneDayGuestsBreakdown({
+                    adults: manualForm.guests,
+                    kids: manualForm.kids,
+                    baseGuestsPerUnit: lpRates.baseGuests,
+                    unitCount: 1,
+                    poolUnitsForBase: true,
+                    extraAdultRate: lpRates.extraAdultPrice,
+                    kidsRate: lpRates.kidsPrice,
+                });
+                extraAdultTotal = breakdown.adultCharge;
+                extraKidsTotal = breakdown.kidsCharge;
+            } else {
+                const rates = getUnitRates(manualForm.property, manualForm.villa, day, isWeekend, isSaturday, start);
+                roomTotal = hasCustomRate ? customRate : rates.basePrice;
+                const breakdown = calculateOneDayGuestsBreakdown({
+                    adults: manualForm.guests,
+                    kids: manualForm.kids,
+                    baseGuestsPerUnit: rates.baseGuests,
+                    unitCount: 1,
+                    poolUnitsForBase: true,
+                    extraAdultRate: rates.extraAdultPrice,
+                    kidsRate: rates.kidsPrice,
+                });
+                extraAdultTotal = breakdown.adultCharge;
+                extraKidsTotal = breakdown.kidsCharge;
+            }
+        } else {
         for (let i = 0; i < nights; i++) {
             const currentDate = new Date(start);
             currentDate.setDate(start.getDate() + i);
@@ -445,7 +677,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
         extraAdultTotal = extraAdults * sampleExtraAdultPrice * nights;
         extraKidsTotal = extraKids * sampleKidsPrice * nights;
 
-        let specialDiscount = 0;
+        let nightSpecialDiscount = 0;
         if (isAmbrose) {
             const numVillas = selectedAmbroseVillas.length;
             if (numVillas > 0) {
@@ -489,10 +721,12 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const extraChargesForNight = (exAdults * extraAdultCharge) + (extraKids * kidsChargeNum);
                     const subtotalForNight = weekdayBase + extraChargesForNight;
                     if (subtotalForNight > 6500) {
-                        specialDiscount += (subtotalForNight - 6500);
+                        nightSpecialDiscount += (subtotalForNight - 6500);
                     }
                 }
             }
+        }
+        specialDiscount = nightSpecialDiscount;
         }
 
         if (isCollab) {
@@ -584,12 +818,28 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             }
         }
 
+        const isOneDay = stayType === 'one_day';
+        if (isOneDay) {
+            if (isOneDaySaturday) {
+                alert("1-Day Stay is not available on Saturdays. Please choose Sunday–Friday.");
+                return;
+            }
+            if (isOneDayPrime) {
+                alert("1-Day Stay is not available on prime or price-overridden dates. Please choose another date.");
+                return;
+            }
+        }
+
         const start = new Date(manualForm.checkInDate);
         const end = new Date(manualForm.checkOutDate);
-        const nights = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
-        const checkInDateStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
-        const checkOutDateStr = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+        const checkInDateStr = isOneDay
+            ? formatYmdLocal(start)
+            : `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        const checkOutDateStr = isOneDay
+            ? addDaysToYmd(checkInDateStr, 1)
+            : `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
 
         // Get Property ID
         let propId: number | null = null;
@@ -616,7 +866,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             }
             return list;
         };
-        const stayDates = getDatesInRange(start, end);
+        const stayDates = isOneDay ? [checkInDateStr] : getDatesInRange(start, end);
 
         // 1. Conflict Validation
         try {
@@ -712,26 +962,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     // BOTH Standard and Family Selected (split booking)
                     let stdRoomTotal = 0;
                     let famRoomTotal = 0;
-                    for (let i = 0; i < nights; i++) {
-                        const currentDate = new Date(start);
-                        currentDate.setDate(start.getDate() + i);
-                        const day = currentDate.getDay();
-                        const isWeekend = day === 0 || day === 5 || day === 6;
-                        const isSaturday = day === 6;
-
-                        const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
-
-                        const customRateSubmit = parseFloat(customBasePriceInput) || 0;
-                        const hasCustomSubmit = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRateSubmit);
-
-                        const stdLP = livePricing["Amstel Nest/STANDARD COTTAGE"];
-                        let stdBase = hasCustomSubmit ? customRateSubmit : (stdLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (stdLP?.saturday || 6950) : (day === 0 || day === 5) ? (stdLP?.weekend || 5950) : (stdLP?.weekday || 4950)));
-                        stdRoomTotal += stdBase * amstelStandardCount;
-
-                        const famLP = livePricing["Amstel Nest/FAMILY COTTAGE"];
-                        let famBase = hasCustomSubmit ? customRateSubmit : (famLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (famLP?.saturday || 12000) : (day === 0 || day === 5) ? (famLP?.weekend || 10000) : (famLP?.weekday || 9000)));
-                        famRoomTotal += famBase;
-                    }
+                    const customRateSubmit = parseFloat(customBasePriceInput) || 0;
+                    const hasCustomSubmit = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRateSubmit);
 
                     // Split guests
                     const stdCap = 2 * amstelStandardCount;
@@ -740,27 +972,91 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const stdGuests = Math.min(stdCap, Math.max(1, manualForm.guests - 1));
                     const famGuests = Math.max(1, manualForm.guests - stdGuests);
 
-                    const stdKids = Math.round(manualForm.kids / 2);
-                    const famKids = manualForm.kids - stdKids;
+                    let stdKids = 0;
+                    let famKids = 0;
+                    const stdExtraAdults = Math.max(0, stdGuests - stdCap);
+                    const famExtraAdults = Math.max(0, famGuests - famCap);
+
+                    let stdExtraAdultCharge = 0;
+                    let stdExtraKidsCharge = 0;
+                    let famExtraAdultCharge = 0;
+                    let famExtraKidsCharge = 0;
+
+                    if (isOneDay) {
+                        const day = start.getDay();
+                        const stdOneDayRates = getOneDayRates({
+                            propertySlug: "amstel-nest",
+                            subSlug: "Standard Cottage",
+                            dayOfWeek: day,
+                            mealPlan: dayMealPlan,
+                        });
+                        const famOneDayRates = getOneDayRates({
+                            propertySlug: "amstel-nest",
+                            subSlug: "Family Cottage",
+                            dayOfWeek: day,
+                            mealPlan: dayMealPlan,
+                        });
+                        stdRoomTotal = (hasCustomSubmit ? customRateSubmit : stdOneDayRates.basePrice) * amstelStandardCount;
+                        famRoomTotal = hasCustomSubmit ? customRateSubmit : famOneDayRates.basePrice;
+
+                        // Fill free base slots before splitting remaining kids
+                        const stdFreeAdultSlots = Math.max(0, stdCap - stdGuests);
+                        const famFreeAdultSlots = Math.max(0, famCap - famGuests);
+                        let remKids = manualForm.kids;
+                        const stdFreeKids = Math.min(remKids, stdFreeAdultSlots);
+                        remKids -= stdFreeKids;
+                        const famFreeKids = Math.min(remKids, famFreeAdultSlots);
+                        remKids -= famFreeKids;
+                        const stdOverflowKids = Math.round(remKids / 2);
+                        const famOverflowKids = remKids - stdOverflowKids;
+                        stdKids = stdFreeKids + stdOverflowKids;
+                        famKids = famFreeKids + famOverflowKids;
+
+                        const stdExtraKids = Math.max(0, stdKids - stdFreeAdultSlots);
+                        const famExtraKids = Math.max(0, famKids - famFreeAdultSlots);
+
+                        stdExtraAdultCharge = stdExtraAdults * stdOneDayRates.extraAdultPrice;
+                        stdExtraKidsCharge = stdExtraKids * stdOneDayRates.kidsPrice;
+                        famExtraAdultCharge = famExtraAdults * famOneDayRates.extraAdultPrice;
+                        famExtraKidsCharge = famExtraKids * famOneDayRates.kidsPrice;
+                    } else {
+                        for (let i = 0; i < nights; i++) {
+                            const currentDate = new Date(start);
+                            currentDate.setDate(start.getDate() + i);
+                            const day = currentDate.getDay();
+                            const isWeekend = day === 0 || day === 5 || day === 6;
+                            const isSaturday = day === 6;
+
+                            const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+
+                            const stdLP = livePricing["Amstel Nest/STANDARD COTTAGE"];
+                            let stdBase = hasCustomSubmit ? customRateSubmit : (stdLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (stdLP?.saturday || 6950) : (day === 0 || day === 5) ? (stdLP?.weekend || 5950) : (stdLP?.weekday || 4950)));
+                            stdRoomTotal += stdBase * amstelStandardCount;
+
+                            const famLP = livePricing["Amstel Nest/FAMILY COTTAGE"];
+                            let famBase = hasCustomSubmit ? customRateSubmit : (famLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (famLP?.saturday || 12000) : (day === 0 || day === 5) ? (famLP?.weekend || 10000) : (famLP?.weekday || 9000)));
+                            famRoomTotal += famBase;
+                        }
+
+                        stdKids = Math.round(manualForm.kids / 2);
+                        famKids = manualForm.kids - stdKids;
+
+                        const stdFreeKidsSlots = Math.max(0, stdCap - stdGuests);
+                        const stdExtraKids = Math.max(0, stdKids - stdFreeKidsSlots);
+
+                        const famFreeKidsSlots = Math.max(0, famCap - famGuests);
+                        const famExtraKids = Math.max(0, famKids - famFreeKidsSlots);
+
+                        stdExtraAdultCharge = stdExtraAdults * 2000 * nights;
+                        stdExtraKidsCharge = stdExtraKids * 1000 * nights;
+                        famExtraAdultCharge = famExtraAdults * 2000 * nights;
+                        famExtraKidsCharge = famExtraKids * 1000 * nights;
+                    }
 
                     const stdPets = Math.round(manualForm.pets / 2);
                     const famPets = manualForm.pets - stdPets;
 
-                    const stdExtraAdults = Math.max(0, stdGuests - stdCap);
-                    const famExtraAdults = Math.max(0, famGuests - famCap);
-
-                    const stdFreeKidsSlots = Math.max(0, stdCap - stdGuests);
-                    const stdExtraKids = Math.max(0, stdKids - stdFreeKidsSlots);
-
-                    const famFreeKidsSlots = Math.max(0, famCap - famGuests);
-                    const famExtraKids = Math.max(0, famKids - famFreeKidsSlots);
-
-                    const stdExtraAdultCharge = stdExtraAdults * 2000 * nights;
-                    const stdExtraKidsCharge = stdExtraKids * 1000 * nights;
-                    const famExtraAdultCharge = famExtraAdults * 2000 * nights;
-                    const famExtraKidsCharge = famExtraKids * 1000 * nights;
-
-                    const stdDecorCharge = manualDecoration ? DECORATION_PRICE : 0;
+                    const stdDecorCharge = (manualDecoration ? DECORATION_PRICE : 0) + (isOneDay && manualMudBath ? manualMudBathPrice : 0);
                     const famDecorCharge = 0;
 
                     const stdRawBase = stdRoomTotal + stdExtraAdultCharge + stdExtraKidsCharge + stdDecorCharge;
@@ -802,6 +1098,11 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const stdAddons: any[] = [];
                     const famAddons: any[] = [];
 
+                    if (isOneDay) {
+                        const stayTypeAddon = buildStayTypeAddon(dayMealPlan, false);
+                        stdAddons.push(stayTypeAddon);
+                        famAddons.push(stayTypeAddon);
+                    }
                     if (manualDecoration) {
                         stdAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
                     }
@@ -809,8 +1110,10 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         stdAddons.push({ name: 'Mud Bath', price: manualMudBathPrice, persons: manualMudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${manualMudBathPersons} ${manualMudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
                     }
                     // Attach total food preference counts only to the standard cottage (first booking in split transaction)
-                    if (regCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
-                    if (jCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    if (!isOneDay || dayMealPlan === 'with_lunch') {
+                        if (regCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
+                        if (jCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    }
 
                     const commonPayload = {
                         customerName: manualForm.name,
@@ -824,6 +1127,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
                         source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
                         couponCode: manualAppliedCoupon?.code || null,
+                        ...(isOneDay ? { stayType: "one_day" as const, extraPersonCharge: 0 } : {}),
                     };
 
                     await api.post("/bookings/staycation", {
@@ -868,11 +1172,16 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const stdAddons: any[] = [];
                     const regCount = parseInt(manualRegularCount) || 0;
                     const jCount = parseInt(manualJainCount) || 0;
+                    if (isOneDay) {
+                        stdAddons.push(buildStayTypeAddon(dayMealPlan, false));
+                    }
                     if (manualDecoration) {
                         stdAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
                     }
-                    if (regCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
-                    if (jCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    if (!isOneDay || dayMealPlan === 'with_lunch') {
+                        if (regCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
+                        if (jCount > 0) stdAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    }
 
                     const commonPayload = {
                         customerName: manualForm.name,
@@ -886,6 +1195,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
                         source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
                         couponCode: manualAppliedCoupon?.code || null,
+                        ...(isOneDay ? { stayType: "one_day" as const, extraPersonCharge: 0 } : {}),
                     };
 
                     await api.post("/bookings/staycation", {
@@ -911,11 +1221,16 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     const famAddons: any[] = [];
                     const regCount = parseInt(manualRegularCount) || 0;
                     const jCount = parseInt(manualJainCount) || 0;
+                    if (isOneDay) {
+                        famAddons.push(buildStayTypeAddon(dayMealPlan, false));
+                    }
                     if (manualDecoration) {
                         famAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
                     }
-                    if (regCount > 0) famAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
-                    if (jCount > 0) famAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    if (!isOneDay || dayMealPlan === 'with_lunch') {
+                        if (regCount > 0) famAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
+                        if (jCount > 0) famAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                    }
 
                     const commonPayload = {
                         customerName: manualForm.name,
@@ -929,6 +1244,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
                         source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
                         couponCode: manualAppliedCoupon?.code || null,
+                        ...(isOneDay ? { stayType: "one_day" as const, extraPersonCharge: 0 } : {}),
                     };
 
                     await api.post("/bookings/staycation", {
@@ -952,6 +1268,141 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 }
 
             } else if (isAmbrose) {
+                if (isOneDay) {
+                    const numVillas = selectedAmbroseVillas.length;
+                    const customRateSubmit = parseFloat(customBasePriceInput) || 0;
+                    const hasCustomSubmit = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRateSubmit);
+
+                    const alloc = allocateAmbroseOneDayGuests({
+                        villas: selectedAmbroseVillas,
+                        totalAdults: manualForm.guests,
+                        totalKids: manualForm.kids,
+                        dayOfWeek: start.getDay(),
+                        mealPlan: dayMealPlan,
+                        liveRatesByVilla: buildAmbroseLiveRatesByVilla(),
+                        customUnitBasePrice: hasCustomSubmit ? customRateSubmit : undefined,
+                    });
+
+                    let petsLeft = manualForm.pets;
+                    const villaPets: Record<string, number> = {};
+                    selectedAmbroseVillas.forEach((v, idx) => {
+                        if (idx === numVillas - 1) {
+                            villaPets[v] = Math.max(0, petsLeft);
+                        } else {
+                            const p = Math.round(manualForm.pets / numVillas);
+                            villaPets[v] = p;
+                            petsLeft -= p;
+                        }
+                    });
+
+                    const villaRawBases: Record<string, number> = {};
+                    alloc.perVilla.forEach((item, idx) => {
+                        const decorChargeV = (idx === 0 && manualDecoration) ? DECORATION_PRICE : 0;
+                        const mudBathChargeV = (idx === 0 && manualMudBath) ? manualMudBathPrice : 0;
+                        villaRawBases[item.villaName] = item.roomTotal + item.extraAdultCharge + item.extraKidsCharge + decorChargeV + mudBathChargeV;
+                    });
+
+                    const totalRawBase = Object.values(villaRawBases).reduce((s, val) => s + val, 0);
+                    const couponAmt = manualAppliedCoupon
+                        ? (manualAppliedCoupon.discountType === "percentage"
+                            ? Math.round(totalRawBase * manualAppliedCoupon.discountValue / 100)
+                            : manualAppliedCoupon.discountValue)
+                        : 0;
+                    const totalDiscount = couponAmt + Math.round(manualDiscountAmount / 1.05);
+
+                    let discountLeft = totalDiscount;
+                    const villaDiscounts: Record<string, number> = {};
+                    selectedAmbroseVillas.forEach((v, idx) => {
+                        if (idx === numVillas - 1) {
+                            villaDiscounts[v] = Math.max(0, discountLeft);
+                        } else {
+                            const d = Math.round(totalDiscount / numVillas);
+                            villaDiscounts[v] = d;
+                            discountLeft -= d;
+                        }
+                    });
+
+                    const villaBasePrices: Record<string, number> = {};
+                    const villaGsts: Record<string, number> = {};
+                    const villaTotals: Record<string, number> = {};
+                    selectedAmbroseVillas.forEach(v => {
+                        villaBasePrices[v] = Math.max(0, villaRawBases[v] - villaDiscounts[v]);
+                        villaGsts[v] = Math.round(villaBasePrices[v] * 0.05);
+                        villaTotals[v] = villaBasePrices[v] + villaGsts[v] + villaPets[v] * 600;
+                    });
+
+                    const grandCombinedTotal = Object.values(villaTotals).reduce((s, val) => s + val, 0);
+                    let advanceLeft = customSplitMode ? parseInt(customPrepaid || '0') : grandCombinedTotal;
+                    const villaAdvances: Record<string, number> = {};
+                    selectedAmbroseVillas.forEach((v, idx) => {
+                        if (idx === numVillas - 1) {
+                            villaAdvances[v] = Math.max(0, advanceLeft);
+                        } else {
+                            const adv = customSplitMode ? Math.round(parseInt(customPrepaid || '0') / numVillas) : villaTotals[v];
+                            villaAdvances[v] = adv;
+                            advanceLeft -= adv;
+                        }
+                    });
+
+                    const commonPayload = {
+                        customerName: manualForm.name,
+                        customerPhone: manualForm.phone || "0000000000",
+                        customerEmail: manualForm.email || null,
+                        propertyId: propId,
+                        checkInDate: checkInDateStr,
+                        checkOutDate: checkOutDateStr,
+                        securityDeposit: isCollab ? 0 : (manualForm.property.includes("Amstel") || manualForm.property.includes("Hill View") ? 2000 : 3000),
+                        advancePaid: true,
+                        advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
+                        source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
+                        couponCode: manualAppliedCoupon?.code || null,
+                        stayType: "one_day" as const,
+                        extraPersonCharge: 0,
+                    };
+
+                    const firstFoodVilla = selectedAmbroseVillas.find(v => isBamboosaIdentifier(v) || dayMealPlan === 'with_lunch');
+
+                    for (let idx = 0; idx < alloc.perVilla.length; idx++) {
+                        const item = alloc.perVilla[idx];
+                        const v = item.villaName;
+                        const subPropId = resolveSubPropertyId(manualForm.property, v);
+                        const villaIsBamboosa = isBamboosaIdentifier(v);
+                        const villaAddons: any[] = [
+                            buildStayTypeAddon(villaIsBamboosa ? 'with_lunch' : dayMealPlan, villaIsBamboosa),
+                        ];
+                        if (idx === 0 && manualDecoration) {
+                            villaAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
+                        }
+                        if (idx === 0 && manualMudBath) {
+                            villaAddons.push({ name: 'Mud Bath', price: manualMudBathPrice, persons: manualMudBathPersons, duration: '1 hour', description: `Therapeutic mud bath for ${manualMudBathPersons} ${manualMudBathPersons === 1 ? 'person' : 'people'} (1 hour)` });
+                        }
+                        if (v === firstFoodVilla) {
+                            const regCount = parseInt(manualRegularCount) || 0;
+                            const jCount = parseInt(manualJainCount) || 0;
+                            if (regCount > 0) villaAddons.push({ name: 'Food Preference', foodType: 'Regular', count: regCount });
+                            if (jCount > 0) villaAddons.push({ name: 'Food Preference', foodType: 'Jain', count: jCount });
+                        }
+
+                        await api.post("/bookings/staycation", {
+                            ...commonPayload,
+                            subPropertyId: subPropId,
+                            numGuests: manualForm.guests,
+                            numKids: manualForm.kids || 0,
+                            numPets: manualForm.pets || 0,
+                            numCottages: 1,
+                            nightlyRate: isCollab ? 0 : Math.round(item.roomTotal),
+                            totalAmount: isCollab ? 0 : villaTotals[v],
+                            advanceAmount: isCollab ? 0 : villaAdvances[v],
+                            balanceAmount: isCollab ? 0 : (villaTotals[v] - villaAdvances[v]),
+                            basePrice: isCollab ? 0 : villaBasePrices[v],
+                            extraAdultCharge: isCollab ? 0 : item.extraAdultCharge,
+                            extraKidsCharge: isCollab ? 0 : item.extraKidsCharge,
+                            gstAmount: isCollab ? 0 : villaGsts[v],
+                            discountAmount: isCollab ? 0 : villaDiscounts[v],
+                            addons: villaAddons,
+                        });
+                    }
+                } else {
                 // Ambrose (handles 1 or more villas)
                 const numVillas = selectedAmbroseVillas.length;
                 const roomTotals: Record<string, number> = {};
@@ -1137,13 +1588,18 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         addons: villaAddons.length > 0 ? villaAddons : null,
                     });
                 }
+                }
             } else if (isAmara) {
                 const coupleSubPropId = resolveSubPropertyId(manualForm.property, "Couple Room");
                 const familySubPropId = resolveSubPropertyId(manualForm.property, "Family Room");
                 const amaraAddons: any[] = [];
+                if (isOneDay) {
+                    amaraAddons.push(buildStayTypeAddon("without_food", false));
+                }
                 if (manualDecoration) {
                     amaraAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
                 }
+                const amaraFamilySplitAddons = isOneDay ? [buildStayTypeAddon("without_food", false)] : null;
 
                 const totalRooms = Math.max(1, amaraCoupleCount + amaraFamilyCount);
                 const commonPayload = {
@@ -1157,6 +1613,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     advanceMethod: isCollab ? "Collab" : manualForm.paymentMethod,
                     source: isCollab ? "collab" : (isPropertyPortal ? "reception" : "admin"),
                     couponCode: manualAppliedCoupon?.code || null,
+                    ...(isOneDay ? { stayType: "one_day" as const, extraPersonCharge: 0 } : {}),
                 };
 
                 if (amaraCoupleCount > 0 && amaraFamilyCount > 0) {
@@ -1208,7 +1665,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         extraKidsCharge: 0,
                         gstAmount: isCollab ? 0 : familyTotal - Math.round(familyTotal / 1.05),
                         discountAmount: isCollab ? 0 : Math.max(0, manualDiscountAmount - Math.round(manualDiscountAmount * coupleWeight)),
-                        addons: null,
+                        addons: amaraFamilySplitAddons,
                     });
                 } else {
                     const isFam = amaraFamilyCount > 0;
@@ -1236,6 +1693,9 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             } else {
                 // Standalone villas (Hill View, Mount View, La Paraiso, Heavenly Villa)
                 const bookingAddons: any[] = [];
+                if (isOneDay) {
+                    bookingAddons.push(buildStayTypeAddon("without_food", false));
+                }
                 if (manualDecoration) {
                     bookingAddons.push({ name: 'Celebration Add-on', price: DECORATION_PRICE, cakeMessage: manualCakeMsg || '', occasion: manualOccasion });
                 }
@@ -1255,6 +1715,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     numCottages: 1,
                     checkInDate: checkInDateStr,
                     checkOutDate: checkOutDateStr,
+                    ...(isOneDay ? { stayType: "one_day" as const, extraPersonCharge: 0 } : {}),
                     nightlyRate: isCollab ? 0 : calculated.nightlyRoomRate,
                     totalAmount: isCollab ? 0 : calculated.totalAmount,
                     advanceAmount: isCollab ? 0 : (customSplitMode ? parseInt(customPrepaid || '0') : calculated.totalAmount),
@@ -1307,6 +1768,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             setManualAppliedCoupon(null);
             setManualCouponError("");
             setManualDiscountAmount(0);
+            setStayType('night');
+            setDayMealPlan('with_lunch');
 
             alert("Manual booking created successfully!");
 
@@ -1376,7 +1839,17 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                                 </div>
                             </div>
                             <div className="space-y-1.5">
-                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Kids (5–12 yrs) — ₹{manualForm.property.includes('Hill View') ? '400' : manualForm.property.includes('Mount View') ? '500' : manualForm.property.includes('Heavenly') ? '500' : (manualForm.property.includes('La Paraiso') || manualForm.property.includes('Amara')) ? '800' : '1,000'}/kid/night</label>
+                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                                    {stayType === 'one_day'
+                                        ? `Kids (5–12 yrs) — ₹${
+                                            manualForm.property.includes('Hill View') ? '400'
+                                            : manualForm.property.includes('Amara') ? '800'
+                                            : (isAmbrose && hasBamboosaSelected && !hasNonBamboosaVilla) ? '1,000'
+                                            : '500'
+                                          }/kid`
+                                        : `Kids (5–12 yrs) — ₹${manualForm.property.includes('Hill View') ? '400' : manualForm.property.includes('Mount View') ? '500' : manualForm.property.includes('Heavenly') ? '500' : (manualForm.property.includes('La Paraiso') || manualForm.property.includes('Amara')) ? '800' : '1,000'}/kid/night`
+                                    }
+                                </label>
                                 <div className="flex items-center gap-2">
                                     <button type="button" onClick={() => setManualForm({ ...manualForm, kids: Math.max(0, manualForm.kids - 1) })} className="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center transition-colors border border-slate-200">−</button>
                                     <span className="w-10 text-center text-sm font-bold text-slate-800">{manualForm.kids}</span>
@@ -1395,15 +1868,115 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     {/* Booking Details */}
                     <div className="space-y-4">
                         <h4 className="text-sm font-bold text-slate-800 border-b border-slate-100 pb-2">Booking Info</h4>
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Stay Type</label>
+                            <div className="bg-slate-100 rounded-lg p-1 flex gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setStayType('night');
+                                        setManualForm(prev => {
+                                            const ciMid = new Date(prev.checkInDate.getFullYear(), prev.checkInDate.getMonth(), prev.checkInDate.getDate());
+                                            const coMid = new Date(prev.checkOutDate.getFullYear(), prev.checkOutDate.getMonth(), prev.checkOutDate.getDate());
+                                            if (coMid.getTime() <= ciMid.getTime()) {
+                                                const nextYmd = addDaysToYmd(formatYmdLocal(ciMid), 1);
+                                                return { ...prev, checkInDate: ciMid, checkOutDate: new Date(`${nextYmd}T00:00:00`) };
+                                            }
+                                            return prev;
+                                        });
+                                    }}
+                                    className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${stayType === 'night' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
+                                >
+                                    Night Stay
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setStayType('one_day');
+                                        setDayMealPlan('with_lunch');
+                                        setManualForm(prev => {
+                                            const ciMid = new Date(prev.checkInDate.getFullYear(), prev.checkInDate.getMonth(), prev.checkInDate.getDate());
+                                            return { ...prev, checkInDate: ciMid, checkOutDate: ciMid };
+                                        });
+                                    }}
+                                    className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${stayType === 'one_day' ? 'bg-white shadow text-purple-700' : 'text-slate-500 hover:text-slate-700'}`}
+                                >
+                                    1 Day Stay
+                                </button>
+                            </div>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-1.5 flex flex-col justify-end">
-                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Check-in Date</label>
-                                <CustomDatePicker date={manualForm.checkInDate} onDateChange={(d) => setManualForm({ ...manualForm, checkInDate: d })} />
-                            </div>
-                            <div className="space-y-1.5 flex flex-col justify-end">
-                                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Check-out Date</label>
-                                <CustomDatePicker date={manualForm.checkOutDate} onDateChange={(d) => setManualForm({ ...manualForm, checkOutDate: d })} />
-                            </div>
+                            {stayType === 'night' ? (
+                                <>
+                                    <div className="space-y-1.5 flex flex-col justify-end">
+                                        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Check-in Date</label>
+                                        <CustomDatePicker date={manualForm.checkInDate} onDateChange={(d) => setManualForm({ ...manualForm, checkInDate: d })} />
+                                    </div>
+                                    <div className="space-y-1.5 flex flex-col justify-end">
+                                        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Check-out Date</label>
+                                        <CustomDatePicker date={manualForm.checkOutDate} onDateChange={(d) => setManualForm({ ...manualForm, checkOutDate: d })} />
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="space-y-1.5 flex flex-col justify-end">
+                                        <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Stay Date</label>
+                                        <CustomDatePicker
+                                            disableSaturdays={true}
+                                            unavailableDates={oneDayPrimeDatesSet}
+                                            date={manualForm.checkInDate}
+                                            onDateChange={(d) => {
+                                                const dMid = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+                                                setManualForm(prev => ({ ...prev, checkInDate: dMid, checkOutDate: dMid }));
+                                            }}
+                                        />
+                                    </div>
+                                    <div className="p-3 rounded-xl border border-purple-200 bg-purple-50/60 flex flex-col justify-center">
+                                        <p className="text-xs font-extrabold text-purple-800">{ONE_DAY_BANNER_TITLE}</p>
+                                        <p className="text-[11px] font-bold text-purple-700 mt-0.5">11:00 AM – 8:00 PM (Same Day)</p>
+                                        <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">{ONE_DAY_WRITEUP}</p>
+                                    </div>
+                                    {(isOneDaySaturday || isOneDayPrime) && (
+                                        <div className="col-span-1 sm:col-span-2 p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-bold">
+                                            {isOneDaySaturday && isOneDayPrime
+                                                ? "1-Day Stay is not available on Saturdays or prime/price-overridden dates. Please select another date."
+                                                : isOneDaySaturday
+                                                    ? "1-Day Stay is not available on Saturdays. Please choose Sunday–Friday."
+                                                    : "1-Day Stay is not available on prime / price-overridden dates for the selected property/units. Please select another date."}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+
+                            {showDayMealPlanToggle && (
+                                <div className="space-y-1.5 col-span-1 sm:col-span-2">
+                                    <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">1-Day Meal Plan</label>
+                                    <div className="bg-slate-100 rounded-lg p-1 flex gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => setDayMealPlan('with_lunch')}
+                                            className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${dayMealPlan === 'with_lunch' ? 'bg-white shadow text-emerald-700' : 'text-slate-500 hover:text-slate-700'}`}
+                                        >
+                                            With Food
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDayMealPlan('without_food')}
+                                            className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${dayMealPlan === 'without_food' ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'}`}
+                                        >
+                                            Without Food
+                                        </button>
+                                    </div>
+                                    {isAmbrose && hasBamboosaSelected && (
+                                        <p className="text-[11px] font-medium text-emerald-700">Note: Bamboosa 1-Day Stay always includes lunch.</p>
+                                    )}
+                                </div>
+                            )}
+                            {stayType === 'one_day' && isAmbrose && hasBamboosaSelected && !hasNonBamboosaVilla && (
+                                <div className="col-span-1 sm:col-span-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                                    Bamboosa 1-Day Stay includes lunch (With Food only).
+                                </div>
+                            )}
 
                             <div className="space-y-1.5">
                                 <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Property</label>
@@ -1587,7 +2160,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     )}
 
                     {/* Food Preference — Ambrose & Amstel Nest only */}
-                    {isAmbroseOrAmstel && (
+                    {showFoodPreference && (
                         <div className="p-4 border border-emerald-200 rounded-xl bg-emerald-50 space-y-3">
                             <h4 className="text-sm font-bold text-slate-800">Food Preference</h4>
                             <p className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">Both options are vegetarian only</p>
@@ -1641,7 +2214,9 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                             </div>
                             {customPriceEnabled && (
                                 <div className="pt-2 border-t border-purple-100 space-y-1">
-                                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">Custom Base Rate Per Night (₹)</label>
+                                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
+                                        {stayType === 'one_day' ? 'Custom Base Rate Per Day (₹)' : 'Custom Base Rate Per Night (₹)'}
+                                    </label>
                                     <div className="relative">
                                         <IndianRupee size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                         <input
@@ -1819,11 +2394,11 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         )}
                         <button
                             onClick={handleManualBookingSubmit}
-                            disabled={!manualForm.name}
+                            disabled={!manualForm.name || isOneDaySaturday || isOneDayPrime}
                             className={`w-full font-bold py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${
                                 isCollab
-                                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-900 shadow-amber-500/20'
-                                    : 'bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 text-white shadow-purple-600/20'
+                                    ? 'bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-900 shadow-amber-500/20'
+                                    : 'bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white shadow-purple-600/20'
                             }`}
                         >
                             <CheckCircle size={18} /> {isCollab ? "Confirm Collab Booking" : "Confirm Payment & Check-in"}

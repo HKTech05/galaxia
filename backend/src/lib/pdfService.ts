@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import path from "path";
 import fs from "fs";
+import { getStayDisplayInfo, formatDateIST, normalizeAddons } from "./stayDisplayHelpers";
 
 // ───────────────────────────────────────────────────────────────
 //  Color Palette
@@ -15,20 +16,9 @@ const DD_BG = "#1e0f18";
 
 const fmtCurrency = (v: number) => `Rs.${(v || 0).toLocaleString("en-IN")}`;
 
-const fmtDate = (d: string | Date) =>
-    new Date(d).toLocaleDateString("en-IN", {
-        weekday: "long",
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-    });
+const fmtDate = (d: string | Date) => formatDateIST(d, "long");
 
-const fmtShortDate = (d: string | Date) =>
-    new Date(d).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
+const fmtShortDate = (d: string | Date) => formatDateIST(d, "short");
 
 const formatHour = (h: number) => {
     const period = h >= 12 ? "PM" : "AM";
@@ -311,10 +301,11 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         const sub = booking.subProperty;
         const propertyName = sub ? `${sub.name} — ${prop.name}` : (prop.name || "Galaxia Property");
         const location = prop.location || "Karjat, Maharashtra, India";
-        const checkInTime = prop.checkInTime || "1:00 PM";
-        const checkOutTime = prop.checkOutTime || "11:00 AM";
+        const stayInfo = getStayDisplayInfo(booking);
+        const checkInTime = stayInfo.isOneDayStay ? stayInfo.checkInTime : (prop.checkInTime || "1:00 PM");
+        const checkOutTime = stayInfo.isOneDayStay ? stayInfo.pdfCheckOutTime : (prop.checkOutTime || "11:00 AM");
         const checkInDate = fmtDate(booking.checkInDate);
-        const checkOutDate = fmtDate(booking.checkOutDate);
+        const checkOutDate = fmtDate(stayInfo.isOneDayStay ? stayInfo.effectiveCheckOutDate : booking.checkOutDate);
         const bookedOn = fmtShortDate(booking.bookedAt || new Date());
         const securityDeposit = booking.securityDeposit ? fmtCurrency(booking.securityDeposit) : null;
 
@@ -337,24 +328,11 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         y = drawRow(doc, "Name", booking.customerName || "—", y, { bold: true });
         if (booking.customerPhone) y = drawRow(doc, "Phone", booking.customerPhone, y);
         if (booking.customerEmail) y = drawRow(doc, "Email", booking.customerEmail, y);
-        // Extract food preference from addons
-        let foodPreference = "";
-        if (booking.addons && typeof booking.addons === "object") {
-            const addonsArr = Array.isArray(booking.addons) ? booking.addons : [booking.addons];
-            const foodPrefs: string[] = [];
-            for (const a of addonsArr) {
-                if (a && a.name === 'Food Preference' && a.foodType) {
-                    if (a.count !== undefined && a.count !== null && a.count > 0) {
-                        foodPrefs.push(`${a.foodType} Veg: ${a.count}`);
-                    } else {
-                        foodPrefs.push(a.foodType);
-                    }
-                }
-            }
-            if (foodPrefs.length > 0) {
-                foodPreference = foodPrefs.join(", ");
-            }
-        }
+        // Extract food preference from normalized addons (suppressed for 1-Day Stay without food)
+        const normalizedAddons = normalizeAddons(booking.addons);
+        const foodPreference = (stayInfo.isOneDayStay && !stayInfo.foodIncluded)
+            ? ""
+            : (stayInfo.foodPreferenceDisplay || "");
         if (foodPreference) y = drawRow(doc, "Food Preference", foodPreference, y);
         y = drawDivider(doc, y);
 
@@ -374,7 +352,7 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         y = drawSectionTitle(doc, "Stay Details", y);
         y = drawRow(doc, "Check-in", `${checkInDate}  |  ${checkInTime}`, y);
         y = drawRow(doc, "Check-out", `${checkOutDate}  |  ${checkOutTime}`, y);
-        y = drawRow(doc, "Duration", `${booking.numNights} Night${booking.numNights > 1 ? "s" : ""}`, y);
+        y = drawRow(doc, "Duration", stayInfo.isOneDayStay ? stayInfo.durationLabel : `${booking.numNights} Night${booking.numNights > 1 ? "s" : ""}`, y);
         const totalAdults = booking.numGuests;
         const totalKids = (booking as any).numKids || 0;
         const stayGuestsLabel = `${totalAdults} adult${totalAdults > 1 ? "s" : ""}${totalKids > 0 ? `, ${totalKids} child${totalKids > 1 ? "ren" : ""}` : ""}`;
@@ -397,19 +375,22 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         let addonsTotal = 0;
         let transferFee = 0;
         const displayAddons: { label: string; price: number }[] = [];
-        if (booking.addons && typeof booking.addons === "object") {
-            const addonsData = Array.isArray(booking.addons) ? booking.addons : [booking.addons];
-            for (const a of addonsData) {
-                if (a && a.transferInfo && a.transferInfo.fee) {
-                    transferFee = Number(a.transferInfo.fee) || 0;
-                } else if (a && a.name !== 'Food Preference' && a.price) {
-                    const price = Number(a.price) || 0;
-                    addonsTotal += price;
-                    displayAddons.push({
-                        label: a.occasion ? `${a.name} (${a.occasion})` : a.persons ? `${a.name} (${a.persons} ${Number(a.persons) === 2 ? 'ppl' : 'person'}, ${a.duration || '1 hr'})` : a.name,
-                        price
-                    });
-                }
+        for (const a of normalizedAddons) {
+            if (a && a.transferInfo && a.transferInfo.fee) {
+                transferFee = Number(a.transferInfo.fee) || 0;
+            } else if (
+                a &&
+                a.name &&
+                a.name !== "Food Preference" &&
+                a.name !== "Stay Type" &&
+                Number(a.price) > 0
+            ) {
+                const price = Number(a.price) || 0;
+                addonsTotal += price;
+                displayAddons.push({
+                    label: a.occasion ? `${a.name} (${a.occasion})` : a.persons ? `${a.name} (${a.persons} ${Number(a.persons) === 2 ? 'ppl' : 'person'}, ${a.duration || '1 hr'})` : a.name,
+                    price
+                });
             }
         }
 
@@ -467,7 +448,21 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         y += 10;
 
         // Food section
-        if (prop.foodIncluded) {
+        if (stayInfo.isOneDayStay && stayInfo.mealsBox) {
+            const pageBottomMeals = doc.page.height - 100;
+            doc.fontSize(9).font("Helvetica");
+            const mealsH = doc.heightOfString(stayInfo.mealsBox.body, { width: doc.page.width - 120 });
+            if (y + 14 + Math.max(18, mealsH + 10) > pageBottomMeals) {
+                doc.addPage();
+                y = 50;
+            }
+            doc.fontSize(8).fill(GOLD).font("Helvetica-Bold")
+                .text(stayInfo.mealsBox.title, 50, y, { characterSpacing: 2 });
+            y += 14;
+            doc.fontSize(9).fill(TEXT_MED).font("Helvetica")
+                .text(stayInfo.mealsBox.body, 60, y, { width: doc.page.width - 120 });
+            y += Math.max(18, mealsH + 10);
+        } else if (!stayInfo.isOneDayStay && prop.foodIncluded) {
             doc.fontSize(8).fill(GOLD).font("Helvetica-Bold")
                 .text("MEALS INCLUDED", 50, y, { characterSpacing: 2 });
             y += 14;
@@ -478,11 +473,18 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
 
         // Google Maps
         if (prop.googleMapUrl) {
+            const locWidth = doc.page.width - 100;
+            doc.fontSize(10).font("Helvetica");
+            const locH = doc.heightOfString(`LOCATION: ${location}`, { width: locWidth });
+            if (y + Math.max(24, locH + 12) > doc.page.height - 100) {
+                doc.addPage();
+                y = 50;
+            }
             doc.fontSize(10).fill(GOLD).font("Helvetica-Bold")
-                .text("LOCATION: ", 50, y, { continued: true });
+                .text("LOCATION: ", 50, y, { continued: true, width: locWidth });
             doc.fontSize(10).fill("#2563eb").font("Helvetica")
                 .text(location, { link: prop.googleMapUrl, underline: true });
-            y += 24;
+            y += Math.max(24, locH + 12);
         }
 
         // Local Transportation & Rickshaw
@@ -497,11 +499,14 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
         y += doc.heightOfString(rickshawText, { width: doc.page.width - 120 }) + 18;
 
         // Resort Booking Terms & Conditions — property-aware text
-        const tcSections: { title: string; items: string[] }[] = isAmaraBooking ? [
+        const isAmaraTc = isAmaraBooking || (stayInfo.isOneDayStay && stayInfo.isAmara);
+        const tcSections: { title: string; items: string[] }[] = isAmaraTc ? [
             {
                 title: "Check-in & Check-out",
                 items: [
-                    "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
+                    stayInfo.isOneDayStay
+                        ? stayInfo.tcCheckInOutText
+                        : "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
                     "Early check-in and late check-out are subject to availability and will be chargeable.",
                 ],
             },
@@ -576,7 +581,9 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
             {
                 title: "Check-in & Check-out",
                 items: [
-                    "Standard check-in and check-out timings apply.",
+                    stayInfo.isOneDayStay
+                        ? stayInfo.tcCheckInOutText
+                        : "Standard check-in and check-out timings apply.",
                     "Early check-in and late check-out are subject to availability and will be chargeable.",
                 ],
             },
@@ -588,10 +595,12 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
             },
             {
                 title: "Meals & Dining",
-                items: [
-                    "Freshly prepared meals will be served during your stay.",
-                    "On the final day of your stay, the menu will be decided by our chef based on the availability of fresh ingredients.",
-                ],
+                items: stayInfo.isOneDayStay
+                    ? stayInfo.tcMealsItems
+                    : [
+                        "Freshly prepared meals will be served during your stay.",
+                        "On the final day of your stay, the menu will be decided by our chef based on the availability of fresh ingredients.",
+                    ],
             },
             {
                 title: "Driver Accommodation",
@@ -668,7 +677,12 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
 
         for (const section of tcSections) {
             // Check page break
-            if (y + 14 + section.items.length * 13 > pageBottom) {
+            doc.fontSize(8.5).font("Helvetica");
+            const sectionItemsH = section.items.reduce(
+                (sum, item) => sum + doc.heightOfString(`•  ${item}`, { width: doc.page.width - 136 }) + 3,
+                0
+            );
+            if (y + 14 + sectionItemsH > pageBottom) {
                 doc.addPage();
                 y = 50;
             }
@@ -678,10 +692,16 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
             y += 14;
             // Section items
             for (const item of section.items) {
-                if (y + 14 > pageBottom) { doc.addPage(); y = 50; }
+                const bulletText = `•  ${item}`;
+                doc.fontSize(8.5).font("Helvetica");
+                const itemH = doc.heightOfString(bulletText, { width: doc.page.width - 136 });
+                if (y + itemH + 3 > pageBottom) {
+                    doc.addPage();
+                    y = 50;
+                }
                 doc.fontSize(8.5).fill(TEXT_MED).font("Helvetica")
-                    .text(`•  ${item}`, 68, y, { width: doc.page.width - 136 });
-                y += doc.heightOfString(`•  ${item}`, { width: doc.page.width - 136 }) + 3;
+                    .text(bulletText, 68, y, { width: doc.page.width - 136 });
+                y += itemH + 3;
             }
             y += 4;
         }

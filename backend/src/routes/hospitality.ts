@@ -5,6 +5,7 @@ import { sendWhatsAppTemplateMessage } from "../lib/whatsappService";
 import { decrypt } from "../lib/encryption";
 import { sendOrderDeletionNotification } from "../lib/emailService";
 import { generateMenuPDF, generateStockPDF } from "../lib/pdfService";
+import { getStayDisplayInfo, formatYmdFromInput } from "../lib/stayDisplayHelpers";
 import fs from "fs";
 import path from "path";
 import jwt from "jsonwebtoken";
@@ -678,20 +679,37 @@ router.get("/allocations", async (req: AuthRequest, res) => {
                 assignedUnit: { not: null }
             },
             include: {
-                subProperty: true
+                subProperty: true,
+                property: { select: { id: true, slug: true, name: true } }
             }
         });
 
+        const targetDateStr =
+            (dateStr && formatYmdFromInput(dateStr)) ||
+            new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
         const result = bookings
             .filter(b => b.assignedUnit && b.assignedUnit.trim() !== "" && b.assignedUnit !== "Standard Cottage")
-            .map(b => ({
+            .map(b => ({ b, stayInfo: getStayDisplayInfo(b) }))
+            .filter(({ b, stayInfo }) => {
+                if (!stayInfo.isOneDayStay) return true;
+                const checkInStr = formatYmdFromInput(b.checkInDate);
+                return checkInStr === targetDateStr;
+            })
+            .map(({ b, stayInfo }) => ({
                 bookingId: b.id,
                 bookingRef: b.bookingRef,
                 guestName: b.customerName,
                 villaName: b.assignedUnit!,
                 checkInDate: b.checkInDate,
                 checkOutDate: b.checkOutDate,
-                status: b.status
+                status: b.status,
+                addons: b.addons || null,
+                subProperty: b.subProperty
+                    ? { id: b.subProperty.id, slug: b.subProperty.slug, name: b.subProperty.name }
+                    : null,
+                assignedUnit: b.assignedUnit || null,
+                stayDisplay: stayInfo
             }));
 
         return res.json(result);

@@ -20,6 +20,9 @@ interface CalendarProps {
     requestedUnits?: number;
     hidePrice?: boolean; // Hide prices (for multi-villa bookings with different prices)
     tall?: boolean;
+    oneDayMode?: boolean;
+    disableSaturdays?: boolean;
+    unavailableDates?: Set<string>;
 }
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -84,7 +87,40 @@ const getMaintenancePrice = (date: Date) => {
     return { price: "Maintenance", numPrice: 0, type: "booked" as const };
 };
 
-export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, requestedUnits = 1, hidePrice, tall = false }: CalendarProps) {
+type DayPriceType = "weekday" | "weekend" | "prime" | "booked" | "unavailable";
+
+const getOneDayPrice = (
+    date: Date,
+    weekdayPrice: string,
+    weekendPrice: string,
+    bookedDates?: Set<string>,
+    dateOverrides?: Record<string, number>,
+    disableSaturdays?: boolean,
+    unavailableDates?: Set<string>
+): { price: string; numPrice: number; type: DayPriceType } => {
+    const dateStr = toLocalDateStr(date);
+    const dayOfWeek = date.getDay();
+    if (
+        (disableSaturdays && dayOfWeek === 6) ||
+        unavailableDates?.has(dateStr) ||
+        Boolean(dateOverrides?.[dateStr])
+    ) {
+        return { price: "Night only", numPrice: 0, type: "unavailable" };
+    }
+    if (bookedDates?.has(dateStr)) {
+        return { price: "Booked", numPrice: 0, type: "booked" };
+    }
+    const isWeekend = dayOfWeek === 0 || dayOfWeek === 5;
+    const priceStr = isWeekend ? weekendPrice : weekdayPrice;
+    const numPrice = parseInt(priceStr.replace(/[^0-9]/g, ''), 10) || 0;
+    return {
+        price: formatPrice(priceStr),
+        numPrice,
+        type: isWeekend ? "weekend" : "weekday"
+    };
+};
+
+export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, requestedUnits = 1, hidePrice, tall = false, oneDayMode = false, disableSaturdays = false, unavailableDates }: CalendarProps) {
     // Resolve slug to numeric ID if propertySlug is provided
     const [resolvedId, setResolvedId] = useState<number | null>(null);
     useEffect(() => {
@@ -111,15 +147,22 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
     const [selectingCheckOut, setSelectingCheckOut] = useState(false);
     const [bookedDates, setBookedDates] = useState<Set<string>>(new Set());
 
-    // Sync when parent updates initial dates (e.g. from localStorage load)
+    // Sync when parent updates initial dates (e.g. from localStorage load or mode switch)
     useEffect(() => {
-        if (initialCheckIn) {
+        if (initialCheckIn !== undefined) {
             setCheckIn(initialCheckIn);
-            setCurrentMonth(initialCheckIn.getMonth());
-            setCurrentYear(initialCheckIn.getFullYear());
+            if (initialCheckIn) {
+                setCurrentMonth(initialCheckIn.getMonth());
+                setCurrentYear(initialCheckIn.getFullYear());
+            } else {
+                setSelectingCheckOut(false);
+            }
         }
-        if (initialCheckOut) setCheckOut(initialCheckOut);
-    }, [initialCheckIn?.getTime(), initialCheckOut?.getTime()]);
+        if (initialCheckOut !== undefined) setCheckOut(initialCheckOut);
+    }, [
+        initialCheckIn === undefined ? "undef" : initialCheckIn === null ? "null" : initialCheckIn.getTime(),
+        initialCheckOut === undefined ? "undef" : initialCheckOut === null ? "null" : initialCheckOut.getTime(),
+    ]);
 
     // Fetch booked dates from API (only when we have a valid numeric property ID)
     // Also stores booking counts per date when totalUnits is provided
@@ -167,18 +210,22 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
     const calendarDays = useMemo(() => {
         const firstDay = new Date(currentYear, currentMonth, 1).getDay();
         const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
-        const days: ({ date: Date; price: string; numPrice: number; type: "weekday" | "weekend" | "prime" | "booked" } | null)[] = [];
+        const days: ({ date: Date; price: string; numPrice: number; type: DayPriceType } | null)[] = [];
 
         for (let i = 0; i < firstDay; i++) days.push(null);
 
         for (let d = 1; d <= daysInMonth; d++) {
             const date = new Date(currentYear, currentMonth, d);
-            const info = isDisabled ? getMaintenancePrice(date) : getDayPrice(date, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates, dateOverrides);
+            const info = isDisabled
+                ? getMaintenancePrice(date)
+                : oneDayMode
+                    ? getOneDayPrice(date, weekdayPrice, weekendPrice, bookedDates, dateOverrides, disableSaturdays, unavailableDates)
+                    : getDayPrice(date, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates, dateOverrides);
             days.push({ date, ...info });
         }
 
         return days;
-    }, [currentMonth, currentYear, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates, dateOverrides]);
+    }, [currentMonth, currentYear, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates, dateOverrides, isDisabled, oneDayMode, disableSaturdays, unavailableDates]);
 
     const isPast = (date: Date) => {
         const t = new Date();
@@ -190,13 +237,14 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
         a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
     const isInRange = (date: Date) => {
+        if (oneDayMode) return false;
         if (!checkIn || !checkOut) return false;
         return date > checkIn && date < checkOut;
     };
 
     const isSelected = (date: Date) => {
         if (checkIn && isSameDay(date, checkIn)) return true;
-        if (checkOut && isSameDay(date, checkOut)) return true;
+        if (!oneDayMode && checkOut && isSameDay(date, checkOut)) return true;
         return false;
     };
 
@@ -204,6 +252,17 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
         // Calendar is view-only when no onDatesChange callback is provided
         if (!onDatesChange) return;
         if (!day || isPast(day.date)) return;
+        if (day.type === "unavailable") return;
+        if (oneDayMode) {
+            if (day.type === "booked") return;
+            const nextDay = new Date(day.date);
+            nextDay.setDate(nextDay.getDate() + 1);
+            setCheckIn(day.date);
+            setCheckOut(nextDay);
+            setSelectingCheckOut(false);
+            onDatesChange(day.date, nextDay, day.numPrice, 1);
+            return;
+        }
         // Block clicking booked dates only for check-in selection; checkout on a booked date is allowed
         if (day.type === "booked" && (!selectingCheckOut || !checkIn)) return;
 
@@ -259,34 +318,45 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
         <div className={`rounded-xl border border-border-light bg-white shadow-sm ${compact ? "p-3 sm:p-4" : "p-5 sm:p-6"}`}>
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
-                <button onClick={prevMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
+                <button type="button" onClick={prevMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 </button>
                 <h3 className={`font-cinzel font-semibold text-text-primary ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
                     {MONTH_NAMES[currentMonth]} {currentYear}
                 </h3>
-                <button onClick={nextMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
+                <button type="button" onClick={nextMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </button>
             </div>
 
             {/* Selected dates display */}
-            {(checkIn || selectingCheckOut) && (
-                <div className="flex items-center gap-3 mb-3 pb-3 border-b border-border-light">
-                    <div className="flex-1 text-center">
-                        <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-in</p>
-                        <p className={`font-inter text-xs font-medium ${checkIn ? "text-text-primary" : "text-text-muted"}`}>
-                            {checkIn ? formatDateShort(checkIn) : "Select"}
-                        </p>
+            {(oneDayMode ? Boolean(checkIn) : (checkIn || selectingCheckOut)) && (
+                oneDayMode ? (
+                    <div className="flex items-center justify-center mb-3 pb-3 border-b border-border-light">
+                        <div className="text-center">
+                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">1 Day Stay</p>
+                            <p className="font-inter text-xs font-medium text-text-primary">
+                                {checkIn ? `${formatDateShort(checkIn)} · 11 AM – 8 PM` : "Select"}
+                            </p>
+                        </div>
                     </div>
-                    <svg className="w-4 h-4 text-antique-gold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-                    <div className="flex-1 text-center">
-                        <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-out</p>
-                        <p className={`font-inter text-xs font-medium ${checkOut ? "text-text-primary" : "text-text-muted"}`}>
-                            {checkOut ? formatDateShort(checkOut) : (selectingCheckOut ? "Select" : "—")}
-                        </p>
+                ) : (
+                    <div className="flex items-center gap-3 mb-3 pb-3 border-b border-border-light">
+                        <div className="flex-1 text-center">
+                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-in</p>
+                            <p className={`font-inter text-xs font-medium ${checkIn ? "text-text-primary" : "text-text-muted"}`}>
+                                {checkIn ? formatDateShort(checkIn) : "Select"}
+                            </p>
+                        </div>
+                        <svg className="w-4 h-4 text-antique-gold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                        <div className="flex-1 text-center">
+                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-out</p>
+                            <p className={`font-inter text-xs font-medium ${checkOut ? "text-text-primary" : "text-text-muted"}`}>
+                                {checkOut ? formatDateShort(checkOut) : (selectingCheckOut ? "Select" : "—")}
+                            </p>
+                        </div>
                     </div>
-                </div>
+                )
             )}
 
             {/* Day names */}
@@ -303,18 +373,19 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                     const inRange = day && isInRange(day.date);
                     const past = day && isPast(day.date);
                     const booked = day?.type === "booked";
+                    const unavailable = day?.type === "unavailable";
 
                     return (
                         <div
                             key={i}
                             onClick={() => handleDayClick(day)}
-                            className={`relative border-t border-border-light/50 ${compact ? "py-1 min-h-[40px]" : tall ? "py-1.5 sm:py-2 lg:py-3.5 min-h-[52px] sm:min-h-[60px] lg:min-h-[78px]" : "py-1.5 sm:py-2 min-h-[52px] sm:min-h-[60px]"} ${day && !past && !booked ? "cursor-pointer hover:bg-antique-gold/5 transition-colors" : ""
+                            className={`relative border-t border-border-light/50 ${compact ? "py-1 min-h-[40px]" : tall ? "py-1.5 sm:py-2 lg:py-3.5 min-h-[52px] sm:min-h-[60px] lg:min-h-[78px]" : "py-1.5 sm:py-2 min-h-[52px] sm:min-h-[60px]"} ${day && !past && !booked && !unavailable ? "cursor-pointer hover:bg-antique-gold/5 transition-colors" : ""
                                 } ${selected ? "!bg-antique-gold/15" : ""} ${inRange ? "bg-antique-gold/5" : ""}`}
                         >
                             {day && (
-                                <div className={`text-center ${past ? "opacity-40" : ""}`}>
+                                <div className={`text-center ${past || unavailable ? "opacity-40" : ""}`}>
                                     <p className={`font-inter font-medium mb-0.5 ${compact ? "text-[10px]" : "text-xs sm:text-sm"} ${selected ? "text-antique-gold font-bold" :
-                                        booked && !past ? "text-text-muted line-through" :
+                                        (booked || unavailable) && !past ? "text-text-muted line-through" :
                                             day.type === "prime" ? "text-warning font-semibold" :
                                                 "text-text-primary"
                                         }`}>
@@ -325,6 +396,10 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                                         <>
                                     {booked ? (
                                         <span className={`font-inter ${day.price === 'Maintenance' ? 'text-amber-500' : 'text-red-400'} ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
+                                            {day.price}
+                                        </span>
+                                    ) : unavailable ? (
+                                        <span className={`font-inter text-text-muted ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
                                             {day.price}
                                         </span>
                                     ) : (
@@ -379,10 +454,16 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                         <span className="w-2.5 h-2.5 rounded-full bg-antique-gold" />
                         <span className="text-[10px] font-inter text-text-muted">Weekend</span>
                     </div>
-                    {primeDatePrice && (
+                    {!oneDayMode && primeDatePrice && (
                         <div className="flex items-center gap-1.5">
                             <span className="w-2.5 h-2.5 rounded-full bg-warning" />
                             <span className="text-[10px] font-inter text-text-muted">Prime</span>
+                        </div>
+                    )}
+                    {oneDayMode && (
+                        <div className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-text-muted/40" />
+                            <span className="text-[10px] font-inter text-text-muted">Night only</span>
                         </div>
                     )}
                     <div className="flex items-center gap-1.5">

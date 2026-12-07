@@ -3,7 +3,19 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
 
-export default function CustomDatePicker({ date, onDateChange, className, openAbove }: { date: Date, onDateChange: (d: Date) => void, className?: string, openAbove?: boolean }) {
+interface CustomDatePickerProps {
+    date: Date;
+    onDateChange: (d: Date) => void;
+    className?: string;
+    openAbove?: boolean;
+    disableSaturdays?: boolean;
+    unavailableDates?: Set<string>;
+}
+
+const formatLocalYmd = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export default function CustomDatePicker({ date, onDateChange, className, openAbove, disableSaturdays = false, unavailableDates }: CustomDatePickerProps) {
     const [isOpen, setIsOpen] = useState(false);
 
     const [viewDate, setViewDate] = useState(new Date(date));
@@ -53,7 +65,14 @@ export default function CustomDatePicker({ date, onDateChange, className, openAb
         return days;
     }, [viewDate]);
 
+    const isDateDisabled = (d: Date): boolean => {
+        if (disableSaturdays && d.getDay() === 6) return true;
+        if (unavailableDates?.has(formatLocalYmd(d))) return true;
+        return false;
+    };
+
     const handleSelect = (d: Date) => {
+        if (isDateDisabled(d)) return;
         onDateChange(d);
         setIsOpen(false);
     };
@@ -69,15 +88,19 @@ export default function CustomDatePicker({ date, onDateChange, className, openAb
 
     const daysOfWeek = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
+    const nowForToday = new Date();
+    const todayLocalMidnight = new Date(nowForToday.getFullYear(), nowForToday.getMonth(), nowForToday.getDate());
+    const isTodayDisabled = isDateDisabled(todayLocalMidnight);
+
     // Calendar content (shared between mobile overlay and desktop dropdown)
     const calendarContent = (
         <div className="bg-white rounded-xl shadow-xl border border-slate-200 p-4 w-[280px]">
             <div className="flex justify-between items-center mb-4">
-                <button onClick={prevMonth} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors"><ChevronLeft size={18} /></button>
+                <button type="button" onClick={prevMonth} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors"><ChevronLeft size={18} /></button>
                 <h3 className="text-sm font-bold text-slate-800">
                     {viewDate.toLocaleString('default', { month: 'long' })} {viewDate.getFullYear()}
                 </h3>
-                <button onClick={nextMonth} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors"><ChevronRight size={18} /></button>
+                <button type="button" onClick={nextMonth} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors"><ChevronRight size={18} /></button>
             </div>
 
             <div className="grid grid-cols-7 gap-1 mb-2">
@@ -93,14 +116,18 @@ export default function CustomDatePicker({ date, onDateChange, className, openAb
                     if (!d) return <div key={i} className="h-8" />;
                     const h = isSelected(d);
                     const t = isToday(d);
+                    const disabled = isDateDisabled(d);
                     return (
                         <button
+                            type="button"
                             key={i}
+                            disabled={disabled}
                             onClick={() => handleSelect(d)}
                             className={`h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors mx-auto
-                                ${h ? 'bg-indigo-600 text-white shadow-md' :
-                                    t ? 'bg-indigo-50 text-indigo-700 font-bold' :
-                                        'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}
+                                ${disabled ? 'text-slate-300 opacity-40 line-through cursor-not-allowed' :
+                                    h ? 'bg-indigo-600 text-white shadow-md' :
+                                        t ? 'bg-indigo-50 text-indigo-700 font-bold' :
+                                            'text-slate-700 hover:bg-slate-100 hover:text-slate-900'}
                             `}
                         >
                             {d.getDate()}
@@ -111,11 +138,16 @@ export default function CustomDatePicker({ date, onDateChange, className, openAb
 
             <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between">
                 <button
+                    type="button"
+                    disabled={isTodayDisabled}
                     onClick={() => {
-                        onDateChange(new Date());
+                        const now = new Date();
+                        const localToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                        if (isDateDisabled(localToday)) return;
+                        onDateChange(localToday);
                         setIsOpen(false);
                     }}
-                    className="text-xs font-bold text-indigo-600 hover:text-indigo-700"
+                    className="text-xs font-bold text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     Today
                 </button>
@@ -126,6 +158,7 @@ export default function CustomDatePicker({ date, onDateChange, className, openAb
     return (
         <div className="relative group" ref={menuRef}>
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
                 className={`flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-lg text-sm font-bold text-slate-700 outline-none focus:ring-2 focus:ring-indigo-600/20 focus:border-indigo-600 bg-white shadow-sm cursor-pointer hover:bg-slate-50 transition-colors ${className || ''}`}
                 title="Select a specific date to jump to"

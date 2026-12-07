@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { getStayDisplayInfo, formatDateIST, normalizeAddons } from "./stayDisplayHelpers";
 
 // ───────────────────────────────────────────────────────────────
 //  Resend Client — Domain verified: galaxiaresorts.com
@@ -19,20 +20,9 @@ const REPLY_TO = "admin@galaxiaresorts.com";
 // ───────────────────────────────────────────────────────────────
 const fmtCurrency = (v: number) => `₹${(v || 0).toLocaleString("en-IN")}`;
 
-const fmtDate = (d: string | Date) =>
-    new Date(d).toLocaleDateString("en-IN", {
-        weekday: "long",
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-    });
+const fmtDate = (d: string | Date) => formatDateIST(d, "long");
 
-const fmtShortDate = (d: string | Date) =>
-    new Date(d).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    });
+const fmtShortDate = (d: string | Date) => formatDateIST(d, "short");
 
 // ───────────────────────────────────────────────────────────────
 //  Shared Styles
@@ -86,11 +76,12 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
     const propertyName = sub ? `${sub.name} — ${prop.name}` : (prop.name || "Galaxia Property");
     const location = prop.location || "Karjat, Maharashtra, India";
     const mapsLink = prop.googleMapUrl || "";
-    const checkInTime = prop.checkInTime || "1:00 PM";
-    const checkOutTime = prop.checkOutTime || "11:00 AM";
+    const stayInfo = getStayDisplayInfo(booking);
+    const checkInTime = stayInfo.isOneDayStay ? stayInfo.checkInTime : (prop.checkInTime || "1:00 PM");
+    const checkOutTime = stayInfo.isOneDayStay ? stayInfo.pdfCheckOutTime : (prop.checkOutTime || "11:00 AM");
 
     const checkInDate = fmtDate(booking.checkInDate);
-    const checkOutDate = fmtDate(booking.checkOutDate);
+    const checkOutDate = fmtDate(stayInfo.isOneDayStay ? stayInfo.effectiveCheckOutDate : booking.checkOutDate);
     const bookedOn = fmtShortDate(booking.bookedAt || new Date());
 
     // Use stored booking values directly (no reconstruction)
@@ -102,32 +93,28 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
     const isAmaraBooking = (prop.slug || "").toLowerCase() === "amara-farms";
     const petCharges = (booking.numPets || 0) * (isAmaraBooking ? 500 : 600);
 
+    const normalizedAddons = normalizeAddons(booking.addons);
     let displayAddons: { label: string; price: number }[] = [];
-    let foodPreference = "";
     let transferFee = 0;
-    if (booking.addons && typeof booking.addons === "object") {
-        const addonsData = Array.isArray(booking.addons) ? booking.addons : [booking.addons];
-        const foodPrefs: string[] = [];
-        for (const a of addonsData) {
-            if (a && a.transferInfo && a.transferInfo.fee) {
-                transferFee = Number(a.transferInfo.fee) || 0;
-            } else if (a && a.name === 'Food Preference' && a.foodType) {
-                if (a.count !== undefined && a.count !== null && a.count > 0) {
-                    foodPrefs.push(`${a.foodType} Veg: ${a.count}`);
-                } else {
-                    foodPrefs.push(a.foodType);
-                }
-            } else if (a && a.name && a.price) {
-                displayAddons.push({
-                    label: a.occasion ? `${a.name} (${a.occasion})` : a.persons ? `${a.name} (${a.persons} ${Number(a.persons) === 2 ? 'ppl' : 'person'}, ${a.duration || '1 hr'})` : a.name,
-                    price: Number(a.price) || 0
-                });
-            }
-        }
-        if (foodPrefs.length > 0) {
-            foodPreference = foodPrefs.join(", ");
+    for (const a of normalizedAddons) {
+        if (a && a.transferInfo && a.transferInfo.fee) {
+            transferFee = Number(a.transferInfo.fee) || 0;
+        } else if (
+            a &&
+            a.name &&
+            a.name !== "Food Preference" &&
+            a.name !== "Stay Type" &&
+            Number(a.price) > 0
+        ) {
+            displayAddons.push({
+                label: a.occasion ? `${a.name} (${a.occasion})` : a.persons ? `${a.name} (${a.persons} ${Number(a.persons) === 2 ? 'ppl' : 'person'}, ${a.duration || '1 hr'})` : a.name,
+                price: Number(a.price) || 0
+            });
         }
     }
+    const foodPreference = (stayInfo.isOneDayStay && !stayInfo.foodIncluded)
+        ? ""
+        : (stayInfo.foodPreferenceDisplay || "");
 
     const addonsTotal = displayAddons.reduce((sum, a) => sum + (a.price || 0), 0);
     const discountAmount = booking.discountAmount || 0;
@@ -178,17 +165,24 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
     const securityDeposit = booking.securityDeposit ? fmtCurrency(booking.securityDeposit) : null;
     const securityRefund = prop.securityRefund || "Refundable at checkout (subject to property condition)";
 
-    const foodSection = prop.foodIncluded
-        ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
+    const foodSection = stayInfo.isOneDayStay
+        ? (stayInfo.mealsBox
+            ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
+            <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">${stayInfo.mealsBox.title}</p>
+            <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">${stayInfo.mealsBox.body}</p>
+           </div>`
+            : "")
+        : (prop.foodIncluded
+            ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
             <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Meals Included</p>
             <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">${prop.foodDetails || "Complimentary meals included with your stay."}${prop.foodType ? ` (${prop.foodType})` : ""}</p>
            </div>`
-        : isAmaraBooking
-            ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
+            : isAmaraBooking
+                ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
                 <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Pure Veg Property · Dining</p>
                 <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">All stay rates are without food. Pure Veg ala carte food can be ordered directly at the venue.</p>
                </div>`
-            : "";
+                : "");
 
     const mapsButton = mapsLink
         ? `<div style="text-align: center; margin-top: 24px;">
@@ -253,7 +247,7 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
                 ${sectionTitle("Stay Details")}
                 ${row("Check-in", `${checkInDate}  ·  ${checkInTime}`)}
                 ${row("Check-out", `${checkOutDate}  ·  ${checkOutTime}`)}
-                ${row("Duration", `${booking.numNights} Night${booking.numNights > 1 ? "s" : ""}`)}
+                ${row("Duration", stayInfo.isOneDayStay ? stayInfo.durationLabel : `${booking.numNights} Night${booking.numNights > 1 ? "s" : ""}`)}
                 ${(() => { const tA = booking.numGuests; const tK = (booking as any).numKids || 0; return row("Guests", `${tA} adult${tA > 1 ? "s" : ""}${tK > 0 ? `, ${tK} child${tK > 1 ? "ren" : ""}` : ""}`); })()}
                 ${((booking as any).numCottages > 1 || (booking as any).property?.slug === 'amstel-nest' || isAmaraBooking) ? row(isAmaraBooking ? "Rooms" : "Cottages", `${(booking as any).numCottages || 1}`) : ""}
                 ${divider()}
@@ -289,11 +283,14 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
         <div style="margin-top: 28px; padding: 22px; background: white; border-radius: 10px; border: 1px solid ${BORDER};">
             <p style="margin: 0 0 16px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Resort Booking Terms & Conditions</p>
             ${(() => {
-                const sections = isAmaraBooking ? [
+                const isAmaraTc = isAmaraBooking || (stayInfo.isOneDayStay && stayInfo.isAmara);
+                const sections = isAmaraTc ? [
                     {
                         title: "Check-in & Check-out",
                         items: [
-                            "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
+                            stayInfo.isOneDayStay
+                                ? stayInfo.tcCheckInOutText
+                                : "Standard check-in (1:00 PM) and check-out (10:00 AM) timings apply.",
                             "Early check-in and late check-out are subject to availability and will be chargeable.",
                         ],
                     },
@@ -368,7 +365,9 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
                     {
                         title: "Check-in & Check-out",
                         items: [
-                            "Standard check-in and check-out timings apply.",
+                            stayInfo.isOneDayStay
+                                ? stayInfo.tcCheckInOutText
+                                : "Standard check-in and check-out timings apply.",
                             "Early check-in and late check-out are subject to availability and will be chargeable.",
                         ],
                     },
@@ -380,7 +379,7 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
                     },
                     {
                         title: "Meals & Dining",
-                        items: [
+                        items: stayInfo.isOneDayStay ? stayInfo.tcMealsItems : [
                             "Freshly prepared meals will be served during your stay.",
                             "On the final day of your stay, the menu will be decided by our chef based on the availability of fresh ingredients.",
                         ],

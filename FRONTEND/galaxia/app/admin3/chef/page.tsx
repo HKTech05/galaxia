@@ -148,11 +148,24 @@ export default function ChefPortalPage() {
     const [mealCounts, setMealCounts] = useState<{
         jain: number;
         regular: number;
+        withoutFood: number;
         newJain: number;
         newRegular: number;
+        newWithoutFood: number;
         continueJain: number;
         continueRegular: number;
-    }>({ jain: 0, regular: 0, newJain: 0, newRegular: 0, continueJain: 0, continueRegular: 0 });
+        continueWithoutFood: number;
+    }>({
+        jain: 0,
+        regular: 0,
+        withoutFood: 0,
+        newJain: 0,
+        newRegular: 0,
+        newWithoutFood: 0,
+        continueJain: 0,
+        continueRegular: 0,
+        continueWithoutFood: 0,
+    });
     const [loadingCounts, setLoadingCounts] = useState(false);
 
     const fetchMealCounts = useCallback(async (targetDate: Date) => {
@@ -167,17 +180,40 @@ export default function ChefPortalPage() {
                 setMealCounts({
                     jain: res.summary.foodPreference.jain || 0,
                     regular: res.summary.foodPreference.regular || 0,
+                    withoutFood: res?.summary?.foodPreference?.withoutFood || 0,
                     newJain: res.summary.foodPreference.newJain || 0,
                     newRegular: res.summary.foodPreference.newRegular || 0,
+                    newWithoutFood: res?.summary?.foodPreference?.newWithoutFood || 0,
                     continueJain: res.summary.foodPreference.continueJain || 0,
-                    continueRegular: res.summary.foodPreference.continueRegular || 0
+                    continueRegular: res.summary.foodPreference.continueRegular || 0,
+                    continueWithoutFood: res?.summary?.foodPreference?.continueWithoutFood || 0,
                 });
             } else {
-                setMealCounts({ jain: 0, regular: 0, newJain: 0, newRegular: 0, continueJain: 0, continueRegular: 0 });
+                setMealCounts({
+                    jain: 0,
+                    regular: 0,
+                    withoutFood: 0,
+                    newJain: 0,
+                    newRegular: 0,
+                    newWithoutFood: 0,
+                    continueJain: 0,
+                    continueRegular: 0,
+                    continueWithoutFood: 0,
+                });
             }
         } catch (err) {
             console.error("Error fetching meal counts for chef portal:", err);
-            setMealCounts({ jain: 0, regular: 0, newJain: 0, newRegular: 0, continueJain: 0, continueRegular: 0 });
+            setMealCounts({
+                jain: 0,
+                regular: 0,
+                withoutFood: 0,
+                newJain: 0,
+                newRegular: 0,
+                newWithoutFood: 0,
+                continueJain: 0,
+                continueRegular: 0,
+                continueWithoutFood: 0,
+            });
         } finally {
             setLoadingCounts(false);
         }
@@ -874,6 +910,7 @@ export default function ChefPortalPage() {
                         <span className="text-xs font-bold">Fetching food preference counts...</span>
                     </div>
                 ) : (
+                    <>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* New Guests Preference */}
                         <div className="border border-slate-100 rounded-xl p-4 bg-slate-50/50">
@@ -913,6 +950,17 @@ export default function ChefPortalPage() {
                             </div>
                         </div>
                     </div>
+                    {mealCounts.withoutFood > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
+                            <span className="font-bold text-slate-700">
+                                Without Food (No Meal Prep): {mealCounts.newWithoutFood || 0} New / {mealCounts.continueWithoutFood || 0} Continuing
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-500">
+                                Excluded from Jain &amp; Regular meal prep counts
+                            </span>
+                        </div>
+                    )}
+                </>
                 )}
             </div>
 
