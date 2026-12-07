@@ -27,7 +27,6 @@ const PROPERTY_SLUG_TO_NAME = {
 };
 
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const STATIC_PRIME_MONTH_DAYS = new Set(["08-14", "08-15", "10-02", "10-03", "12-25", "12-31", "01-01"]);
 
 function isPropertyBot(type) { return !!PROPERTY_BOT_CONFIG[type]; }
 function isDigitalDiariesBot(type) {
@@ -43,12 +42,36 @@ function addDaysUTC(dateStr, days) {
   return dt.toISOString().split("T")[0];
 }
 
-function isPrimeOrFestiveDate(dateStr, dbOverrideDates) {
-  if (dbOverrideDates && dbOverrideDates.has(dateStr)) return true;
-  const mmdd = dateStr.slice(5);
-  if (STATIC_PRIME_MONTH_DAYS.has(mmdd)) return true;
-  if (dateStr >= "2026-11-06" && dateStr <= "2026-11-14") return true;
-  return false;
+function detectDayStayIntent(text, sessionState = null) {
+  const t = String(text || "").toLowerCase().trim();
+
+  const hasNightNegation =
+    /\b(?:no|not|without|don'?t\s*want(?:\s*to)?|dont\s*want(?:\s*to)?|skip|nahi|bina|chhod)\s+(?:stay(?:ing)?\s+)?(?:the\s+|over\s*)?nights?\b|\b(?:not\s*staying\s*overnight|not\s*sleeping\s*(?:over|overnight)|raat\s*(?:ko\s*)?nahi\s*(?:rukna|rehna|stay)|night\s*nahi\s*(?:rukna|rehna)|overnight\s*nahi)\b/i.test(t);
+
+  const hasExplicitNightWord =
+    !hasNightNegation &&
+    /\b(?:night\s*stay|overnight(?:\s*stay)?|full\s*night|stay\s*(?:the\s*)?night|2\s*days?\b|\d+\s*nights?)\b/i.test(t);
+
+  const isStrongOneDay =
+    /\b(?:1[\s-]*day[\s-]*stays?|one[\s-]*day[\s-]*stays?|day[\s-]*stays?|daycations?|day[\s-]*picnics?|day[\s-]*trips?|day[\s-]*visits?|day[\s-]*out(?:ings?)?|day[\s-]*use|day[\s-]*pass(?:es)?|day[\s-]*packages?|half[\s-]*days?|same[\s-]*day(?:\s*(?:return|check[\s-]?out|leave|trip|stay))?|11\s*(?:am)?\s*(?:to|-|–)\s*8\s*(?:pm)?|11\s*am\s*check[\s-]?in|8\s*pm\s*check[\s-]?out|check[\s-]?out\s*(?:by|in|at)\s*(?:the\s*)?(?:evening|8\s*pm)|morning\s*(?:to|till|se)\s*(?:evening|shaam|sham)|subah\s*(?:se|ko|aake)?\s*(?:shaam|sham|raat)|only\s*(?:for\s*)?(?:a|the)?\s*daytime|daytime\s*(?:only|stay|access)|sirf\s*din|din\s*(?:bhar|ka\s*stay|ke\s*liye)|spend\s*less\s*time|less\s*time|shorter\s*stay|short\s*stay|quick\s*stay|few\s*hours?|some\s*hours?|couple\s*(?:of\s*)?hours?|\d\s*(?:to|-)\s*\d\s*hours?|kam\s*(?:time|samay)|thoda\s*time|thodi\s*der|kuch\s*ghante|lunch\s*(?:and|&|with)?\s*pool(?:\s*only)?|only\s*lunch\s*stay|without\s*food\s*day|with\s*lunch\s*only)\b/i.test(t) ||
+    hasNightNegation;
+
+  const isSoftOneDay =
+    !isStrongOneDay &&
+    !hasExplicitNightWord &&
+    /\b(?:just|only)\s*(?:for\s*)?(?:a|1|one)\s*day\b|\b1\s*day\s*only\b|\bonly\s*day\b|\bpicnic\b|\bshort\s*visit\b/i.test(t);
+
+  const isExplicitNightStay = hasExplicitNightWord && !isStrongOneDay;
+  const activeStateOneDay = sessionState?.stayMode === "one_day" && !isExplicitNightStay;
+  const isAnyDayStay = isStrongOneDay || isSoftOneDay;
+
+  return {
+    isStrongOneDay,
+    isSoftOneDay,
+    isAnyDayStay,
+    isExplicitNightStay,
+    effectiveOneDayMode: isStrongOneDay || activeStateOneDay,
+  };
 }
 
 function evaluateStayNights(checkInDate, checkOutDate, dbOverrideDates) {
@@ -66,7 +89,7 @@ function evaluateStayNights(checkInDate, checkOutDate, dbOverrideDates) {
     const dow = dt.getUTCDay();
     const dayName = WEEKDAY_NAMES[dow];
     const isMonToThu = dow >= 1 && dow <= 4;
-    const isPrime = isPrimeOrFestiveDate(cur, dbOverrideDates);
+    const isPrime = dynamicDataService.isPrimeOrFestiveDate(cur, dbOverrideDates);
     nights.push({
       date: cur,
       dayName,
@@ -80,7 +103,7 @@ function evaluateStayNights(checkInDate, checkOutDate, dbOverrideDates) {
   return nights;
 }
 
-function detectDiscountIntent(text) {
+function detectDiscountIntent(text, sessionState = null) {
   const isCouponCodeAsk = /\b(coupon(\s*code)?|promo(\s*code)?|discount\s*code|voucher(\s*code)?|referral\s*code)\b/i.test(text);
   const textWithoutCoupon = text
     .replace(/\b(?:coupon|promo|discount|voucher|referral)\s*codes?\b|\b(?:coupons?|vouchers?)\b/gi, " ")
@@ -92,7 +115,8 @@ function detectDiscountIntent(text) {
     /\boffers?\s+(?:available|hai|milega|chahiye|please|pls|on\s+(?:stay|booking|price|rate|rooms?|villas?|cottages?)|for\s+(?:stay|booking|us|group))\b/i.test(textWithoutCoupon) ||
     /\b(?:give|have|got|get|is\s+there)\s+(?:any\s+|an\s+|some\s+)?offers?\b/i.test(textWithoutCoupon) ||
     /^(?:any\s+)?offers?\??$/i.test(textWithoutCoupon);
-  const isHalfDayInquiry = /\bhalf[\s-]*days?\b/i.test(text);
+  const dayIntent = detectDayStayIntent(text, sessionState);
+  const isHalfDayInquiry = /\bhalf[\s-]*days?\b/i.test(text) || dayIntent.isAnyDayStay || (sessionState?.stayMode === "one_day" && !dayIntent.isExplicitNightStay);
   return { isCouponCodeAsk, isDiscountAsk, isHalfDayInquiry };
 }
 
@@ -285,6 +309,7 @@ ${calendarTable}
 - If the user enters a standalone number like "25" or "25th" after being asked for a date, parse checkInDate using the CURRENT month and year from the calendar table above. For example, if today is 13 August 2026, "25" means 2026-08-25.
 - "Agle month" or "next month" means the month AFTER the current month shown in the calendar table above.
 - Translate days like "this Friday", "next Friday", "this weekend", "tomorrow" into accurate YYYY-MM-DD check-in and check-out dates.
+- If the guest asks for a 1-Day Stay / Daycation / Day Picnic / Day Trip / Half-Day / few hours / spending less time / morning-to-evening / same-day return / not staying overnight: set "stayMode": "one_day" and set "checkOutDate" equal to "checkInDate" (when a date is mentioned). If they explicitly ask for Night Stay / overnight / multiple nights: set "stayMode": "night".
 
 - If the user provides a name (e.g. "Raj Shah", "Raj Shah 96531 76436") or a phone number (e.g. "96531 76436", "+919653176436"), extract them into "customerName" and "customerPhone" respectively.
 
@@ -296,6 +321,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 {
   "isStaycationQuery": boolean,
   "isDiariesQuery": boolean,
+  "stayMode": "one_day" | "night" | null,
   "propertySlug": string or null,
   "subPropertySlug": string or null,
   "checkInDate": "YYYY-MM-DD" or null,
@@ -402,14 +428,17 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     const cleanType = (botType || "").toLowerCase();
     const textLower = textTrimmed.toLowerCase();
     const isStaycation = isStaycationBot(cleanType);
-    const { isCouponCodeAsk, isDiscountAsk, isHalfDayInquiry } = detectDiscountIntent(textTrimmed);
+    const preState = isStaycation ? await conversationService.getSessionState(cleanSessionId) : null;
+    const dayIntent = isStaycation
+      ? detectDayStayIntent(textTrimmed, preState)
+      : { isStrongOneDay: false, isSoftOneDay: false, isAnyDayStay: false, isExplicitNightStay: false, effectiveOneDayMode: false };
+    const { isCouponCodeAsk, isDiscountAsk, isHalfDayInquiry } = detectDiscountIntent(textTrimmed, preState);
     const isDiscountOrCoupon = isDiscountAsk || isCouponCodeAsk;
 
     // Check Auto / Rickshaw Transport Contact Query Across Bot 2 & Bot 3
     const rickshawRegex = /\b(auto|rickshaw|auto\s*number|rickshaw\s*number|auto\s*contact|rickshaw\s*contact|auto\s*mil\s*jayega|station\s*se\s*auto|cab\s*number|driver\s*number)\b/i;
     if (isStaycation && rickshawRegex.test(textTrimmed)) {
-      const rickState = await conversationService.getSessionState(cleanSessionId);
-      const { effectivePropSlug: rickPropSlug } = resolveEffectiveProperty(textLower, cleanType, rickState);
+      const { effectivePropSlug: rickPropSlug } = resolveEffectiveProperty(textLower, cleanType, preState);
       let isAmaraRickshaw = rickPropSlug === "amara-farms" || /\b(amara|amaracouple|amarafamily|kothimbe|anand\s*wadi)\b/i.test(textLower);
       if (!isAmaraRickshaw && !rickPropSlug) {
         try {
@@ -495,7 +524,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     }
 
     // Strict Regex Scoping with Word Boundaries
-    const staycationRegex = /\b(stay|vacation|staycations?|resorts?|hotels?|cottages?|villas?|karjat|amstel|ambrose|amara|amara\s*farms|amaracouple|amarafamily|paraiso|la\s*paraiso|heavenly|mount\s*view|hill\s*view|santorini|alta|take-?1|bamboosa|cypress)\b/i;
+    const staycationRegex = /\b(stay|vacation|staycations?|daycations?|day[\s-]*stays?|1[\s-]*day[\s-]*stays?|one[\s-]*day[\s-]*stays?|day[\s-]*picnics?|day[\s-]*trips?|half[\s-]*days?|resorts?|hotels?|cottages?|villas?|karjat|amstel|ambrose|amara|amara\s*farms|amaracouple|amarafamily|paraiso|la\s*paraiso|heavenly|mount\s*view|hill\s*view|santorini|alta|take-?1|bamboosa|cypress)\b/i;
     const diariesRegex = /\b(sandy|cine\s*love|park\s*n\s*watch|baywatch|love\s*nest|wadala|movie\s*time|celebration|screen|screens|digital\s*diaries)\b/i;
 
     if (isDigitalDiariesBot(cleanType)) {
@@ -534,12 +563,11 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       }
     }
 
-    // 1. Exact Match Cache Check (Bypass for date, discount, or coupon queries)
+    // 1. Exact Match Cache Check (Bypass for date, discount, coupon, or 1-Day Stay queries)
     const dateIndicators = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec", "month", "date", "calendar", "check", "avail", "free", "from", "to", "tomorrow", "today", "weekend", "weekday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "parso", "stay", "night", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     const dateWordRegex = /\b(kal|kall|aaj|ajj|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/i;
     const isDateQuery = dateIndicators.some(ind => textLower.includes(ind)) || dateWordRegex.test(textLower);
-    const preState = isStaycation ? await conversationService.getSessionState(cleanSessionId) : null;
-    const bypassCache = isDateQuery || isDiscountOrCoupon || Boolean(preState?.awaitingDateForDiscount) || Boolean(preState?.activeProperty);
+    const bypassCache = isDateQuery || isDiscountOrCoupon || dayIntent.isAnyDayStay || Boolean(preState?.stayMode === "one_day") || Boolean(preState?.awaitingDateForDiscount) || Boolean(preState?.activeProperty);
 
     const cacheKey = this.getCacheKey(botType, textTrimmed);
     if (!bypassCache && configManager.get("CACHE_ENABLED") && this.cache[cacheKey]) {
@@ -597,6 +625,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       allowedCategories = ["Digital Diaries", "General"];
     } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       allowedCategories = [
+        "Staycation/1-Day Stay",
         "Staycation/Amstel Nest",
         "Staycation/Amara Farms",
         "Staycation/Hill View",
@@ -609,6 +638,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       ];
     } else if (cleanType === "staycation" || cleanType === "bot3" || isPropertyBot(cleanType)) {
       allowedCategories = [
+        "Staycation/1-Day Stay",
         "Staycation/Amstel Nest",
         "Staycation/Amara Farms",
         "Staycation/Hill View",
@@ -627,7 +657,9 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 
     // 4. Perform Semantic RAG Search
     let ragQuery = textTrimmed;
-    if (textTrimmed.length <= 6 && historySummary) {
+    if (isStaycation && (dayIntent.isAnyDayStay || dayIntent.effectiveOneDayMode)) {
+      ragQuery = `${textTrimmed} 1-Day Stay Daycation 11 AM 8 PM`;
+    } else if (textTrimmed.length <= 6 && historySummary) {
       ragQuery = `${textTrimmed} ${historySummary}`;
     }
     const searchRes = await knowledgeService.searchContext(ragQuery, 4, allowedCategories);
@@ -673,6 +705,16 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         const rulesContent = fs.readFileSync(rulesPath, "utf8");
         ragContext = `[Source: Bot Operational Rules]\n${rulesContent}\n\n${ragContext}`;
       }
+      if (isStaycation && (dayIntent.isAnyDayStay || dayIntent.effectiveOneDayMode)) {
+        const hasOneDayChunk = searchRes.matches.some(m => (m.filePath || "").includes("1-Day Stay"));
+        if (!hasOneDayChunk) {
+          const dayRulesPath = path.resolve(vaultRoot, "Staycation/1-Day Stay/Pricing & Meal Rules.md");
+          if (fs.existsSync(dayRulesPath)) {
+            const dayRulesContent = fs.readFileSync(dayRulesPath, "utf8");
+            ragContext = `${ragContext}\n\n[Source: Staycation/1-Day Stay/Pricing & Meal Rules.md]\n${dayRulesContent}`;
+          }
+        }
+      }
     } catch (rulesErr) {
       console.warn("[ChatbotService] Failed to load Bot Operational Rules:", rulesErr.message);
     }
@@ -716,6 +758,13 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     // Perform Date Intent Extraction & Calendar Check
     const textLowerCheck = textTrimmed.toLowerCase();
     let extractedIntent = null;
+    let oneDayPropSlug = null;
+    let oneDaySubPropSlug = null;
+    let oneDayTargetDate = null;
+    let resolvedStayMode = dayIntent.isExplicitNightStay
+      ? "night"
+      : (dayIntent.effectiveOneDayMode ? "one_day" : null);
+
     if (isDateQuery) {
       let summary = "";
       try {
@@ -740,10 +789,17 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           stateUpdates.activeProperty = PROPERTY_SLUG_TO_NAME[intent.propertySlug] || intent.propertySlug;
         }
         if (intent.subPropertySlug) stateUpdates.subProperty = intent.subPropertySlug;
+        if (dayIntent.isExplicitNightStay || intent.stayMode === "night") {
+          stateUpdates.stayMode = "night";
+          resolvedStayMode = "night";
+        } else if (dayIntent.isStrongOneDay || intent.stayMode === "one_day") {
+          stateUpdates.stayMode = "one_day";
+          resolvedStayMode = "one_day";
+        }
         if (intent.checkInDate || intent.ddBookingDate) {
           stateUpdates.checkInDate = intent.checkInDate || intent.ddBookingDate;
           if (!intent.checkOutDate && intent.checkInDate && /^\d{4}-\d{2}-\d{2}$/.test(intent.checkInDate)) {
-            stateUpdates.checkOutDate = addDaysUTC(intent.checkInDate, 1);
+            stateUpdates.checkOutDate = stateUpdates.stayMode === "one_day" ? intent.checkInDate : addDaysUTC(intent.checkInDate, 1);
           }
         }
         if (intent.checkOutDate) stateUpdates.checkOutDate = intent.checkOutDate;
@@ -760,6 +816,8 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
 
         // Determine effective property & sub-property from intent, user query, or entity state
         const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState, intent);
+        oneDayPropSlug = effectivePropSlug;
+        oneDaySubPropSlug = effectiveSubPropSlug;
 
         if (effectivePropSlug) {
           const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
@@ -773,6 +831,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         }
 
         const effectiveCheckIn = intent.checkInDate || updatedState.checkInDate;
+        oneDayTargetDate = effectiveCheckIn;
         let effectiveCheckOut = intent.checkOutDate || (intent.checkInDate ? null : updatedState.checkOutDate);
 
         if (effectiveCheckIn && (!effectiveCheckOut || effectiveCheckOut <= effectiveCheckIn)) {
@@ -830,35 +889,26 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
           }
         }
       } else if (isStaycation) {
-        const updatedState = await conversationService.getSessionState(cleanSessionId);
-        const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState);
-        if (effectivePropSlug) {
-          const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
-          const resolvedSub = effectiveSubPropSlug || "";
-          if (resolvedPropName !== updatedState.activeProperty || resolvedSub !== (updatedState.subProperty || "")) {
-            await conversationService.updateSessionState(cleanSessionId, {
-              activeProperty: resolvedPropName,
-              subProperty: resolvedSub
-            });
-          }
-        }
+        const synced = await this.syncStaycationSessionContext({
+          cleanSessionId, textLowerCheck, cleanType, dayIntent, resolvedStayMode
+        });
+        oneDayPropSlug = synced.oneDayPropSlug;
+        oneDaySubPropSlug = synced.oneDaySubPropSlug;
+        oneDayTargetDate = synced.oneDayTargetDate;
+        resolvedStayMode = synced.resolvedStayMode;
       }
 
     } else {
-      // Intent extraction skipped — still track Staycation property state & try DD availability from saved entity state
+      // Intent extraction skipped — still track Staycation property/stayMode state & try DD availability from saved entity state
       const updatedState = await conversationService.getSessionState(cleanSessionId);
       if (isStaycation) {
-        const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, updatedState);
-        if (effectivePropSlug) {
-          const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
-          const resolvedSub = effectiveSubPropSlug || "";
-          if (resolvedPropName !== updatedState.activeProperty || resolvedSub !== (updatedState.subProperty || "")) {
-            await conversationService.updateSessionState(cleanSessionId, {
-              activeProperty: resolvedPropName,
-              subProperty: resolvedSub
-            });
-          }
-        }
+        const synced = await this.syncStaycationSessionContext({
+          cleanSessionId, textLowerCheck, cleanType, dayIntent, resolvedStayMode, updatedState
+        });
+        oneDayPropSlug = synced.oneDayPropSlug;
+        oneDaySubPropSlug = synced.oneDaySubPropSlug;
+        oneDayTargetDate = synced.oneDayTargetDate;
+        resolvedStayMode = synced.resolvedStayMode;
       }
       const isDDBot = isDigitalDiariesBot(cleanType);
       const savedDDDate = updatedState.checkInDate;
@@ -882,6 +932,19 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         }
         dynamicContext += `### REAL-TIME LIVE DATABASE CALENDAR AVAILABILITY (ALL DIGITAL DIARIES SCREENS FOR ${savedDDDate}${ddHour ? ` at ${ddHour}:00` : ''}):\n${JSON.stringify(allAvail, null, 2)}\n*CRITICAL INSTRUCTION FOR AI*: Use the above live database availability check to answer slot availability. List exact available slots for the screens!\n\n`;
       }
+    }
+
+    // Inject Authoritative 1-Day Stay (Daycation) Eligibility & Pricing Helper Context
+    if (isStaycation && (resolvedStayMode === "one_day" || dayIntent.isAnyDayStay)) {
+      const oneDayCtx = await dynamicDataService.getOneDayStayContext(
+        oneDayTargetDate,
+        oneDayPropSlug,
+        oneDaySubPropSlug
+      );
+      const softNote = dayIntent.isSoftOneDay && resolvedStayMode !== "one_day"
+        ? `\n*HELPER NOTE*: Customer asked for "only 1 day / short visit". Offer BOTH *1-Day Stay (11:00 AM - 8:00 PM)* and *Night Stay (1:00 PM - 10:00 AM next day)* clearly with their respective rates (unless date is Saturday/Prime, where ONLY Night Stay applies)!`
+        : "";
+      dynamicContext += `### LIVE 1-DAY STAY (DAYCATION) ELIGIBILITY & AUTHORITATIVE PRICING:${softNote}\n${JSON.stringify(oneDayCtx, null, 2)}\n*CRITICAL INSTRUCTION FOR AI*: For 1-Day Stay / Daycation / short-stay queries, strictly use the timings (11:00 AM - 8:00 PM), eligibility, meal rules, and exact base/extra charges above. NEVER quote 1-Day Stay on Saturdays or Prime/Override dates; NEVER promise dinner/breakfast on 1-Day Stay; NEVER offer Without Food on Bamboosa or With Food on La Paraiso/Heavenly Villa/Mount View/Hill View/Amara Farms; NEVER say pets are allowed at Amstel Nest or Heavenly Villa.\n\n`;
     }
 
     // Deterministic Staycation Weekday ₹500 Discount Tracking & Evaluation (Staycation bots ONLY)
@@ -969,6 +1032,44 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     };
   }
 
+  async syncStaycationSessionContext({
+    cleanSessionId,
+    textLowerCheck,
+    cleanType,
+    dayIntent,
+    resolvedStayMode,
+    updatedState = null,
+  }) {
+    const state = updatedState || await conversationService.getSessionState(cleanSessionId);
+    const { effectivePropSlug, effectiveSubPropSlug } = resolveEffectiveProperty(textLowerCheck, cleanType, state);
+    const nextUpdates = {};
+    if (effectivePropSlug) {
+      const resolvedPropName = PROPERTY_SLUG_TO_NAME[effectivePropSlug] || effectivePropSlug;
+      const resolvedSub = effectiveSubPropSlug || "";
+      if (resolvedPropName !== state.activeProperty || resolvedSub !== (state.subProperty || "")) {
+        nextUpdates.activeProperty = resolvedPropName;
+        nextUpdates.subProperty = resolvedSub;
+      }
+    }
+    let nextStayMode = resolvedStayMode;
+    if (dayIntent.isExplicitNightStay && state.stayMode !== "night") {
+      nextUpdates.stayMode = "night";
+      nextStayMode = "night";
+    } else if (dayIntent.isStrongOneDay && state.stayMode !== "one_day") {
+      nextUpdates.stayMode = "one_day";
+      nextStayMode = "one_day";
+    }
+    if (Object.keys(nextUpdates).length > 0) {
+      await conversationService.updateSessionState(cleanSessionId, nextUpdates);
+    }
+    return {
+      oneDayPropSlug: effectivePropSlug,
+      oneDaySubPropSlug: effectiveSubPropSlug,
+      oneDayTargetDate: state.checkInDate || null,
+      resolvedStayMode: nextStayMode,
+    };
+  }
+
   async evaluateStaycationDiscount({
     cleanSessionId,
     cleanType,
@@ -1019,7 +1120,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       detailsBlock =
         `- Check-in Date: ${effectiveCheckIn || "Not specified"}\n` +
         `- Property: ${effectivePropDisplay}\n` +
-        `- Instruction: Explain clearly that the ₹500 weekday discount applies to *full-day (overnight) stays only*, not half-day stays.`;
+        `- Instruction: Explain clearly that the ₹500 weekday discount applies to *Night Stays (full overnight Mon–Thu stays) ONLY*, NOT 1-Day Stay (Daycation) or half-day stays.`;
     } else if (!effectiveCheckIn) {
       status = "PRESSURIZE_FOR_DATES_FIRST";
       stateUpdates.awaitingDateForDiscount = true;
@@ -1028,16 +1129,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
         `- Property: ${effectivePropDisplay}\n` +
         `- Instruction: Ask the customer to share their exact check-in and check-out dates first, since rates and any applicable offers depend strictly on the dates. Do NOT mention or promise any ₹500 discount before checking their dates.`;
     } else {
-      let dbOverrideDates = new Set();
-      try {
-        const { pool } = require("../db");
-        const overrideRes = await pool.query(
-          "SELECT DISTINCT TO_CHAR(override_date, 'YYYY-MM-DD') AS d FROM property_pricing WHERE override_date IS NOT NULL AND is_active = true"
-        );
-        dbOverrideDates = new Set(overrideRes.rows.map(r => r.d).filter(Boolean));
-      } catch (dbErr) {
-        console.warn("[ChatbotService] Prime date lookup failed (using static prime dates):", dbErr.message);
-      }
+      const dbOverrideDates = await dynamicDataService.getActiveOverrideDates();
 
       const nights = evaluateStayNights(effectiveCheckIn, effectiveCheckOut, dbOverrideDates);
       if (nights.length === 0) {

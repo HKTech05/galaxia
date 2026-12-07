@@ -87,7 +87,21 @@ Amara Farms uses a transparent **pure per-person pricing model** that is **ident
 
 ---
 
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **100% Pure Veg — Without Food** *(Pure Veg à la carte dining available at venue)*. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
+- **Per-Person Adult Rate (same as 1-night):** **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun)
+  - **Couple Room (min 2 adults billed, max 3 adults / 4 total):** **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
+  - **Family Room (min 4 adults billed, max 6 adults / 7 total):** **₹4,800** Mon–Thu | **₹7,200** Fri & Sun
+- **Extra Kid (5–12 yrs):** **₹800** (under 5 free; free kid slots apply if adults < room minimum).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
+
+---
+
 ## Related Notes & Navigation
+
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]]
+- [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]]
 
 - [[Overview & Location|Amara Farms Overview & Location]]
 - [[Couple Room|Couple Room (Couple Room 1 & 2)]]

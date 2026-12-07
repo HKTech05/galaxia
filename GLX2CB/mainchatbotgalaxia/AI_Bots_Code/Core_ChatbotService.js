@@ -153,7 +153,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     const textLower = textTrimmed.toLowerCase();
     
     if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1") {
-      const stayKeywords = ["stay", "resort", "hotel", "cottage", "villa", "karjat", "amstel", "ambrose", "amara", "amara farms", "amaracouple", "amarafamily", "paraiso", "heavenly", "mount view", "hill view"];
+      const stayKeywords = ["stay", "resort", "hotel", "cottage", "villa", "karjat", "amstel", "ambrose", "amara", "amara farms", "amaracouple", "amarafamily", "daycation", "day stay", "1 day stay", "day picnic", "day trip", "paraiso", "heavenly", "mount view", "hill view"];
       for (const kw of stayKeywords) {
         if (textLower.includes(kw)) {
           const refusalMsg = "I am the Digital Diaries Assistant and only handle Wadala movie screening bookings. For staycation bookings, please contact our staycation department.";
@@ -243,6 +243,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       allowedCategories = ["Digital Diaries", "General"];
     } else if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
       allowedCategories = [
+        "Staycation/1-Day Stay",
         "Staycation/Amstel Nest",
         "Staycation/Amara Farms",
         "Staycation/Hill View",
@@ -255,6 +256,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
       ];
     } else {
       allowedCategories = [
+        "Staycation/1-Day Stay",
         "Staycation/Amstel Nest",
         "Staycation/Amara Farms",
         "Staycation/Hill View",

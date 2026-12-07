@@ -1,6 +1,326 @@
 const { pool } = require("../db");
 
+const STATIC_PRIME_MONTH_DAYS = new Set(["08-14", "08-15", "10-02", "10-03", "12-25", "12-31", "01-01"]);
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 class DynamicDataService {
+  /**
+   * UTC-safe check whether a YYYY-MM-DD date is a static festive/prime date or active DB override date.
+   */
+  isPrimeOrFestiveDate(dateStr, dbOverrideDates = null) {
+    if (!dateStr) return false;
+    if (dbOverrideDates && dbOverrideDates.has(dateStr)) return true;
+    const mmdd = String(dateStr).slice(5, 10);
+    if (STATIC_PRIME_MONTH_DAYS.has(mmdd)) return true;
+    if (dateStr >= "2026-11-06" && dateStr <= "2026-11-14") return true;
+    return false;
+  }
+
+  /**
+   * Query active DB override dates from property_pricing.
+   * When targetDate is provided, returns matching property/sub-property rows for that date;
+   * otherwise returns a Set of all distinct YYYY-MM-DD override dates.
+   */
+  async getActiveOverrideDates(targetDate = null) {
+    try {
+      if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        const res = await pool.query(
+          `SELECT p.slug AS property_slug, sp.slug AS sub_property_slug,
+                  TO_CHAR(pp.override_date, 'YYYY-MM-DD') AS override_ymd
+           FROM property_pricing pp
+           JOIN properties p ON pp.property_id = p.id
+           LEFT JOIN sub_properties sp ON pp.sub_property_id = sp.id
+           WHERE pp.override_date IS NOT NULL
+             AND pp.is_active = true
+             AND p.is_active = true
+             AND TO_CHAR(pp.override_date, 'YYYY-MM-DD') = $1`,
+          [targetDate]
+        );
+        return res.rows || [];
+      }
+
+      const res = await pool.query(
+        "SELECT DISTINCT TO_CHAR(override_date, 'YYYY-MM-DD') AS d FROM property_pricing WHERE override_date IS NOT NULL AND is_active = true"
+      );
+      return new Set((res.rows || []).map(r => r.d).filter(Boolean));
+    } catch (err) {
+      console.warn("[DynamicDataService] Override date lookup failed:", err.message);
+      return targetDate ? [] : new Set();
+    }
+  }
+
+  /**
+   * Fetch active base (non-override) 1-night rates for same-as-1-night 1-Day Stay properties.
+   */
+  async getLiveOneDaySyncedBaseRates() {
+    const defaults = {
+      bamboosa: { weekday: 10500, weekend: 11500, extraAdult: 2000, kids: 1000 },
+      "heavenly-villa": { weekday: 3950, weekend: 4950, extraAdult: 800, kids: 500 },
+      "mount-view": { weekday: 3000, weekend: 4000, extraAdult: 800, kids: 500 },
+      "hill-view": { weekday: 2000, weekend: 3000, extraAdult: 600, kids: 400 },
+      "amara-farms": {
+        coupleWd: 2400, coupleWk: 3600,
+        familyWd: 4800, familyWk: 7200,
+        adultWd: 1200, adultWk: 1800,
+        kids: 800,
+      },
+    };
+
+    try {
+      const res = await pool.query(
+        `SELECT p.slug AS prop, sp.slug AS sub, pp.day_type, pp.base_price, pp.extra_adult_price, pp.kids_price
+         FROM property_pricing pp
+         JOIN properties p ON pp.property_id = p.id
+         LEFT JOIN sub_properties sp ON pp.sub_property_id = sp.id
+         WHERE pp.override_date IS NULL
+           AND pp.is_active = true
+           AND p.is_active = true
+           AND pp.day_type IN ('weekday', 'weekend')
+           AND (
+             p.slug IN ('heavenly-villa', 'mount-view', 'hill-view', 'amara-farms')
+             OR sp.slug = 'bamboosa'
+           )`
+      );
+
+      for (const row of res.rows || []) {
+        const base = Number(row.base_price);
+        const extra = Number(row.extra_adult_price);
+        const kids = Number(row.kids_price);
+        const isWk = row.day_type === "weekend";
+
+        if (row.sub === "bamboosa") {
+          if (base > 0) defaults.bamboosa[isWk ? "weekend" : "weekday"] = base;
+          if (extra > 0) defaults.bamboosa.extraAdult = extra;
+          if (kids > 0) defaults.bamboosa.kids = kids;
+        } else if (defaults[row.prop] && row.prop !== "amara-farms") {
+          if (base > 0) defaults[row.prop][isWk ? "weekend" : "weekday"] = base;
+          if (extra > 0) defaults[row.prop].extraAdult = extra;
+          if (kids > 0) defaults[row.prop].kids = kids;
+        } else if (row.prop === "amara-farms") {
+          if (row.sub === "amaracouple" && base > 0) {
+            defaults["amara-farms"][isWk ? "coupleWk" : "coupleWd"] = base;
+          } else if (row.sub === "amarafamily" && base > 0) {
+            defaults["amara-farms"][isWk ? "familyWk" : "familyWd"] = base;
+          }
+          if (extra > 0) {
+            defaults["amara-farms"][isWk ? "adultWk" : "adultWd"] = extra;
+          }
+          if (kids > 0) {
+            defaults["amara-farms"].kids = kids;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[DynamicDataService] Live 1-day synced rate lookup failed (using defaults):", err.message);
+    }
+
+    return defaults;
+  }
+
+  /**
+   * Build authoritative 1-Day Stay (11:00 AM - 8:00 PM) eligibility and pricing context for AI replies.
+   */
+  async getOneDayStayContext(checkInDate = null, propSlug = null, subPropSlug = null) {
+    const cleanDate = checkInDate && /^\d{4}-\d{2}-\d{2}$/.test(String(checkInDate).trim())
+      ? String(checkInDate).trim()
+      : null;
+
+    let dayName = null;
+    let isSaturday = false;
+    let isWeekend = false;
+    let eligible = true;
+    let reason = cleanDate ? "ELIGIBLE" : "NO_DATE_GIVEN";
+    let overrideRows = [];
+
+    if (cleanDate) {
+      const [y, m, d] = cleanDate.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      const dow = dt.getUTCDay();
+      dayName = WEEKDAY_NAMES[dow];
+      isSaturday = dow === 6;
+      isWeekend = dow === 0 || dow === 5;
+      overrideRows = await this.getActiveOverrideDates(cleanDate);
+
+      if (isSaturday) {
+        eligible = false;
+        reason = "SATURDAY_BLOCKED";
+      } else {
+        const isStaticPrime = this.isPrimeOrFestiveDate(cleanDate);
+        let hasMatchingOverride = false;
+        if (propSlug) {
+          hasMatchingOverride = overrideRows.some(r =>
+            r.property_slug === propSlug &&
+            (!r.sub_property_slug || !subPropSlug || r.sub_property_slug === subPropSlug)
+          );
+          if (!hasMatchingOverride && propSlug === "ambrose" && !subPropSlug) {
+            const ambroseSubs = new Set(overrideRows.filter(r => r.property_slug === "ambrose" && r.sub_property_slug).map(r => r.sub_property_slug));
+            hasMatchingOverride = ["take-1", "alta", "santorini", "bamboosa", "cypress"].every(s => ambroseSubs.has(s));
+          }
+        } else {
+          hasMatchingOverride = overrideRows.length > 0;
+        }
+
+        if (isStaticPrime || hasMatchingOverride) {
+          eligible = false;
+          reason = "PRIME_OR_OVERRIDE_DATE";
+        }
+      }
+    }
+
+    const baseCtx = {
+      timings: "11:00 AM check-in to 8:00 PM check-out (same date; 1 single day only)",
+      nightStayComparison: "Night Stay is 1:00 PM check-in to 10:00 AM next day",
+      weekday500DiscountEligible: false,
+      weekday500DiscountRule: "Rs 500 Mon-Thu weekday discount applies ONLY to Night Stays (full overnight stays), NOT 1-Day Stay.",
+      date: cleanDate,
+      dayName,
+      dayBucket: !cleanDate ? "Both Mon-Thu and Fri & Sun" : (isSaturday ? "Saturday (Blocked for 1-Day Stay)" : (isWeekend ? "Fri & Sun (Weekend)" : "Mon-Thu (Weekday)")),
+      eligible,
+      reason,
+      taxesAndPayment: "Excl. 5% GST (final total rounded to nearest Rs 10). 80% advance online + 20% balance + refundable security deposit at check-in.",
+      addOns: "Celebration Add-on: Rs 2,000 across properties | Mud Bath (Ambrose & Amstel Nest ONLY, NOT Amara Farms): Rs 1,500 (1p) / Rs 2,000 (2p) for 1 hour",
+    };
+
+    if (!eligible) {
+      return {
+        ...baseCtx,
+        instruction: reason === "SATURDAY_BLOCKED"
+          ? `1-Day Stay is STRICTLY NOT AVAILABLE on Saturdays (${cleanDate}). Do NOT quote 1-Day Stay rates for Saturday — offer Night Stay (1:00 PM - 10:00 AM next day) or another Mon-Fri/Sun date.`
+          : `1-Day Stay is STRICTLY NOT AVAILABLE on prime / price-overridden dates (${cleanDate}). Do NOT guarantee 1-Day Stay for this date — offer Night Stay instead or ask guest to check another non-prime Mon-Fri/Sun date.`,
+      };
+    }
+
+    const live = await this.getLiveOneDaySyncedBaseRates();
+    const pickDayRate = (wd, wk) => (cleanDate ? (isWeekend ? wk : wd) : { monThu: wd, friSun: wk });
+
+    const allCatalog = {
+      "amstel-nest": {
+        propertyName: "Amstel Nest",
+        foodChoice: "Yes — With Food (ONLY Lunch [Veg]: Regular or Jain, fixed chef menu, NO dinner/breakfast) [default] OR Without Food",
+        petsAllowed: false,
+        petsNote: "Pets are STRICTLY NOT allowed at Amstel Nest (suggest Ambrose, La Paraiso, Mount View, Hill View at Rs 600/pet, or Amara Farms at Rs 500/pet)",
+        securityDeposit: "Rs 2,000",
+        bookingUrls: {
+          standard: "https://www.galaxiaresorts.com/staycation/amstel-nest/standard-cottage/book",
+          family: "https://www.galaxiaresorts.com/staycation/amstel-nest/family-cottage/book",
+        },
+        units: {
+          "standard-cottage": {
+            baseGuests: "2 adults",
+            withFoodBase: pickDayRate(4000, 5000),
+            withoutFoodBase: pickDayRate(3000, 4000),
+            extraAdult: { withFood: 1500, withoutFood: 1200 },
+            extraKid5to12: 500,
+          },
+          "family-cottage": {
+            baseGuests: "4 adults",
+            withFoodBase: pickDayRate(8000, 9000),
+            withoutFoodBase: pickDayRate(6000, 7000),
+            extraAdult: { withFood: 1500, withoutFood: 1200 },
+            extraKid5to12: 500,
+          },
+        },
+      },
+      ambrose: {
+        propertyName: "Ambrose Villas",
+        petsNote: "Pets allowed — Rs 600 per pet (up to 2 pets online)",
+        securityDeposit: "Rs 3,000",
+        villas2AdultBase: {
+          applicableVillas: ["take-1", "alta", "santorini", "cypress"],
+          baseGuestsRule: "IMPORTANT: Always 2 adults base on BOTH Mon-Thu and Fri & Sun (do NOT use Night Stay 4-adult Fri/Sun base)",
+          foodChoice: "Yes — With Food (ONLY Lunch [Veg]: Regular or Jain, fixed chef menu, NO dinner/breakfast) [default] OR Without Food",
+          withFoodBase: pickDayRate(4500, 5500),
+          withoutFoodBase: pickDayRate(3500, 4500),
+          extraAdult: { withFood: 1500, withoutFood: 1200 },
+          extraKid5to12: 500,
+          fourAdultsReference: cleanDate
+            ? (isWeekend ? { withFood: 8500, withoutFood: 6900 } : { withFood: 7500, withoutFood: 5900 })
+            : { monThu: { withFood: 7500, withoutFood: 5900 }, friSun: { withFood: 8500, withoutFood: 6900 } },
+        },
+        bamboosa: {
+          foodRule: "ONE PRICE ONLY — Lunch (Veg) included ONLY. NO Without Food option or discount, even inside a multi-villa cart.",
+          baseGuests: "4 adults",
+          baseRate: pickDayRate(live.bamboosa.weekday, live.bamboosa.weekend),
+          extraAdult: live.bamboosa.extraAdult,
+          extraKid5to12: live.bamboosa.kids,
+          bookingUrl: "https://www.galaxiaresorts.com/staycation/ambrose/bamboosa/book",
+        },
+      },
+      "la-paraiso": {
+        propertyName: "La Paraiso",
+        foodRule: "Without Food ONLY (no With Food option)",
+        baseGuestsRule: "IMPORTANT: Always 2 adults base on BOTH Mon-Thu and Fri & Sun (Night Stay's 4p weekend base & Mon-Thu Rs 6,500 4p package do NOT apply)",
+        baseRate: pickDayRate(4000, 5500),
+        extraAdult: 1000,
+        extraKid5to12: 500,
+        petsNote: "Pets allowed — Rs 600 per pet",
+        securityDeposit: "Rs 3,000",
+        bookingUrl: "https://www.galaxiaresorts.com/staycation/la-paraiso/book",
+      },
+      "heavenly-villa": {
+        propertyName: "Heavenly Villa",
+        foodRule: "Without Food ONLY (no With Food option)",
+        baseGuests: "2 adults",
+        baseRate: pickDayRate(live["heavenly-villa"].weekday, live["heavenly-villa"].weekend),
+        extraAdult: live["heavenly-villa"].extraAdult,
+        extraKid5to12: live["heavenly-villa"].kids,
+        petsAllowed: false,
+        petsNote: "Pets strictly NOT allowed online",
+        securityDeposit: "Rs 3,000",
+        bookingUrl: "https://www.galaxiaresorts.com/staycation/heavenly-villa/book",
+      },
+      "mount-view": {
+        propertyName: "Mount View",
+        foodRule: "Without Food ONLY (no With Food option)",
+        baseGuests: "2 adults",
+        baseRate: pickDayRate(live["mount-view"].weekday, live["mount-view"].weekend),
+        extraAdult: live["mount-view"].extraAdult,
+        extraKid5to12: live["mount-view"].kids,
+        petsNote: "Pets allowed — Rs 600 per pet",
+        securityDeposit: "Rs 3,000",
+        bookingUrl: "https://www.galaxiaresorts.com/staycation/mount-view/book",
+      },
+      "hill-view": {
+        propertyName: "Hill View",
+        foodRule: "Without Food ONLY (no With Food option)",
+        baseGuests: "2 adults",
+        baseRate: pickDayRate(live["hill-view"].weekday, live["hill-view"].weekend),
+        extraAdult: live["hill-view"].extraAdult,
+        extraKid5to12: live["hill-view"].kids,
+        petsNote: "Pets allowed — Rs 600 per pet",
+        securityDeposit: "Rs 2,000",
+        bookingUrl: "https://www.galaxiaresorts.com/staycation/hill-view/book",
+      },
+      "amara-farms": {
+        propertyName: "Amara Farms",
+        foodRule: "100% Pure Veg property — ALL rates WITHOUT food (Pure Veg a la carte dining available at venue)",
+        perAdultRate: pickDayRate(live["amara-farms"].adultWd, live["amara-farms"].adultWk),
+        coupleRoomMinBase2Adults: pickDayRate(live["amara-farms"].coupleWd, live["amara-farms"].coupleWk),
+        familyRoomMinBase4Adults: pickDayRate(live["amara-farms"].familyWd, live["amara-farms"].familyWk),
+        extraKid5to12: live["amara-farms"].kids,
+        unusedSlotNote: "Free kid slots if adults < room minimum (Couple min 2 / max 3A, 4 total; Family min 4 / max 6A, 7 total)",
+        petsNote: "Pets allowed — Rs 500 per pet (flat per trip)",
+        securityDeposit: "Rs 2,000 per room",
+        bookingUrls: {
+          couple: "https://www.galaxiaresorts.com/staycation/amara-farms/amaracouple/book",
+          family: "https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily/book",
+          mixedCart: "https://www.galaxiaresorts.com/staycation/ambrose/book-multi",
+        },
+      },
+    };
+
+    const selectedRates = propSlug && allCatalog[propSlug]
+      ? { [propSlug]: allCatalog[propSlug] }
+      : allCatalog;
+
+    return {
+      ...baseCtx,
+      unusedSlotsRule: "Kids under 5 stay free. Unused adult base slots cover accompanying kids (5-12 yrs) BEFORE per-kid charges apply.",
+      websiteBookingNote: "On Step 1 of the booking page (or /staycation/ambrose/book-multi for cart), switch the pill toggle from 'Night Stay' to '1 Day Stay', pick a Mon-Fri or Sun date (Saturdays & prime dates are disabled), and choose With Food / Without Food when shown.",
+      rates: selectedRates,
+    };
+  }
+
   /**
    * Helper to calculate per-night accurate availability for a property / sub-property
    */

@@ -46,8 +46,17 @@ Booking is non refundable / non transferable.
 
 Instagram: https://instagram.com/la_paraiso001
 
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet**.
+- **Base Guests:** **2 Adults** on **BOTH Mon–Thu and Fri & Sun** *(Night Stay's Fri/Sun 4-person base & Mon–Thu 4-person ₹6,500 package do NOT apply)*.
+- **Mon–Thu (2 Adults):** **₹4,000** | **Fri & Sun (2 Adults):** **₹5,500**
+- **Extra Adult:** **₹1,000** | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused base slots cover kids first).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
+
 ---
 ## Related Notes & Navigation
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]]
+- [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]]
 - [[Amenities|La Paraiso Amenities & Private Pool]]
 - [[Food|La Paraiso Food Policy]]
 - [[Policies|La Paraiso Villa Policies]]

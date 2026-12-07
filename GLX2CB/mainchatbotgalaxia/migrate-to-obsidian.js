@@ -188,6 +188,14 @@ Amstel Nest features 13 Standard Cottages and 1 Family Cottage with private indo
 ### Extra Charges
 - **Extra Person:** ₹2,000 (Meals included)
 - **Child (5-12 yrs):** ₹1,000 (Meals included)
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Pets strictly **NOT allowed** online; Security Deposit **₹2,000**.
+- **Meals:** Choice of **With Food (Only Lunch [Veg] included — Regular/Jain fixed chef menu; NO Dinner or Breakfast)** or **Without Food**.
+- **Standard Cottage (Base 2 Adults):** Mon–Thu **₹4,000** (With Lunch) / **₹3,000** (Without Food) | Fri & Sun **₹5,000** (With Lunch) / **₹4,000** (Without Food)
+- **Family Cottage (Base 4 Adults):** Mon–Thu **₹8,000** (With Lunch) / **₹6,000** (Without Food) | Fri & Sun **₹9,000** (With Lunch) / **₹7,000** (Without Food)
+- **Extra Adult:** **₹1,500** (With Food) / **₹1,200** (Without Food) | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused adult base slots cover kids first).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/Amstel Nest/Amenities.md`, `
@@ -223,6 +231,7 @@ writeFile(`${stayPath}/Amstel Nest/Policies.md`, `
 - **Booking:** Non-refundable and non-transferable.
 - **Location:** https://maps.app.goo.gl/RuZGUE9qZTcz7w3S7
 - **Travel Info:** Auto/cab available from Karjat station for ₹400-500. Travel time is 30-40 minutes.
+- **1-Day Stay (Daycation — 11:00 AM to 8:00 PM):** Same-day stay available on **Mon–Thu** and **Fri & Sun** (strictly **NO Saturdays** and **NO prime/price-overridden dates**). Choice of **With Food (Only Lunch [Veg] included — Regular Veg or Jain Veg fixed chef menu; NO Dinner or Breakfast)** or **Without Food**: Standard Cottage (2p) **₹4,000/₹3,000** Mon–Thu, **₹5,000/₹4,000** Fri & Sun; Family Cottage (4p) **₹8,000/₹6,000** Mon–Thu, **₹9,000/₹7,000** Fri & Sun; Extra Adult **₹1,500/₹1,200**, Extra Kid (5–12 yrs) **₹500** (excl. 5% GST; ₹2,000 security deposit; pets strictly NOT allowed; ₹500 Mon–Thu weekday discount excluded). See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]].
 `);
 
 writeFile(`${stayPath}/Amstel Nest/FAQ.md`, `
@@ -236,6 +245,9 @@ No, Amstel Nest is a strict vegetarian-only property. Jain food can be served on
 
 ### What are the check-in and check-out timings?
 Check-in is at 1:00 PM and check-out is at 10:00 AM.
+
+### Is day picnic / 1-Day Stay (daycation) available?
+Yes! Amstel Nest offers a **1-Day Stay (11:00 AM check-in to 8:00 PM check-out on the same date)** on **Mon–Thu** and **Fri & Sun** (strictly **NO Saturdays** and **NO prime/price-overridden dates**). Choice of **With Food (Only Lunch [Veg] included — Regular Veg or Jain Veg fixed chef menu; NO Dinner or Breakfast)** or **Without Food**: Standard Cottage (2p) **₹4,000/₹3,000** Mon–Thu, **₹5,000/₹4,000** Fri & Sun; Family Cottage (4p) **₹8,000/₹6,000** Mon–Thu, **₹9,000/₹7,000** Fri & Sun; Extra Adult **₹1,500/₹1,200**, Extra Kid (5–12 yrs) **₹500** (excl. 5% GST; ₹500 Mon–Thu weekday discount excluded). See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview & Eligibility]], [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]], and [[../1-Day Stay/Guardrails & FAQ|1-Day Stay Guardrails & FAQ]].
 `);
 
 
@@ -251,6 +263,12 @@ Hill View is a budget-friendly Mountain View Apartment.
 - **Prime Dates:** ₹3,000 (or ₹4,450)
 - **Extra Adult:** ₹600 (or ₹800) per person
 - **Child (5-12 yrs):** ₹400 per child
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000**; Pets **₹600/pet**.
+- **Base (2 Adults, same as live 1-night rate):** **₹2,000** Mon–Thu | **₹3,000** Fri & Sun (or live DB 1-night rate).
+- **Extra Adult:** **₹600** | **Extra Kid (5–12 yrs):** **₹400** (under 5 free).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/Hill View/Amenities.md`, `
@@ -304,6 +322,12 @@ Mount View is a mountain apartment featuring a private 4-seater bathtub in the b
 - **Special Dates (31 Dec):** ₹10,000
 - **Extra Adult:** ₹800 per person (₹2,500 on 31 Dec)
 - **Child (5-12 yrs):** ₹500 per child
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet**.
+- **Base (2 Adults, same as live 1-night rate):** **₹3,000** Mon–Thu | **₹4,000** Fri & Sun (or live DB 1-night rate).
+- **Extra Adult:** **₹800** | **Extra Kid (5–12 yrs):** **₹500** (under 5 free).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/Mount View/Amenities.md`, `
@@ -355,6 +379,12 @@ Heavenly Villa is a private indoor swimming pool villa.
 - **Fri–Sun & Public Holidays:** ₹4,950 for 2 persons
 - **Extra Adult:** ₹800 per person
 - **Child (5-12 yrs):** ₹500 per child
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets strictly **NOT allowed** online.
+- **Base (2 Adults, same as 1-night base):** **₹3,950** Mon–Thu | **₹4,950** Fri & Sun (or live DB 1-night rate).
+- **Extra Adult:** **₹800** | **Extra Kid (5–12 yrs):** **₹500** (under 5 free).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/Heavenly Villa/Amenities.md`, `
@@ -407,6 +437,13 @@ La Paraiso is a premium private pool villa.
 - **Saturday / Prime Dates:** ₹8,500 (up to 4 persons)
 - **Extra Person:** ₹1,200 per person
 - **Child (5-12 yrs):** ₹800 per child
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet**.
+- **Base Guests:** **2 Adults** on **BOTH Mon–Thu and Fri & Sun** (Night Stay's Fri/Sun 4-person base & Mon–Thu 4-person ₹6,500 package do NOT apply).
+- **Mon–Thu (2 Adults):** **₹4,000** | **Fri & Sun (2 Adults):** **₹5,500**
+- **Extra Adult:** **₹1,000** | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused base slots cover kids first).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/La Paraiso/Amenities.md`, `
@@ -484,6 +521,19 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 ## Cypress Rates (Machan Theme)
 - **Mon–Thu:** ₹5,500 (2 persons with meals)
 - **Fri–Sun:** ₹6,500 (2 persons with meals)
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet** (up to 2 online).
+- **Take-1, Alta, Santorini & Cypress (2-Adult Base on BOTH Mon–Thu and Fri & Sun):**
+  - Choice of **With Food (Only Lunch [Veg] included — Regular/Jain fixed chef menu; NO Dinner or Breakfast)** or **Without Food**:
+  - **Mon–Thu (2 Adults):** **₹4,500** (With Lunch) / **₹3,500** (Without Food)
+  - **Fri & Sun (2 Adults):** **₹5,500** (With Lunch) / **₹4,500** (Without Food)
+  - **Extra Adult:** **₹1,500** (With Food) / **₹1,200** (Without Food) | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused base slots cover kids first)
+  - 4-Adult Quick Reference: Mon–Thu **₹7,500** (With Food) / **₹5,900** (Without Food) | Fri & Sun **₹8,500** (With Lunch) / **₹6,900** (Without Food)
+- **Bamboosa (Lunch [Veg] ONLY — NO Without Food option, even in multi-villa cart):**
+  - **Base (4 Adults):** Same as 1-Night Stay price (excl. Saturday) — **₹10,500** Mon–Thu | **₹11,500** Fri & Sun (or current live 1-night DB rate)
+  - **Extra Adult:** **₹2,000** | **Extra Kid (5–12 yrs):** **₹1,000** (under 5 free; unused base slots cover kids first)
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
 `);
 
 writeFile(`${stayPath}/Ambrose/Amenities.md`, `
@@ -617,7 +667,15 @@ Pure per-person rate identical across [[Couple Room]] and [[Family Room]]; no se
 - **GST & Rounding:** 5% GST on stay subtotal + pet charges (celebration add-on ₹2,000 flat; final booking total rounded to nearest ₹10).
 - **Payment & Deposit:** 80% payable online (Razorpay + server webhook) + 20% balance at venue on arrival. Security deposit ₹2,000 per room (₹4,000 for 2 rooms) collected at check-in, refunded at check-out.
 
-Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]]
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **100% Pure Veg — Without Food** (Pure Veg à la carte dining available at venue). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
+- **Per-Person Adult Rate (same as 1-night):** **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun)
+  - **Couple Room (min 2 adults billed, max 3 adults / 4 total):** **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
+  - **Family Room (min 4 adults billed, max 6 adults / 7 total):** **₹4,800** Mon–Thu | **₹7,200** Fri & Sun
+- **Extra Kid (5–12 yrs):** **₹800** (under 5 free; free kid slots apply if adults < room minimum).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
+
+Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Food|Food]] | [[Amara Farms/Policies|Policies]] | [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] | [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]]
 `);
 
 writeFile(`${stayPath}/Amara Farms/Amenities.md`, `
@@ -662,7 +720,112 @@ Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara F
 `);
 
 
-// 2.8 General Policies
+// 2.8 1-Day Stay (Daycation — 11:00 AM to 8:00 PM)
+writeFile(`${stayPath}/1-Day Stay/Overview & Eligibility.md`, `
+# 1-Day Stay (Daycation) — Overview, Timings & Eligibility
+
+**1-Day Stay** (also referred to as *Daycation* or *Day Picnic*) is Galaxia Staycation's same-day private stay option across all Karjat staycation properties, featuring a dedicated **11:00 AM to 8:00 PM** schedule on the same calendar date.
+
+## 1. Timings & Operational Turnover
+- **1-Day Stay Check-in / Check-out:** **11:00 AM check-in** to **8:00 PM check-out** on the **same date**.
+- **Comparison vs Night Stay (Default):** Standard Night Stay has a default **1:00 PM check-in** (*2:00 PM* at Ambrose, La Paraiso, Mount View, and Heavenly Villa) to **10:00 AM check-out next day**.
+- **Duration Scope:** **Single day only** — multi-day durations are not supported under 1-Day Stay.
+- **Operational Turnover:** There is a **1-hour turnover gap** from **10:00 AM** overnight check-out to **11:00 AM** 1-Day Stay check-in.
+- **Calendar Blocking:** When a 1-Day Stay is booked on a date, the **evening / night slot for that date stays blocked** on the calendar.
+
+## 2. Short-Stay & Day-Trip Phrasing Triggers
+- *day picnic*, *daycation*, *day trip*, *day visit*, *half-day*, *few hours*, *spending less time*, *morning-to-evening* / *subah-se-shaam*, *11 AM–8 PM*, *same-day return*, *not staying overnight*.
+
+## 3. Blocked Dates & Eligibility Rules (CRITICAL)
+1. **NO Saturdays (All Properties):** Saturdays are strictly blocked for 1-Day Stay at every property. Guests requesting a Saturday must book **Night Stay**.
+2. **NO Prime / Price-Overridden Dates:** Any date with an admin price override, festival, holiday, or NYE rate is **NOT available** for 1-Day Stay — only **Night Stay** is offered on those dates.
+3. **Day-Type Pricing Buckets:** Weekdays = **Mon–Thu** | Weekends = **Fri & Sun** (Saturdays blocked).
+
+## 4. Meal Selection Availability by Property
+- **Choice of With Food (Lunch [Veg] only) [default] OR Without Food:** [[../Amstel Nest/Pricing|Amstel Nest]] (Standard & Family Cottages) and [[../Ambrose/Pricing|Ambrose — Take-1, Alta, Santorini, Cypress]].
+- **Mandatory Lunch (Veg) only (NO Without Food option):** [[../Ambrose/Pricing|Ambrose — Bamboosa]] — single rate ONLY including Lunch (Veg) only (even inside a multi-villa cart alongside Without Food villas).
+- **Strictly Without Food (NO With Food package):** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], and [[../Amara Farms/Pricing|Amara Farms]] (100% Pure Veg property — all rates without food; Pure Veg à la carte dining available at venue — see [[../Amara Farms/Food|Amara Farms Food Policy]]).
+
+## 5. Website Booking Flow, Multi-Villa Cart & Confirmations
+- **Step 1 (Select Room):** On property/room pages (/staycation/[property]/book, /staycation/ambrose/[villa]/book, /staycation/amstel-nest/[cottage]/book, /staycation/amara-farms/[room]/book), toggle the pill from Night Stay (default) to 1 Day Stay, pick an eligible Mon–Fri/Sun date (Saturdays & prime dates disabled automatically), and choose With Food or Without Food where applicable.
+- **Multi-Villa Cart (/staycation/ambrose/book-multi):** Supports 1-Day Stay; toggling With Food / Without Food only adjusts eligible villas while Ambrose Bamboosa remains Lunch-included and Amara Farms remains Without Food.
+- **Confirmations (PDF Voucher, Email, WhatsApp Link & Customer Dashboard):** Display 11:00 AM check-in, 8:00 PM check-out (same date), 1 Day Stay, and Only Lunch Included (Veg) or Without Food.
+- **Payment, GST & Discount Rule:** 5% GST on stay/extra/pet charges, total rounded to nearest ₹10; 80% advance online + 20% balance + refundable security deposit at check-in. The ₹500 Weekday Mon–Thu discount applies ONLY to Night Stays, NEVER to 1-Day Stay.
+
+Related: [[Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]] | [[Guardrails & FAQ|1-Day Stay AI Guardrails & FAQ]] | [[../General/Payment Policy|Payment Policy]] | [[../General/Pet Policy|Pet Policy]] | [[../General/Resort Rules|Resort Rules]] | [[../General/Cancellation|Cancellation]] | [[../Staycation Index|Staycation Index]] | [[../../Welcome|Main Vault Index]]
+`);
+
+writeFile(`${stayPath}/1-Day Stay/Pricing & Meal Rules.md`, `
+# 1-Day Stay (Daycation) — Pricing Chart & Meal Rules
+
+All **1-Day Stay (11:00 AM check-in to 8:00 PM check-out, same date)** rates below **EXCLUDE 5% GST**. Final totals rounded to nearest **₹10**.
+
+## 1. Meal Rules (With Food vs Without Food)
+- **When Food is Included (With Food):** **ONLY Lunch (Veg) is included** (Regular Veg or Jain Veg — fixed chef menu, no customizations; NO Dinner, NO next-day Breakfast).
+- **With Food (Lunch only) [default] or Without Food Choice:** [[../Amstel Nest/Pricing|Amstel Nest]] (Standard & Family) and [[../Ambrose/Pricing|Ambrose — Take-1, Alta, Santorini, Cypress]].
+- **Mandatory Lunch (Veg) only (NO Without Food option):** [[../Ambrose/Pricing|Ambrose — Bamboosa]] (even inside a multi-villa cart alongside Without Food villas).
+- **Strictly Without Food:** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], [[../Amara Farms/Pricing|Amara Farms]] (100% Pure Veg; Pure Veg à la carte at venue).
+
+## 2. Complete 1-Day Stay Pricing Chart (Excl. 5% GST)
+- **Amstel Nest** (Pets strictly NOT allowed online; Security Deposit ₹2,000):
+  - Standard Cottage (base 2 adults): Mon–Thu **₹4,000** (With Lunch) / **₹3,000** (Without Food) | Fri & Sun **₹5,000** (With Lunch) / **₹4,000** (Without Food)
+  - Family Cottage (base 4 adults): Mon–Thu **₹8,000** (With Lunch) / **₹6,000** (Without Food) | Fri & Sun **₹9,000** (With Lunch) / **₹7,000** (Without Food)
+  - Extra Adult: **₹1,500** (With Food) / **₹1,200** (Without Food) | Extra Kid (5–12 yrs): **₹500** (under 5 free; unused adult base slots cover kids first)
+- **Ambrose — Take-1, Alta, Santorini, Cypress** (Pets ₹600/pet up to 2 online; Security Deposit ₹3,000):
+  - Base Guests: **2 adults** on BOTH Mon–Thu and Fri & Sun
+  - Mon–Thu: **₹4,500** (With Lunch) / **₹3,500** (Without Food) | Fri & Sun: **₹5,500** (With Lunch) / **₹4,500** (Without Food)
+  - Extra Adult: **₹1,500** (With Food) / **₹1,200** (Without Food) | Extra Kid (5–12 yrs): **₹500** (under 5 free; unused base slots cover kids first)
+  - Quick Reference (4 Adults): Mon–Thu **₹7,500** (With Food) / **₹5,900** (Without Food) | Fri & Sun **₹8,500** (With Lunch) / **₹6,900** (Without Food)
+- **Ambrose — Bamboosa** (Pets ₹600/pet; Security Deposit ₹3,000; Lunch [Veg] only — NO Without Food option):
+  - Base (4 adults): Same as 1-Night Stay price (excl. Saturday) — **₹10,500** Mon–Thu | **₹11,500** Fri & Sun (or current live 1-night DB rate)
+  - Extra Adult **₹2,000** | Extra Kid (5–12 yrs) **₹1,000**
+- **La Paraiso** (Without Food only; Pets ₹600/pet; Security Deposit ₹3,000):
+  - Base Guests: **2 adults** on BOTH Mon–Thu and Fri & Sun (Night Stay Fri/Sun 4p base & Mon–Thu 4p ₹6,500 package do NOT apply)
+  - Base (2 adults): **₹4,000** Mon–Thu | **₹5,500** Fri & Sun | Extra Adult **₹1,000** | Extra Kid (5–12 yrs) **₹500** (unused base slots cover kids first)
+- **Heavenly Villa** (Without Food only; Pets strictly NOT allowed online; Security Deposit ₹3,000):
+  - Base (2 adults, same as 1-night base): **₹3,950** Mon–Thu | **₹4,950** Fri & Sun (or live DB 1-night rate) | Extra Adult **₹800** | Extra Kid (5–12 yrs) **₹500**
+- **Mount View** (Without Food only; Pets ₹600/pet; Security Deposit ₹3,000):
+  - Base (2 adults, same as live 1-night rate): **₹3,000** Mon–Thu | **₹4,000** Fri & Sun | Extra Adult **₹800** | Extra Kid (5–12 yrs) **₹500**
+- **Hill View** (Without Food only; Pets ₹600/pet; Security Deposit ₹2,000):
+  - Base (2 adults, same as live 1-night rate): **₹2,000** Mon–Thu | **₹3,000** Fri & Sun | Extra Adult **₹600** | Extra Kid (5–12 yrs) **₹400**
+- **Amara Farms** (100% Pure Veg — Without Food; Pure Veg à la carte at venue; Security Deposit ₹2,000/room; Pets ₹500/pet flat per trip):
+  - Couple Room (min 2 adults billed, max 3 adults / 4 total): **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
+  - Family Room (min 4 adults billed, max 6 adults / 7 total): **₹4,800** Mon–Thu | **₹7,200** Fri & Sun
+  - Per-Person Adult Rate (same as 1-night): **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun) | Extra Kid (5–12 yrs) **₹800** (free kid slots if adults < room minimum)
+
+## 3. Taxes, Add-ons, Payment & Discount Exclusion
+- **5% GST** on stay/extra/pet charges, rounded to nearest **₹10**; **80% online advance + 20% balance + refundable security deposit** at check-in.
+- **Celebration Add-on:** **₹2,000** across properties; **Mud Bath** (Ambrose & Amstel Nest only, NOT Amara Farms): **₹1,500** (1 person) / **₹2,000** (2 people) for 1 hour.
+- **₹500 Weekday Mon–Thu Discount:** Applies ONLY to Night Stays (full overnight stays), NEVER to 1-Day Stay / daycation / half-day stays.
+
+Related: [[Overview & Eligibility|1-Day Stay Overview & Eligibility]] | [[Guardrails & FAQ|1-Day Stay AI Guardrails & FAQ]] | [[../General/Payment Policy|Payment Policy]] | [[../General/Pet Policy|Pet Policy]] | [[../Staycation Index|Staycation Index]]
+`);
+
+writeFile(`${stayPath}/1-Day Stay/Guardrails & FAQ.md`, `
+# 1-Day Stay (Daycation) — AI Guardrails & Guest FAQ
+
+## 1. Strict AI Guardrails (6 Non-Negotiable Rules)
+1. **NEVER quote Saturdays** for 1-Day Stay — direct Saturday guests to Night Stay only.
+2. **NEVER guarantee Prime / Overridden Dates** without a live website availability check (only Night Stay offered).
+3. **NEVER promise Dinner or Breakfast** on 1-Day Stay — when food is included, ONLY Lunch (Veg) is included (Regular Veg or Jain Veg fixed chef menu, no customizations).
+4. **NEVER offer Without Food discount on Ambrose Bamboosa OR With Food package on La Paraiso / Heavenly Villa / Mount View / Hill View / Amara Farms** (Bamboosa is Lunch-included only even in multi-villa cart; the 5 listed properties are strictly Without Food).
+5. **NEVER say pets are allowed at Amstel Nest or Heavenly Villa** (strictly NOT allowed online).
+6. **NEVER use Night Stay's 4-person Fri/Sun base rules for Take-1 / Alta / Santorini / Cypress or La Paraiso** (1-Day Stay base is always 2 adults; La Paraiso Mon–Thu 4p ₹6,500 package does not apply).
+
+> Conditional ₹500 Weekday Mon–Thu discount applies ONLY to full overnight Night Stays, NEVER to 1-Day Stay / daycation / half-day stays.
+
+## 2. Guest Q&A Snippets
+- **Timings:** 11:00 AM check-in to 8:00 PM check-out (same date); 1-hr turnover from 10:00 AM overnight check-out; evening night slot stays blocked.
+- **Eligible Days:** Mon–Thu (Weekdays) and Fri & Sun (Weekends). Saturdays and prime/price-overridden dates are blocked.
+- **Meals:** Only Lunch (Veg) included where With Food applies; Without Food properties offer no meal package (Amara Farms offers Pure Veg à la carte at venue).
+- **Pets:** Allowed at Ambrose, La Paraiso, Mount View, Hill View (₹600/pet up to 2 online) and Amara Farms (₹500/pet flat per trip); strictly NOT allowed online at Amstel Nest or Heavenly Villa.
+- **Booking & Confirmations:** Step 1 toggle pill from Night Stay to 1 Day Stay on property/room page or /staycation/ambrose/book-multi; PDF voucher, email, WhatsApp link & Customer Dashboard show 11:00 AM, 8:00 PM (same date), 1 Day Stay, and Only Lunch Included (Veg) or Without Food.
+
+Related: [[Overview & Eligibility|1-Day Stay Overview & Eligibility]] | [[Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]] | [[../General/Bot Operational Rules|Bot Operational Rules]] | [[../General/Pet Policy|Pet Policy]] | [[../General/Payment Policy|Payment Policy]] | [[../Amstel Nest/FAQ|Amstel Nest FAQ]] | [[../Amstel Nest/Policies|Amstel Nest Policies]] | [[../Staycation Index|Staycation Index]]
+`);
+
+
+// 2.9 General Policies
 const genPath = `${stayPath}/General`;
 
 writeFile(`${genPath}/Refund Policy.md`, `
@@ -689,6 +852,14 @@ writeFile(`${genPath}/Payment Policy.md`, `
 - **Taxes, Add-ons & Rounding (Amara Farms):** 5% GST applies on stay subtotal + pet charges (₹500/pet/trip); optional Celebration Add-on is ₹2,000 flat; final booking total is rounded to nearest ₹10.
 - **Mandatory ID Upload (Step 2):** Guests must upload a valid Government ID (e.g., Aadhaar Card, max 2 MB) during Step 2 of booking.
 - **Security Deposit:** A refundable security deposit is mandatory at check-in (₹2,000 for Hill View and Amstel Nest; ₹2,000 per room / ₹4,000 for 2 rooms at Amara Farms; ₹3,000 for Mount View, Heavenly Villa, La Paraiso, and Ambrose), refunded at check-out.
+
+## 1-Day Stay (11:00 AM – 8:00 PM) Billing, Add-ons & Discount Rules
+- **Payment Split & Deposit:** Same 80% online advance + 20% balance + refundable security deposit at check-in across all properties.
+- **GST & Rounding:** 5% GST on stay, extra guest, and pet charges; final total rounded to the nearest ₹10.
+- **Optional Add-ons:** Celebration Add-on ₹2,000 across properties; Mud Bath (Ambrose & Amstel Nest only, NOT Amara Farms) ₹1,500 (1 person) / ₹2,000 (2 people) for 1 hour.
+- **₹500 Weekday Discount Exclusion:** Conditional ₹500 Mon–Thu weekday discount applies ONLY to full overnight Night Stays, NEVER to 1-Day Stay / daycation / half-day stays.
+
+Related: [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview & Eligibility]] | [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]] | [[../1-Day Stay/Guardrails & FAQ|1-Day Stay Guardrails & FAQ]]
 `);
 
 writeFile(`${genPath}/Resort Rules.md`, `

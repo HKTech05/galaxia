@@ -56,8 +56,16 @@ Once the booking is done, it's non-refundable and non-transferable in any condit
 Instagram: https://www.instagram.com/heavenly_villa01?igsh=dXJmc3B5NHNoeXBt&utm_source=qr
 Google Maps: https://maps.app.goo.gl/Ja5bygsXrSRDrcNDA?g_st=ipc
 
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets strictly **NOT allowed** online.
+- **Base (2 Adults, same as 1-night base):** **₹3,950** Mon–Thu | **₹4,950** Fri & Sun *(or live DB 1-night rate)*.
+- **Extra Adult:** **₹800** | **Extra Kid (5–12 yrs):** **₹500** (under 5 free).
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
+
 ---
 ## Related Notes & Navigation
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]]
+- [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]]
 - [[Amenities|Heavenly Villa Indoor Pool & Amenities]]
 - [[Food|Heavenly Villa Food Options]]
 - [[Policies|Heavenly Villa Policies]]

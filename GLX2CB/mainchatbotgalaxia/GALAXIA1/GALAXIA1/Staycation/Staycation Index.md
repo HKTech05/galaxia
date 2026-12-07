@@ -50,6 +50,11 @@ Welcome to the central hub for all Karjat staycation properties.
 - [[Amara Farms/Food|Food & Dining Policy (100% Pure Veg À La Carte)]]
 - [[Amara Farms/Policies|Policies, Pet Fee, Security Deposit & Cancellation]]
 
+## 1-Day Stay (Daycation — 11:00 AM to 8:00 PM)
+- [[1-Day Stay/Overview & Eligibility|Overview, Timings, Eligibility & Booking Flow]]
+- [[1-Day Stay/Pricing & Meal Rules|Complete 1-Day Stay Pricing Chart & Meal Rules]]
+- [[1-Day Stay/Guardrails & FAQ|AI Guardrails & 1-Day Stay FAQ]]
+
 ## General Guidelines & Operational Policies
 - [[General/Bot Operational Rules|Bot Operational Rules & Script Guidelines]]
 - [[General/Pet Policy|Pet Policy Directory (Allowed vs Non-Allowed)]]

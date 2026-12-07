@@ -20,8 +20,12 @@
 - **Q: Is Jain food available?**
   - A: Yes, you can select the Jain food option while booking on the website. No need to call in advance. However, if your group has a mix of Jain and regular food preferences, please call +91 99877 34458 to confirm the split.
 
-- **Q: Is day picnic available?**
-  - A: Yes, day picnic is available. However, pricing remains the same as a regular 1-night stay. For special day-visit requirements, call +91 99877 34458 during office hours (10 AM to 8 PM).
+- **Q: Is day picnic / 1-Day Stay (daycation) available?**
+  - A: Yes! Amstel Nest offers a **1-Day Stay (11:00 AM check-in to 8:00 PM check-out on the same date)** on **Mon–Thu** and **Fri & Sun** (strictly **NO Saturdays** and **NO prime/price-overridden dates**). Guests can choose **With Food (Only Lunch [Veg] included — Regular Veg or Jain Veg fixed chef menu; NO Dinner or Breakfast)** or **Without Food**:
+    - **Standard Cottage (base 2 adults):** Mon–Thu **₹4,000** (With Lunch) / **₹3,000** (Without Food) | Fri & Sun **₹5,000** (With Lunch) / **₹4,000** (Without Food)
+    - **Family Cottage (base 4 adults):** Mon–Thu **₹8,000** (With Lunch) / **₹6,000** (Without Food) | Fri & Sun **₹9,000** (With Lunch) / **₹7,000** (Without Food)
+    - **Extra Adult:** **₹1,500** (With Food) / **₹1,200** (Without Food) | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused adult base slots cover kids first). All rates excl. 5% GST. Note: the ₹500 Mon–Thu weekday discount does not apply to 1-Day Stay.
+  - See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview & Eligibility]], [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]], and [[../1-Day Stay/Guardrails & FAQ|1-Day Stay Guardrails & FAQ]]. For special inquiries, call +91 99877 34458 during office hours (10 AM to 8 PM).
 
 - **Q: What are the office hours?**
   - A: Office hours are 10:00 AM to 8:00 PM. Phone calls will only be answered during these hours.

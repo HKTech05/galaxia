@@ -291,9 +291,17 @@ class KnowledgeService {
       if (!queryTerms.includes("cctv")) queryTerms.push("cctv");
     }
 
-    const propertyTerms = ["amstel", "ambrose", "amara", "amaracouple", "amarafamily", "anand", "kothimbe", "farmhouse", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
-    const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils", "badminton", "volleyball", "cricket", "rain", "lawn", "inverter"];
-    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "meal", "breakfast", "lunch", "dinner", "cctv", "privacy", "camera"];
+    // Expand synonyms for 1-Day Stay / daycation / day-trip / short stay queries
+    const oneDaySynonyms = ["daycation", "picnic", "daytrip", "day-trip", "daystay", "day-stay", "half-day", "halfday", "morning", "evening", "overnight", "trip", "hours", "lunch", "same-day"];
+    if (queryTerms.some(t => oneDaySynonyms.includes(t))) {
+      for (const kw of ["1-day", "daycation", "lunch"]) {
+        if (!queryTerms.includes(kw)) queryTerms.push(kw);
+      }
+    }
+
+    const propertyTerms = ["amstel", "ambrose", "amara", "amaracouple", "amarafamily", "anand", "kothimbe", "farmhouse", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "bamboosa", "cypress", "1-day", "daycation", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
+    const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils", "badminton", "volleyball", "cricket", "rain", "lawn", "inverter", "mud bath"];
+    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "meal", "breakfast", "lunch", "dinner", "1-day", "daycation", "without food", "with food", "saturday", "override", "cctv", "privacy", "camera"];
 
     const avgdl = 150;
     const k1 = 1.2;

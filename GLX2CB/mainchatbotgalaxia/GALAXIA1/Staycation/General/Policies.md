@@ -21,3 +21,21 @@
   - Weekdays (Mon-Thu): Allowed with ₹1,000 transfer fee, valid 1 month for weekdays only.
 - **Electricity & Power:** Generator backup on site for occasional local power interruptions.
 - **Caretaker Contact:** Ranjit (+91 73556 30009) for Ambrose & Amstel Nest.
+
+---
+
+## 1-Day Stay (Daycation — 11:00 AM to 8:00 PM) Policies
+
+- **Timings & Turnover:** Same-day **11:00 AM check-in to 8:00 PM check-out** (single day only). Allows a 1-hour turnover after the 10:00 AM overnight check-out; the evening night slot on that date stays blocked on the calendar.
+- **Blocked Dates:** Strictly **NO Saturdays** and **NO prime / price-overridden dates** (festivals, holidays, NYE) at any property — Night Stay only on those dates.
+- **Meal Rules:** When `With Food` is included, **ONLY Lunch (Veg) is included** (Regular Veg or Jain Veg — fixed chef menu, no customizations; NO Dinner, NO next-day Breakfast). *Amstel Nest* and *Ambrose Take-1/Alta/Santorini/Cypress* allow choosing `With Food` or `Without Food`; *Ambrose Bamboosa* is mandatory Lunch (Veg) only; *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*, and *Amara Farms* are strictly `Without Food` (*Amara Farms* offers Pure Veg à la carte at venue).
+- **Payment, Taxes & Discount Rule:** **80% online advance + 20% balance + refundable security deposit** at check-in; **5% GST** + nearest **₹10** rounding. The ₹500 Mon–Thu weekday discount applies ONLY to full overnight Night Stays, never to 1-Day Stay.
+
+---
+## Related Notes & Navigation
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview & Eligibility]]
+- [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]]
+- [[../1-Day Stay/Guardrails & FAQ|1-Day Stay Guardrails & FAQ]]
+- [[Pet Policy|General Pet Policy]]
+- [[Payment Policy|Staycation Payment Policy]]
+- [[../Staycation Index|Staycation Index]]

@@ -12,8 +12,16 @@ Pets (dogs, cats, etc.) are allowed at select properties subject to rules and ch
 - [[Amstel Nest/Pricing|Amstel Nest]]: **STRICTLY NOT ALLOWED**
 - [[Heavenly Villa/Pricing|Heavenly Villa]]: **STRICTLY NOT ALLOWED**
 
+## 1-Day Stay (11:00 AM – 8:00 PM) Pet Rules
+- **Ambrose Villas, La Paraiso, Mount View & Hill View:** **ALLOWED** on 1-Day Stay at **₹600/pet** (up to 2 pets online).
+- **Amara Farms:** **ALLOWED** on 1-Day Stay at **₹500/pet flat per trip** (subject to 5% GST; up to 2/room online).
+- **Amstel Nest & Heavenly Villa:** Strictly **NOT allowed** online (including on 1-Day Stay).
+
 ---
 ## Related Notes & Navigation
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview & Eligibility]]
+- [[../1-Day Stay/Pricing & Meal Rules|1-Day Stay Pricing & Meal Rules]]
+- [[../1-Day Stay/Guardrails & FAQ|1-Day Stay Guardrails & FAQ]]
 - [[Bot Operational Rules|Bot Operational Rules for Pet Disclaimers]]
 - [[Resort Rules|General Resort Rules]]
 - [[../Amara Farms/Policies|Amara Farms Policies & Pet Rules]]

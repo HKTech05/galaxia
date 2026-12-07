@@ -79,7 +79,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
 ## 2. Staycation Weekday Discount Rule (Staycation ONLY - CONDITIONAL RULE)
 - **Scope**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — **NEVER Digital Diaries**.
 - **Eligibility**:
-  - Applies ONLY to **full-day / overnight stays** (explicitly does **NOT** apply to half-day stays).
+  - Applies ONLY to **Night Stays / full overnight stays** (explicitly does **NOT** apply to **1-Day Stay [Daycation] / half-day stays**).
   - Applies ONLY on **Monday to Thursday (Mon–Thu)** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
   - **CRITICAL CONDITION**: Never mention or offer this discount proactively unless the customer explicitly asks for a discount **2 or more times**.
 - **Strict 2nd-Ask Escalation Flow**:
@@ -88,7 +88,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
   3. **2nd+ Discount Ask WITH Non-Prime Mon–Thu Full-Day Stay**: Grant a **flat ₹500 weekday discount** ONLY by giving them the booking phone number to call and avail during office hours (**10 AM to 8 PM**):
      - **Amstel Nest** (or Amstel Nest specific inquiry): **+91 99877 34458** (`tel:+919987734458`)
      - **All Other Staycation Properties** / general Staycation inquiry without Amstel Nest selected: **+91 81695 19564** (`tel:+918169519564`)
-  4. **2nd+ Discount Ask for Fri–Sun, Prime/Festive Dates, or Half-Day Stays**: The ₹500 discount does NOT apply; politely inform the guest that listed rates are final for those dates/stay type.
+  4. **2nd+ Discount Ask for Fri–Sun, Prime/Festive Dates, or 1-Day Stay / Half-Day Stays**: The ₹500 discount does NOT apply; politely inform the guest that listed rates are final for those dates/stay type.
 
 ---
 
@@ -309,6 +309,24 @@ This document outlines the strict business logic, booking protocols, occupancy r
    - **Security Deposit & ID**: **₹2,000 per room** (`₹4,000` for 2 rooms) refunded at check-out. Valid Gov ID (e.g., Aadhaar max 2 MB) mandatory during Step 2.
    - **Cancellation**: Standard cancellation (21+ days 10%, 11–20 days 50%, <10 days / peak/festive non-refundable).
    - **Booking & Multi-Room Cart**: Direct Couple `/staycation/amara-farms/amaracouple` (`/book`), Direct Family `/staycation/amara-farms/amarafamily` (`/book`), Mixed Couple + Family Cart `/staycation/ambrose/book-multi`; coupons & quotations supported (never expose internal coupon codes).
+
+---
+
+## 6E. 1-Day Stay (Daycation) Rules (11:00 AM – 8:00 PM Same Day)
+See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day Stay/Pricing & Meal Rules|Complete 1-Day Stay Pricing Chart]], and [[../1-Day Stay/Guardrails & FAQ|AI Guardrails & FAQ]].
+1. **Timings & Turnover**: **11:00 AM check-in to 8:00 PM check-out (same date)** vs Night Stay **1:00 PM – 10:00 AM next day**. Single day only (1-hr turnover after 10 AM checkout; evening night slot stays blocked on calendar).
+2. **Blocked Dates (STRICT)**: **NO Saturdays** at any property; **NO Prime / Price-Overridden Dates** (festivals, holidays, NYE). Weekdays = **Mon–Thu**, Weekends = **Fri & Sun**.
+3. **Meals**: Included food = **ONLY Lunch (Veg)** (Regular or Jain Veg fixed chef menu; NO dinner/breakfast). Choice of `With Food (Lunch only)` [default] or `Without Food` on *Amstel Nest* & *Ambrose Take-1 / Alta / Santorini / Cypress*. *Ambrose Bamboosa* = single Lunch-included rate ONLY (no Without Food option even in cart). *La Paraiso, Heavenly Villa, Mount View, Hill View, Amara Farms* = strictly **Without Food** (Amara Farms offers Pure Veg à la carte dining at venue).
+4. **Rates (Excl. 5% GST, final rounded to nearest ₹10; 80% online + 20% + deposit at check-in)**:
+   - **Amstel Nest** (Pets NOT allowed; Deposit ₹2,000): Std (2p) Mon–Thu ₹4,000 (Lunch) / ₹3,000 (No Food), Fri & Sun ₹5,000 (Lunch) / ₹4,000 (No Food) | Fam (4p) Mon–Thu ₹8,000 (Lunch) / ₹6,000 (No Food), Fri & Sun ₹9,000 (Lunch) / ₹7,000 (No Food) | Extra Adult ₹1,500 (Food) / ₹1,200 (No Food), Kid 5–12 ₹500.
+   - **Ambrose Take-1 / Alta / Santorini / Cypress** (ALWAYS **2 adults base** on BOTH Mon–Thu & Fri & Sun; Pets ₹600/pet up to 2 online; Deposit ₹3,000): Mon–Thu ₹4,500 (Lunch) / ₹3,500 (No Food) | Fri & Sun ₹5,500 (Lunch) / ₹4,500 (No Food) | Extra Adult ₹1,500 (Food) / ₹1,200 (No Food), Kid ₹500. (4 Adults ref: Mon–Thu ₹7,500 Food / ₹5,900 No Food; Fri & Sun ₹8,500 Food / ₹6,900 No Food.)
+   - **Ambrose Bamboosa** (4p base, Lunch Veg ONLY, Deposit ₹3,000, Pets ₹600/pet): Mon–Thu ₹10,500 | Fri & Sun ₹11,500 | Extra Adult ₹2,000, Kid ₹1,000.
+   - **La Paraiso** (ALWAYS **2 adults base**, Without Food ONLY, Deposit ₹3,000, Pets ₹600/pet): Mon–Thu ₹4,000 | Fri & Sun ₹5,500 | Extra Adult ₹1,000, Kid ₹500.
+   - **Heavenly Villa** (2p, Without Food ONLY, Pets NOT allowed, Deposit ₹3,000): Mon–Thu ₹3,950 | Fri & Sun ₹4,950 | Extra Adult ₹800, Kid ₹500.
+   - **Mount View** (2p, Without Food ONLY, Deposit ₹3,000, Pets ₹600/pet): Mon–Thu ₹3,000 | Fri & Sun ₹4,000 | Extra Adult ₹800, Kid ₹500.
+   - **Hill View** (2p, Without Food ONLY, Deposit ₹2,000, Pets ₹600/pet): Mon–Thu ₹2,000 | Fri & Sun ₹3,000 | Extra Adult ₹600, Kid ₹400.
+   - **Amara Farms** (100% Pure Veg, Without Food ONLY; Deposit ₹2,000/room; Pets ₹500/pet flat per trip): Mon–Thu ₹1,200/adult (Couple ₹2,400, Family ₹4,800) | Fri & Sun ₹1,800/adult (Couple ₹3,600, Family ₹7,200) | Kid ₹800 (free kid slots if adults < min).
+5. **Add-ons & Discount Rule**: Celebration Add-on ₹2,000; Mud Bath (Ambrose & Amstel Nest ONLY) ₹1,500 (1p) / ₹2,000 (2p) for 1 hr. ₹500 Mon–Thu discount applies to **Night Stays ONLY**, NEVER 1-Day Stay. Book via Step 1 toggle (`Night Stay` -> `1 Day Stay`) on property booking pages or `/staycation/ambrose/book-multi`.
 
 ---
 

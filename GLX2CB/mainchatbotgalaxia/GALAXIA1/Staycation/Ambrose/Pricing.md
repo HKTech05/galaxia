@@ -113,7 +113,24 @@ Rs. 2000/- per person extra with meals
 Child 5 to 12 yrs: 1000/-
 
 ---
+
+## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
+- **Eligibility:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet** (up to 2 online).
+- **Take-1, Alta, Santorini & Cypress (2-Adult Base on BOTH Mon–Thu and Fri & Sun):**
+  - Choice of **With Food (Only Lunch [Veg] included — Regular/Jain fixed chef menu; NO Dinner or Breakfast)** or **Without Food**:
+  - **Mon–Thu (2 Adults):** **₹4,500** (With Lunch) / **₹3,500** (Without Food)
+  - **Fri & Sun (2 Adults):** **₹5,500** (With Lunch) / **₹4,500** (Without Food)
+  - **Extra Adult:** **₹1,500** (With Food) / **₹1,200** (Without Food) | **Extra Kid (5–12 yrs):** **₹500** (under 5 free; unused base slots cover kids first)
+  - *4-Adult Quick Reference:* Mon–Thu **₹7,500** (With Food) / **₹5,900** (Without Food) | Fri & Sun **₹8,500** (With Lunch) / **₹6,900** (Without Food)
+- **Bamboosa (Lunch [Veg] ONLY — NO `Without Food` option, even in multi-villa cart):**
+  - **Base (4 Adults):** Same as 1-Night Stay price (excl. Saturday) — **₹10,500** Mon–Thu | **₹11,500** Fri & Sun *(or current live 1-night DB rate)*
+  - **Extra Adult:** **₹2,000** | **Extra Kid (5–12 yrs):** **₹1,000** (under 5 free; unused base slots cover kids first)
+- See [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]] & [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]].
+
+---
 ## Related Notes & Navigation
+- [[../1-Day Stay/Overview & Eligibility|1-Day Stay Overview]]
+- [[../1-Day Stay/Pricing & Meal Rules|Full 1-Day Stay Chart]]
 - [[Amenities|Ambrose Villa Amenities & Themes]]
 - [[Food|Ambrose Food & Dining (Veg Only)]]
 - [[Policies|Ambrose Villa Policies]]
