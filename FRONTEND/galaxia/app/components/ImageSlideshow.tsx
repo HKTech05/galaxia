@@ -6,6 +6,11 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 interface ImageSlideshowProps {
     images: string[];
     alt: string;
+    variant?: "staycation" | "celebration";
+    containerClassName?: string;
+    autoPlay?: boolean;
+    showCounter?: boolean;
+    showOverlayGradient?: boolean;
 }
 
 const SWIPE_LOCK_THRESHOLD_PX = 5;
@@ -16,7 +21,16 @@ const SWIPE_MIN_FLICK_PX = 20;
 const CLICK_SUPPRESS_MS = 350;
 const MANUAL_PAUSE_MS = 8000;
 
-export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
+export default function ImageSlideshow({
+    images,
+    alt,
+    variant = "staycation",
+    containerClassName = "w-full h-[40vh] sm:h-[50vh] md:h-[65vh]",
+    autoPlay = true,
+    showCounter = true,
+    showOverlayGradient = true,
+}: ImageSlideshowProps) {
+    const isCelebration = variant === "celebration";
     const validImages = useMemo(() => images.filter(Boolean), [images]);
     const count = validImages.length;
     const hasImages = count > 0;
@@ -81,12 +95,12 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
     }, [count]);
 
     useEffect(() => {
-        if (count <= 1 || isHoverPaused || isManualPaused || lightboxOpen) return;
+        if (!autoPlay || count <= 1 || isHoverPaused || isManualPaused || lightboxOpen) return;
         const timer = setInterval(() => {
             if (!touchRef.current.active) next();
         }, 5000);
         return () => clearInterval(timer);
-    }, [count, isHoverPaused, isManualPaused, lightboxOpen, next]);
+    }, [autoPlay, count, isHoverPaused, isManualPaused, lightboxOpen, next]);
 
     const isTapSuppressed = () => Date.now() - lastSwipeAtRef.current < CLICK_SUPPRESS_MS;
 
@@ -239,7 +253,7 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
     }, [hasImages, lightboxOpen]);
 
     if (count === 0) {
-        return <div className="relative w-full h-[40vh] sm:h-[50vh] md:h-[65vh] bg-soft-gray animate-pulse" />;
+        return <div className={`relative ${containerClassName} ${isCelebration ? "bg-cel-card" : "bg-soft-gray"} animate-pulse`} />;
     }
 
     const trackClassName = `flex w-full h-full ${isSwiping ? "" : "transition-transform duration-300 ease-out"}`;
@@ -249,7 +263,11 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
         if (count <= 1) return null;
         const arrowBtnClass = isLightbox
             ? "absolute top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center text-white hover:bg-white/25 transition-all"
-            : "absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center text-text-primary hover:text-antique-gold opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-300 hover:scale-110 shadow-lg";
+            : isCelebration
+                ? "absolute top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white hover:bg-rose-dark/60 transition-colors"
+                : "absolute top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-white/80 backdrop-blur-sm flex items-center justify-center text-text-primary hover:text-antique-gold opacity-75 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-300 hover:scale-110 shadow-lg";
+        const arrowLeftClass = !isLightbox && isCelebration ? "left-3" : "left-3 sm:left-6";
+        const arrowRightClass = !isLightbox && isCelebration ? "right-3" : "right-3 sm:right-6";
         const iconClass = isLightbox ? "w-6 h-6" : "w-5 h-5";
         const dotsWrapClass = isLightbox
             ? "absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap justify-center items-center gap-1.5 sm:gap-2 max-w-[90vw]"
@@ -264,7 +282,7 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
                         pauseAutoPlayTemporarily();
                         prev();
                     }}
-                    className={`${arrowBtnClass} left-3 sm:left-6`}
+                    className={`${arrowBtnClass} ${arrowLeftClass}`}
                     aria-label="Previous"
                 >
                     <svg className={iconClass} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
@@ -276,7 +294,7 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
                         pauseAutoPlayTemporarily();
                         next();
                     }}
-                    className={`${arrowBtnClass} right-3 sm:right-6`}
+                    className={`${arrowBtnClass} ${arrowRightClass}`}
                     aria-label="Next"
                 >
                     <svg className={iconClass} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
@@ -293,8 +311,8 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
                             }}
                             className={`transition-all duration-300 rounded-full ${
                                 i === safeCurrent
-                                    ? isLightbox ? "w-8 h-2 bg-white" : "w-8 h-2 bg-antique-gold"
-                                    : isLightbox ? "w-2 h-2 bg-white/40 hover:bg-white/60" : "w-2 h-2 bg-white/60 hover:bg-white/80"
+                                    ? isLightbox ? "w-8 h-2 bg-white" : isCelebration ? "w-5 h-2 bg-rose-medium" : "w-8 h-2 bg-antique-gold"
+                                    : isLightbox || isCelebration ? "w-2 h-2 bg-white/40 hover:bg-white/60" : "w-2 h-2 bg-white/60 hover:bg-white/80"
                             }`}
                             aria-label={`Image ${i + 1}`}
                         />
@@ -308,7 +326,7 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
         <>
             <div
                 ref={inlineRef}
-                className="relative w-full h-[40vh] sm:h-[50vh] md:h-[65vh] overflow-hidden group select-none"
+                className={`relative ${containerClassName} overflow-hidden group select-none`}
                 style={{ touchAction: "pan-y" }}
                 onMouseEnter={() => setIsHoverPaused(true)}
                 onMouseLeave={() => setIsHoverPaused(false)}
@@ -329,7 +347,7 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
                                 alt={`${alt} - Image ${i + 1}`}
                                 fill
                                 className="object-cover select-none"
-                                sizes="100vw"
+                                sizes={isCelebration ? "(max-width: 1024px) 100vw, 80vw" : "100vw"}
                                 priority={i === 0}
                                 loading={i === 0 ? undefined : Math.abs(i - safeCurrent) <= 1 ? "eager" : "lazy"}
                                 draggable={false}
@@ -338,11 +356,15 @@ export default function ImageSlideshow({ images, alt }: ImageSlideshowProps) {
                     ))}
                 </div>
 
-                <div className="absolute inset-0 bg-gradient-to-t from-cream-white/40 via-transparent to-black/10 pointer-events-none" />
+                {showOverlayGradient && (
+                    <div className="absolute inset-0 bg-gradient-to-t from-cream-white/40 via-transparent to-black/10 pointer-events-none" />
+                )}
                 {renderNavControls(false)}
-                <div className="absolute top-4 sm:top-6 right-4 sm:right-6 bg-white/80 backdrop-blur-sm rounded-lg px-3 py-1.5 text-xs font-inter text-text-secondary shadow-sm z-10">
-                    {safeCurrent + 1} / {count}
-                </div>
+                {showCounter && (
+                    <div className="absolute top-4 sm:top-6 right-4 sm:right-6 bg-white/80 backdrop-blur-sm rounded-lg px-3 py-1.5 text-xs font-inter text-text-secondary shadow-sm z-10">
+                        {safeCurrent + 1} / {count}
+                    </div>
+                )}
             </div>
 
             {/* Lightbox Modal */}
