@@ -898,6 +898,53 @@ router.post("/calculate", async (req: Request, res: Response) => {
     }
 });
 
+function resolveQuotationPhone(raw?: unknown): { storagePhone: string; whatsappPhone: string } | null {
+    const trimmed = String(raw ?? "").trim();
+    if (!trimmed) return null;
+    const digits = trimmed.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 15 || /^0+$/.test(digits)) return null;
+
+    if (trimmed.startsWith("+")) {
+        if (digits.startsWith("91")) {
+            let local = digits.slice(2);
+            if (local.startsWith("0") && local.length === 11) local = local.slice(1);
+            if (local.length !== 10 || /^0+$/.test(local)) return null;
+            return { storagePhone: local, whatsappPhone: local };
+        }
+        return { storagePhone: `+${digits}`, whatsappPhone: `+${digits}` };
+    }
+
+    if (digits.startsWith("00") && digits.length >= 12) {
+        const intl = digits.slice(2);
+        if (intl.startsWith("91")) {
+            let local = intl.slice(2);
+            if (local.startsWith("0") && local.length === 11) local = local.slice(1);
+            if (local.length !== 10 || /^0+$/.test(local)) return null;
+            return { storagePhone: local, whatsappPhone: local };
+        }
+        if (intl.length < 10 || /^0+$/.test(intl)) return null;
+        return { storagePhone: `+${intl}`, whatsappPhone: `+${intl}` };
+    }
+
+    if (digits.length === 11 && digits.startsWith("0")) {
+        const local = digits.slice(1);
+        if (/^0+$/.test(local)) return null;
+        return { storagePhone: local, whatsappPhone: local };
+    }
+
+    if (digits.length === 12 && digits.startsWith("91")) {
+        const local = digits.slice(2);
+        if (/^0+$/.test(local)) return null;
+        return { storagePhone: local, whatsappPhone: local };
+    }
+
+    if (digits.length === 10) {
+        return { storagePhone: digits, whatsappPhone: digits };
+    }
+
+    return null;
+}
+
 // POST /api/quotations/generate
 router.post("/generate", async (req: Request, res: Response) => {
     try {
@@ -913,11 +960,17 @@ router.post("/generate", async (req: Request, res: Response) => {
             manualDiscount = 0,
         } = req.body;
 
+        const cleanName = String(customerName ?? "").trim();
+        const cleanEmail = customerEmail ? String(customerEmail).trim() : undefined;
+        const resolvedPhone = resolveQuotationPhone(customerPhone);
         const isOneDay = stayType === "one_day";
         const normalizedCheckOut = isOneDay ? addOneDayYmd(checkIn) : checkOut;
 
-        if (!customerName || !customerPhone || !propertyName || !checkIn || (!isOneDay && !checkOut)) {
+        if (!cleanName || !String(customerPhone ?? "").trim() || !propertyName || !checkIn || (!isOneDay && !checkOut)) {
             return res.status(400).json({ error: "Missing required fields: customerName, customerPhone, propertyName, checkIn, checkOut" });
+        }
+        if (!resolvedPhone) {
+            return res.status(400).json({ error: "Please enter a valid 10-digit customer phone number (or international number with +country code)." });
         }
 
         const { livePricing, propertyMeta } = await fetchLivePricing();
@@ -942,7 +995,10 @@ router.post("/generate", async (req: Request, res: Response) => {
         const quoteId = `GQ-${Date.now().toString(36).toUpperCase()}`;
 
         const quoteData = {
-            quoteId, customerName, customerPhone, customerEmail,
+            quoteId,
+            customerName: cleanName,
+            customerPhone: resolvedPhone.storagePhone,
+            customerEmail: cleanEmail,
             propertyName, villaName, villaQuantities,
             checkIn, checkOut: normalizedCheckOut,
             stayType: pricing.stayType,
@@ -964,9 +1020,9 @@ router.post("/generate", async (req: Request, res: Response) => {
         await prisma.quotation.create({
             data: {
                 quoteId,
-                customerName,
-                customerPhone,
-                customerEmail: customerEmail || null,
+                customerName: cleanName,
+                customerPhone: resolvedPhone.storagePhone,
+                customerEmail: cleanEmail || null,
                 propertyName,
                 checkIn,
                 checkOut: normalizedCheckOut,
@@ -977,7 +1033,13 @@ router.post("/generate", async (req: Request, res: Response) => {
             }
         });
 
-        res.json({ quoteId, pricing, pdfUrl: `https://galaxiaresorts.com/api/quotations/${quoteId}/pdf`, bookingUrl });
+        res.json({
+            quoteId,
+            customerPhone: resolvedPhone.storagePhone,
+            pricing,
+            pdfUrl: `https://galaxiaresorts.com/api/quotations/${quoteId}/pdf`,
+            bookingUrl,
+        });
     } catch (err: any) {
         console.error("[Quotation] Generate error:", err);
         res.status(500).json({ error: err.message || "Failed to generate quotation" });
@@ -1077,9 +1139,19 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
         });
         if (!entry) return res.status(404).json({ error: "Quotation not found or expired" });
 
-        const targetPhone = "8237309564";
-        const pdfUrl = `https://galaxiaresorts.com/api/quotations/${id}/pdf`;
         const { q, pricing } = await recomputeStoredQuote(entry);
+        const rawTargetPhone = req.body?.customerPhone || entry.customerPhone || q.customerPhone;
+        const resolvedPhone = resolveQuotationPhone(rawTargetPhone);
+        if (!resolvedPhone) {
+            return res.status(400).json({
+                success: false,
+                pdfSent: false,
+                linkSent: false,
+                error: "Invalid or missing customer phone number for WhatsApp delivery.",
+            });
+        }
+
+        const pdfUrl = `https://galaxiaresorts.com/api/quotations/${id}/pdf`;
         const fmtCurrency = (n: number) => `Rs.${(n || 0).toLocaleString("en-IN")}`;
 
         // Build villa summary for message
@@ -1101,7 +1173,7 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
 
         const pdfSent = await sendWhatsAppTemplateMessage(
             "stay1",
-            targetPhone,
+            resolvedPhone.whatsappPhone,
             "staycation_quote_pdf",
             [q.customerName, villaDesc, waCheckIn, waCheckOut, pdfUrl]
         );
@@ -1120,7 +1192,7 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
 
         const linkSent = await sendWhatsAppTemplateMessage(
             "stay1",
-            targetPhone,
+            resolvedPhone.whatsappPhone,
             "staycation_quote_link",
             [
                 q.customerName,
@@ -1134,7 +1206,22 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
             ]
         );
 
-        res.json({ success: true, pdfSent, linkSent, sentTo: targetPhone });
+        if (!pdfSent && !linkSent) {
+            return res.status(502).json({
+                success: false,
+                pdfSent: false,
+                linkSent: false,
+                sentTo: resolvedPhone.storagePhone,
+                error: `Failed to send quotation via WhatsApp to ${resolvedPhone.storagePhone}. Please verify the guest phone number and WhatsApp API status.`,
+            });
+        }
+
+        res.json({
+            success: pdfSent && linkSent,
+            pdfSent,
+            linkSent,
+            sentTo: resolvedPhone.storagePhone,
+        });
     } catch (err: any) {
         console.error("[Quotation] WhatsApp send error:", err);
         res.status(500).json({ error: err.message || "Failed to send WhatsApp" });

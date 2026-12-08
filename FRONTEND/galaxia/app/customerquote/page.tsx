@@ -291,11 +291,11 @@ function CustomerQuoteInner() {
             (async () => {
                 try {
                     const user = await api.get("/auth/me");
-                    if (user?.phone && !phone) setPhone(user.phone);
+                    if (user?.phone) setPhone(prev => prev || user.phone);
                     if (user?.fullName) {
                         const parts = user.fullName.split(" ");
-                        if (!firstName) setFirstName(parts[0] || "");
-                        if (!lastName) setLastName(parts.slice(1).join(" ") || "");
+                        setFirstName(prev => prev || parts[0] || "");
+                        setLastName(prev => prev || parts.slice(1).join(" ") || "");
                     }
                 } catch { }
             })();
@@ -942,7 +942,13 @@ function CustomerQuoteInner() {
     // ── Payment handler ──
     const handleBookNow = async () => {
         if (!isLoggedIn) { setShowLogin(true); return; }
-        if (!phone.trim() || phone.replace(/\D/g, '').length !== 10) {
+        let normalizedPhoneDigits = phone.replace(/\D/g, '');
+        if (normalizedPhoneDigits.length === 12 && normalizedPhoneDigits.startsWith('91')) {
+            normalizedPhoneDigits = normalizedPhoneDigits.slice(2);
+        } else if (normalizedPhoneDigits.length === 11 && normalizedPhoneDigits.startsWith('0')) {
+            normalizedPhoneDigits = normalizedPhoneDigits.slice(1);
+        }
+        if (!phone.trim() || normalizedPhoneDigits.length !== 10 || /^0+$/.test(normalizedPhoneDigits)) {
             setBookingError("Please enter a valid 10-digit phone number."); return;
         }
         if (!firstName.trim()) { setBookingError("Please enter your first name."); return; }
@@ -954,7 +960,7 @@ function CustomerQuoteInner() {
 
         try {
             const customerName = `${firstName} ${lastName}`.trim();
-            const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+            const cleanPhone = normalizedPhoneDigits;
             const ciStr = `${checkIn.getFullYear()}-${String(checkIn.getMonth() + 1).padStart(2, '0')}-${String(checkIn.getDate()).padStart(2, '0')}`;
             const coStr = stayType === "one_day"
                 ? addDaysToYmd(ciStr, 1)

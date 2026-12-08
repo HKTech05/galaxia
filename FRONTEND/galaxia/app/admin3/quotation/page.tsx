@@ -146,6 +146,8 @@ export default function QuotationPage() {
     const [lastQuoteId, setLastQuoteId] = useState("");
     const [lastBookingUrl, setLastBookingUrl] = useState("");
     const [successMsg, setSuccessMsg] = useState("");
+    const [msgType, setMsgType] = useState<"success" | "warning">("success");
+    const msgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [pricing, setPricing] = useState<any>(null);
     const [livePricing, setLivePricing] = useState<Record<string, any>>({});
     const [propertyMeta, setPropertyMeta] = useState<Record<string, any>>({});
@@ -635,10 +637,54 @@ export default function QuotationPage() {
         return () => clearTimeout(timer);
     }, [calculatePrice, buildSelectionPayload, checkIn, checkOut, adults, kids, pets, decoration, stayType, mealPlan, mudBath, mudBathPersons, isMudBathEligible, manualDiscount]);
 
+    const normalizePhoneInput = (raw: string): string | null => {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const digits = trimmed.replace(/\D/g, "");
+        if (digits.length < 10 || digits.length > 15 || /^0+$/.test(digits)) return null;
+        if (trimmed.startsWith("+")) {
+            if (digits.startsWith("91")) {
+                let local = digits.slice(2);
+                if (local.startsWith("0") && local.length === 11) local = local.slice(1);
+                return (local.length === 10 && !/^0+$/.test(local)) ? local : null;
+            }
+            return `+${digits}`;
+        }
+        if (digits.startsWith("00") && digits.length >= 12) {
+            const intl = digits.slice(2);
+            if (intl.startsWith("91")) {
+                let local = intl.slice(2);
+                if (local.startsWith("0") && local.length === 11) local = local.slice(1);
+                return (local.length === 10 && !/^0+$/.test(local)) ? local : null;
+            }
+            return (intl.length >= 10 && !/^0+$/.test(intl)) ? `+${intl}` : null;
+        }
+        if (digits.length === 11 && digits.startsWith("0")) {
+            const local = digits.slice(1);
+            return /^0+$/.test(local) ? null : local;
+        }
+        if (digits.length === 12 && digits.startsWith("91")) {
+            const local = digits.slice(2);
+            return /^0+$/.test(local) ? null : local;
+        }
+        return digits.length === 10 ? digits : null;
+    };
+
+    const parsedCustomerPhone = normalizePhoneInput(customerPhone);
+
+    const showFeedback = (text: string, type: "success" | "warning" = "success", durationMs = 5000) => {
+        if (msgTimerRef.current) clearTimeout(msgTimerRef.current);
+        setMsgType(type);
+        setSuccessMsg(text);
+        msgTimerRef.current = setTimeout(() => setSuccessMsg(""), durationMs);
+    };
+
     // ── Generate quote ──
     const generateQuote = async () => {
-        if (!customerName.trim()) { alert("Customer name is required"); return null; }
-        if (!customerPhone.trim()) { alert("Customer phone is required"); return null; }
+        const cleanName = customerName.trim();
+        const cleanPhone = normalizePhoneInput(customerPhone);
+        if (!cleanName) { alert("Customer name is required"); return null; }
+        if (!cleanPhone) { alert("Please enter a valid 10-digit customer phone number (or +country code)"); return null; }
         if (!checkIn || (stayType === "night" && !checkOut)) { alert("Please fill dates"); return null; }
         if (oneDayDateError) { alert(oneDayDateError); return null; }
         if (quotationType === "regular" && !selectedProperty) { alert("Please select a property"); return null; }
@@ -654,7 +700,9 @@ export default function QuotationPage() {
 
         const effectiveCheckOut = stayType === "one_day" ? addDaysToYmd(checkIn, 1) : checkOut;
         const body: any = {
-            customerName, customerPhone, customerEmail: customerEmail || undefined,
+            customerName: cleanName,
+            customerPhone: cleanPhone,
+            customerEmail: customerEmail.trim() || undefined,
             propertyName: sel.propertyName,
             ...(sel.villaQuantities ? { villaQuantities: sel.villaQuantities } : {}),
             checkIn, checkOut: effectiveCheckOut, adults, kids, pets,
@@ -672,7 +720,7 @@ export default function QuotationPage() {
         if (res?.pricing) setPricing(res.pricing);
         setLastQuoteId(res.quoteId);
         setLastBookingUrl(res.bookingUrl);
-        return res;
+        return { ...res, cleanPhone: res.customerPhone || cleanPhone };
     };
 
     const handleDownloadPDF = async () => {
@@ -688,8 +736,7 @@ export default function QuotationPage() {
             link.download = `Galaxia-Quote-${res.quoteId}.pdf`;
             link.click();
             URL.revokeObjectURL(link.href);
-            setSuccessMsg("PDF downloaded!");
-            setTimeout(() => setSuccessMsg(""), 3000);
+            showFeedback("PDF downloaded!", "success", 3000);
         } catch (err: any) { alert(err?.message || "Failed"); }
         finally { setPdfLoading(false); }
     };
@@ -699,9 +746,16 @@ export default function QuotationPage() {
         try {
             const res = await generateQuote();
             if (!res) { setSendLoading(false); return; }
-            const waRes = await api.post(`/quotations/${res.quoteId}/send-whatsapp`, { bookingUrl: res.bookingUrl });
-            setSuccessMsg(`Sent to ${waRes.sentTo}! PDF: ${waRes.pdfSent ? '✅' : '❌'} | Link: ${waRes.linkSent ? '✅' : '❌'}`);
-            setTimeout(() => setSuccessMsg(""), 5000);
+            const waRes = await api.post(`/quotations/${res.quoteId}/send-whatsapp`, {
+                bookingUrl: res.bookingUrl,
+                customerPhone: res.cleanPhone,
+            });
+            const partial = !waRes.pdfSent || !waRes.linkSent;
+            showFeedback(
+                `${partial ? "Partial delivery" : "Sent"} to ${waRes.sentTo}! PDF: ${waRes.pdfSent ? '✅' : '❌'} | Link: ${waRes.linkSent ? '✅' : '❌'}`,
+                partial ? "warning" : "success",
+                partial ? 7000 : 5000,
+            );
         } catch (err: any) { alert(err?.message || "Failed"); }
         finally { setSendLoading(false); }
     };
@@ -735,9 +789,12 @@ export default function QuotationPage() {
             </div>
 
             {successMsg && (
-                <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3">
-                    <Check size={18} className="text-emerald-600" />
-                    <span className="text-sm font-bold text-emerald-700">{successMsg}</span>
+                <div className={`mb-6 p-4 rounded-xl flex items-center gap-3 border ${msgType === "warning"
+                    ? "bg-amber-50 border-amber-300" : "bg-emerald-50 border-emerald-200"}`}>
+                    {msgType === "warning"
+                        ? <AlertTriangle size={18} className="text-amber-600 shrink-0" />
+                        : <Check size={18} className="text-emerald-600 shrink-0" />}
+                    <span className={`text-sm font-bold ${msgType === "warning" ? "text-amber-800" : "text-emerald-700"}`}>{successMsg}</span>
                 </div>
             )}
 
@@ -759,9 +816,13 @@ export default function QuotationPage() {
                                 <label className="block text-xs font-bold text-slate-500 mb-1.5">Phone *</label>
                                 <div className="relative">
                                     <Phone size={14} className="absolute left-3 top-3 text-slate-400" />
-                                    <input value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="10-digit number"
-                                        className="w-full border-2 border-slate-200 rounded-xl pl-9 pr-4 py-2.5 text-sm font-medium focus:border-purple-400 focus:outline-none" />
+                                    <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} placeholder="10-digit number"
+                                        className={`w-full border-2 rounded-xl pl-9 pr-4 py-2.5 text-sm font-medium focus:outline-none ${customerPhone.trim() && !parsedCustomerPhone
+                                            ? "border-red-300 focus:border-red-400" : "border-slate-200 focus:border-purple-400"}`} />
                                 </div>
+                                {customerPhone.trim() && !parsedCustomerPhone && (
+                                    <p className="text-[11px] font-medium text-red-500 mt-1">Enter a valid 10-digit mobile or +country code</p>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-slate-500 mb-1.5">Email</label>
@@ -1116,12 +1177,12 @@ export default function QuotationPage() {
 
                         <div className="mt-6 space-y-3">
                             <button onClick={handleDownloadPDF}
-                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !customerPhone.trim() || pdfLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || pdfLoading || sendLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Download PDF
                             </button>
                             <button onClick={handleSendWhatsApp}
-                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !customerPhone.trim() || sendLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || sendLoading || pdfLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {sendLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Generate Quote & Send
                             </button>
