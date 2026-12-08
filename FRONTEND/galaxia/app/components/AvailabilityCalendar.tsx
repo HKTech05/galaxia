@@ -23,6 +23,7 @@ interface CalendarProps {
     oneDayMode?: boolean;
     disableSaturdays?: boolean;
     unavailableDates?: Set<string>;
+    theme?: "gold" | "admin";
 }
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -120,12 +121,14 @@ const getOneDayPrice = (
     };
 };
 
-export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, requestedUnits = 1, hidePrice, tall = false, oneDayMode = false, disableSaturdays = false, unavailableDates }: CalendarProps) {
+export default function AvailabilityCalendar({ propertyId: propId, propertySlug, subPropertyId, weekdayPrice = "0", weekendPrice = "0", saturdayPrice, primeDatePrice, dateOverrides, onDatesChange, compact = false, initialCheckIn, initialCheckOut, isDisabled, totalUnits, requestedUnits = 1, hidePrice, tall = false, oneDayMode = false, disableSaturdays = false, unavailableDates, theme = "gold" }: CalendarProps) {
+    const isAdmin = theme === "admin";
     // Resolve slug to numeric ID if propertySlug is provided
     const [resolvedId, setResolvedId] = useState<number | null>(null);
     useEffect(() => {
         if (propId) { setResolvedId(propId); return; }
-        if (!propertySlug) return;
+        if (!propertySlug) { setResolvedId(null); return; }
+        let cancelled = false;
         (async () => {
             try {
                 const baseUrl = typeof window !== "undefined" ? "/api" : "http://localhost:4000/api";
@@ -133,10 +136,11 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                 if (res.ok) {
                     const props = await res.json();
                     const found = props.find((p: any) => p.slug === propertySlug);
-                    if (found) setResolvedId(found.id);
+                    if (!cancelled) setResolvedId(found ? found.id : null);
                 }
             } catch {}
         })();
+        return () => { cancelled = true; };
     }, [propId, propertySlug]);
     const propertyId = resolvedId;
     const today = new Date();
@@ -168,7 +172,12 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
     // Also stores booking counts per date when totalUnits is provided
     const [bookingCounts, setBookingCounts] = useState<Record<string, number>>({});
     useEffect(() => {
-        if (!propertyId || propertyId <= 0) return;
+        if (!propertyId || propertyId <= 0) {
+            setBookedDates(new Set());
+            setBookingCounts({});
+            return;
+        }
+        let cancelled = false;
         const fetchData = async () => {
             try {
                 const startDate = toLocalDateStr(new Date(currentYear, currentMonth, 1));
@@ -179,12 +188,13 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                 if (subPropertyId) url += `&subPropertyId=${subPropertyId}`;
                 
                 const res = await fetch(url);
-                if (res.ok) {
+                if (res.ok && !cancelled) {
                     const data = await res.json();
                     setBookedDates(new Set(data.dates || []));
-                    // If we have totalUnits, also get booking counts per date
                     if (totalUnits && data.dateCounts) {
                         setBookingCounts(data.dateCounts);
+                    } else {
+                        setBookingCounts({});
                     }
                 }
             } catch {
@@ -194,7 +204,10 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
         fetchData();
         // Auto-refresh every 30s for multi-unit properties to keep counts current
         const interval = totalUnits && totalUnits > 1 ? setInterval(fetchData, 30000) : null;
-        return () => { if (interval) clearInterval(interval); };
+        return () => {
+            cancelled = true;
+            if (interval) clearInterval(interval);
+        };
     }, [propertyId, subPropertyId, currentMonth, currentYear, totalUnits]);
 
     const prevMonth = () => {
@@ -305,7 +318,7 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                 if (onDatesChange) {
                     const nights = Math.ceil((day.date.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24));
                     // Average nightly rate based on first night
-                    const firstNightInfo = getDayPrice(checkIn, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates);
+                    const firstNightInfo = getDayPrice(checkIn, weekdayPrice, weekendPrice, saturdayPrice, primeDatePrice, bookedDates, dateOverrides);
                     onDatesChange(checkIn, day.date, firstNightInfo.numPrice, nights);
                 }
             }
@@ -313,18 +326,23 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
     };
 
     const formatDateShort = (d: Date) => `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
+    const hasPrimeLegend = !oneDayMode && (Boolean(primeDatePrice) || Boolean(dateOverrides && Object.keys(dateOverrides).length > 0));
 
     return (
-        <div className={`rounded-xl border border-border-light bg-white shadow-sm ${compact ? "p-3 sm:p-4" : "p-5 sm:p-6"}`}>
+        <div className={`${isAdmin ? "rounded-2xl border border-slate-200" : "rounded-xl border border-border-light"} bg-white shadow-sm ${compact ? "p-3 sm:p-4" : "p-5 sm:p-6"}`}>
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
-                <button type="button" onClick={prevMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
+                <button type="button" onClick={prevMonth} className={`w-7 h-7 flex items-center justify-center border transition-all ${isAdmin
+                    ? "rounded-lg border-slate-200 text-slate-500 hover:border-purple-400 hover:text-purple-600 hover:bg-purple-50/50"
+                    : "rounded-full border-border-light hover:border-antique-gold hover:text-antique-gold text-text-muted"}`}>
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                 </button>
-                <h3 className={`font-cinzel font-semibold text-text-primary ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
+                <h3 className={`${isAdmin ? "font-bold text-slate-800" : "font-cinzel font-semibold text-text-primary"} ${compact ? "text-sm" : "text-base sm:text-lg"}`}>
                     {MONTH_NAMES[currentMonth]} {currentYear}
                 </h3>
-                <button type="button" onClick={nextMonth} className="w-7 h-7 rounded-full border border-border-light flex items-center justify-center hover:border-antique-gold hover:text-antique-gold text-text-muted transition-all">
+                <button type="button" onClick={nextMonth} className={`w-7 h-7 flex items-center justify-center border transition-all ${isAdmin
+                    ? "rounded-lg border-slate-200 text-slate-500 hover:border-purple-400 hover:text-purple-600 hover:bg-purple-50/50"
+                    : "rounded-full border-border-light hover:border-antique-gold hover:text-antique-gold text-text-muted"}`}>
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </button>
             </div>
@@ -332,26 +350,30 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
             {/* Selected dates display */}
             {(oneDayMode ? Boolean(checkIn) : (checkIn || selectingCheckOut)) && (
                 oneDayMode ? (
-                    <div className="flex items-center justify-center mb-3 pb-3 border-b border-border-light">
+                    <div className={`flex items-center justify-center mb-3 pb-3 border-b ${isAdmin ? "border-slate-200" : "border-border-light"}`}>
                         <div className="text-center">
-                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">1 Day Stay</p>
-                            <p className="font-inter text-xs font-medium text-text-primary">
+                            <p className={`text-[9px] uppercase tracking-wider font-bold ${isAdmin ? "text-amber-700" : "font-inter text-text-muted font-normal"}`}>1 Day Stay</p>
+                            <p className={`text-xs font-semibold ${isAdmin ? "text-slate-800" : "font-inter font-medium text-text-primary"}`}>
                                 {checkIn ? `${formatDateShort(checkIn)} · 11 AM – 8 PM` : "Select"}
                             </p>
                         </div>
                     </div>
                 ) : (
-                    <div className="flex items-center gap-3 mb-3 pb-3 border-b border-border-light">
+                    <div className={`flex items-center gap-3 mb-3 pb-3 border-b ${isAdmin ? "border-slate-200" : "border-border-light"}`}>
                         <div className="flex-1 text-center">
-                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-in</p>
-                            <p className={`font-inter text-xs font-medium ${checkIn ? "text-text-primary" : "text-text-muted"}`}>
+                            <p className={`text-[9px] uppercase tracking-wider ${isAdmin ? "font-bold text-slate-400" : "font-inter text-text-muted"}`}>Check-in</p>
+                            <p className={`text-xs ${isAdmin
+                                ? `font-bold ${checkIn ? "text-slate-800" : "text-slate-400"}`
+                                : `font-inter font-medium ${checkIn ? "text-text-primary" : "text-text-muted"}`}`}>
                                 {checkIn ? formatDateShort(checkIn) : "Select"}
                             </p>
                         </div>
-                        <svg className="w-4 h-4 text-antique-gold shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                        <svg className={`w-4 h-4 shrink-0 ${isAdmin ? "text-purple-500" : "text-antique-gold"}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                         <div className="flex-1 text-center">
-                            <p className="text-[9px] font-inter text-text-muted uppercase tracking-wider">Check-out</p>
-                            <p className={`font-inter text-xs font-medium ${checkOut ? "text-text-primary" : "text-text-muted"}`}>
+                            <p className={`text-[9px] uppercase tracking-wider ${isAdmin ? "font-bold text-slate-400" : "font-inter text-text-muted"}`}>Check-out</p>
+                            <p className={`text-xs ${isAdmin
+                                ? `font-bold ${checkOut ? "text-slate-800" : "text-slate-400"}`
+                                : `font-inter font-medium ${checkOut ? "text-text-primary" : "text-text-muted"}`}`}>
                                 {checkOut ? formatDateShort(checkOut) : (selectingCheckOut ? "Select" : "—")}
                             </p>
                         </div>
@@ -362,7 +384,7 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
             {/* Day names */}
             <div className="grid grid-cols-7 mb-1">
                 {DAY_NAMES.map((d) => (
-                    <div key={d} className={`text-center font-inter font-medium text-text-muted uppercase tracking-wider py-1 ${compact ? "text-[8px]" : "text-[10px] sm:text-xs"}`}>{d}</div>
+                    <div key={d} className={`text-center uppercase tracking-wider py-1 ${compact ? "text-[8px]" : "text-[10px] sm:text-xs"} ${isAdmin ? "font-bold text-slate-400" : "font-inter font-medium text-text-muted"}`}>{d}</div>
                 ))}
             </div>
 
@@ -379,15 +401,19 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                         <div
                             key={i}
                             onClick={() => handleDayClick(day)}
-                            className={`relative border-t border-border-light/50 ${compact ? "py-1 min-h-[40px]" : tall ? "py-1.5 sm:py-2 lg:py-3.5 min-h-[52px] sm:min-h-[60px] lg:min-h-[78px]" : "py-1.5 sm:py-2 min-h-[52px] sm:min-h-[60px]"} ${day && !past && !booked && !unavailable ? "cursor-pointer hover:bg-antique-gold/5 transition-colors" : ""
-                                } ${selected ? "!bg-antique-gold/15" : ""} ${inRange ? "bg-antique-gold/5" : ""}`}
+                            className={`relative border-t ${isAdmin ? "border-slate-100" : "border-border-light/50"} ${compact ? "py-1 min-h-[40px]" : tall ? "py-1.5 sm:py-2 lg:py-3.5 min-h-[52px] sm:min-h-[60px] lg:min-h-[78px]" : "py-1.5 sm:py-2 min-h-[52px] sm:min-h-[60px]"} ${day && !past && !booked && !unavailable
+                                ? `cursor-pointer transition-colors ${isAdmin ? "hover:bg-purple-50/70" : "hover:bg-antique-gold/5"}`
+                                : ""} ${isAdmin && booked && !past && !selected ? "bg-red-50/50" : ""} ${selected ? (isAdmin ? "!bg-purple-100" : "!bg-antique-gold/15") : ""} ${inRange ? (isAdmin ? "bg-purple-50/60" : "bg-antique-gold/5") : ""}`}
                         >
                             {day && (
                                 <div className={`text-center ${past || unavailable ? "opacity-40" : ""}`}>
-                                    <p className={`font-inter font-medium mb-0.5 ${compact ? "text-[10px]" : "text-xs sm:text-sm"} ${selected ? "text-antique-gold font-bold" :
-                                        (booked || unavailable) && !past ? "text-text-muted line-through" :
-                                            day.type === "prime" ? "text-warning font-semibold" :
-                                                "text-text-primary"
+                                    <p className={`${isAdmin ? "font-semibold" : "font-inter font-medium"} mb-0.5 ${compact ? "text-[10px]" : "text-xs sm:text-sm"} ${selected
+                                        ? (isAdmin ? "text-purple-700 font-bold" : "text-antique-gold font-bold")
+                                        : (booked || unavailable) && !past
+                                            ? `${isAdmin && booked ? "text-red-400" : isAdmin ? "text-slate-400" : "text-text-muted"} line-through`
+                                            : day.type === "prime"
+                                                ? (isAdmin ? "text-amber-600 font-bold" : "text-warning font-semibold")
+                                                : (isAdmin ? "text-slate-700" : "text-text-primary")
                                         }`}>
                                         {day.date.getDate()}
                                     </p>
@@ -395,11 +421,11 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                                     {!past && (
                                         <>
                                     {booked ? (
-                                        <span className={`font-inter ${day.price === 'Maintenance' ? 'text-amber-500' : 'text-red-400'} ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
+                                        <span className={`${isAdmin ? "font-bold" : "font-inter"} ${day.price === 'Maintenance' ? 'text-amber-500' : (isAdmin ? 'text-red-500' : 'text-red-400')} ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
                                             {day.price}
                                         </span>
                                     ) : unavailable ? (
-                                        <span className={`font-inter text-text-muted ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
+                                        <span className={`${isAdmin ? "font-medium text-slate-400" : "font-inter text-text-muted"} ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"}`}>
                                             {day.price}
                                         </span>
                                     ) : (
@@ -408,15 +434,15 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                                                 const dateStr = toLocalDateStr(day.date);
                                                 const count = bookingCounts[dateStr] || 0;
                                                 const avail = totalUnits - count;
-                                                if (avail <= 0) return <span className="font-inter text-[7px] sm:text-[8px] text-red-500 font-bold block">Booked</span>;
-                                                if (avail < requestedUnits) return <span className="font-inter text-[7px] sm:text-[8px] text-amber-600 font-bold block">{avail} left</span>;
+                                                if (avail <= 0) return <span className={`${isAdmin ? "" : "font-inter"} text-[7px] sm:text-[8px] text-red-500 font-bold block`}>Booked</span>;
+                                                if (avail < requestedUnits) return <span className={`${isAdmin ? "" : "font-inter"} text-[7px] sm:text-[8px] text-amber-600 font-bold block`}>{avail} left</span>;
                                                 return (
                                                     <>
-                                                        <span className={`font-inter text-[7px] sm:text-[8px] ${count >= 10 ? 'text-red-600' : count >= 5 ? 'text-amber-600' : 'text-emerald-600'} font-medium block`}>
+                                                        <span className={`${isAdmin ? "" : "font-inter"} text-[7px] sm:text-[8px] ${count >= 10 ? 'text-red-600' : count >= 5 ? 'text-amber-600' : 'text-emerald-600'} font-medium block`}>
                                                             {count > 0 ? `${count} booked` : '0'} / {totalUnits}
                                                         </span>
                                                         {!hidePrice && (
-                                                            <span className={`font-inter ${compact ? "text-[7px]" : "text-[7px] sm:text-[8px]"} ${day.type === "prime" ? "text-warning" : day.type === "weekend" ? "text-antique-gold" : "text-text-muted"}`}>
+                                                            <span className={`${isAdmin ? "font-medium" : "font-inter"} ${compact ? "text-[7px]" : "text-[7px] sm:text-[8px]"} ${day.type === "prime" ? (isAdmin ? "text-amber-600" : "text-warning") : day.type === "weekend" ? (isAdmin ? "text-purple-600" : "text-antique-gold") : (isAdmin ? "text-slate-400" : "text-text-muted")}`}>
                                                                 {formatPrice(day.price)}
                                                             </span>
                                                         )}
@@ -424,9 +450,9 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
                                                 );
                                             })() : (
                                                 !hidePrice && (
-                                                    <span className={`font-inter ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"} ${day.type === "prime" ? "text-warning" :
-                                                        day.type === "weekend" ? "text-antique-gold" :
-                                                            "text-text-muted"
+                                                    <span className={`${isAdmin ? "font-medium" : "font-inter"} ${compact ? "text-[7px]" : "text-[8px] sm:text-[9px]"} ${day.type === "prime" ? (isAdmin ? "text-amber-600" : "text-warning") :
+                                                        day.type === "weekend" ? (isAdmin ? "text-purple-600" : "text-antique-gold") :
+                                                            (isAdmin ? "text-slate-400" : "text-text-muted")
                                                         }`}>
                                                         {formatPrice(day.price)}
                                                     </span>
@@ -445,30 +471,30 @@ export default function AvailabilityCalendar({ propertyId: propId, propertySlug,
 
             {/* Legend */}
             {!compact && (
-                <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4 pt-4 border-t border-border-light">
+                <div className={`flex flex-wrap items-center gap-3 sm:gap-4 mt-4 pt-4 border-t ${isAdmin ? "border-slate-200" : "border-border-light"}`}>
                     <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-text-muted/30" />
-                        <span className="text-[10px] font-inter text-text-muted">Weekday</span>
+                        <span className={`w-2.5 h-2.5 rounded-full ${isAdmin ? "bg-slate-300" : "bg-text-muted/30"}`} />
+                        <span className={`text-[10px] ${isAdmin ? "font-medium text-slate-500" : "font-inter text-text-muted"}`}>Weekday</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-antique-gold" />
-                        <span className="text-[10px] font-inter text-text-muted">Weekend</span>
+                        <span className={`w-2.5 h-2.5 rounded-full ${isAdmin ? "bg-purple-500" : "bg-antique-gold"}`} />
+                        <span className={`text-[10px] ${isAdmin ? "font-medium text-slate-500" : "font-inter text-text-muted"}`}>Weekend</span>
                     </div>
-                    {!oneDayMode && primeDatePrice && (
+                    {hasPrimeLegend && (
                         <div className="flex items-center gap-1.5">
-                            <span className="w-2.5 h-2.5 rounded-full bg-warning" />
-                            <span className="text-[10px] font-inter text-text-muted">Prime</span>
+                            <span className={`w-2.5 h-2.5 rounded-full ${isAdmin ? "bg-amber-500" : "bg-warning"}`} />
+                            <span className={`text-[10px] ${isAdmin ? "font-medium text-slate-500" : "font-inter text-text-muted"}`}>Prime</span>
                         </div>
                     )}
                     {oneDayMode && (
                         <div className="flex items-center gap-1.5">
-                            <span className="w-2.5 h-2.5 rounded-full bg-text-muted/40" />
-                            <span className="text-[10px] font-inter text-text-muted">Night only</span>
+                            <span className={`w-2.5 h-2.5 rounded-full ${isAdmin ? "bg-slate-300" : "bg-text-muted/40"}`} />
+                            <span className={`text-[10px] ${isAdmin ? "font-medium text-slate-500" : "font-inter text-text-muted"}`}>Night only</span>
                         </div>
                     )}
                     <div className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-red-300" />
-                        <span className="text-[10px] font-inter text-text-muted">Booked</span>
+                        <span className={`text-[10px] ${isAdmin ? "font-medium text-slate-500" : "font-inter text-text-muted"}`}>Booked</span>
                     </div>
                 </div>
             )}

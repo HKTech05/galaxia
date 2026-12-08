@@ -8,6 +8,7 @@ import {
     addDaysToYmd, isSaturdayYmd, getOneDayRates, isBamboosaIdentifier, formatYmdLocal,
 } from "../../../lib/stayPricing";
 import CustomDatePicker from "../../components/CustomDatePicker";
+import AvailabilityCalendar from "../../components/AvailabilityCalendar";
 import {
     ScrollText, Download, Send, CalendarDays, Users, User, Phone, Mail,
     Home, UtensilsCrossed, PartyPopper, PawPrint, IndianRupee, Loader2, Check, ChevronDown, Building2,
@@ -151,6 +152,19 @@ export default function QuotationPage() {
     const [pricing, setPricing] = useState<any>(null);
     const [livePricing, setLivePricing] = useState<Record<string, any>>({});
     const [propertyMeta, setPropertyMeta] = useState<Record<string, any>>({});
+    const [dbCatalog, setDbCatalog] = useState<Record<string, {
+        id: number;
+        name: string;
+        slug: string;
+        subProperties: { id: number; name: string; slug: string; unitCount: number }[];
+    }>>({});
+    const [focusedCalendarKey, setFocusedCalendarKey] = useState<string>("");
+    const [bookedRefreshTick, setBookedRefreshTick] = useState(0);
+    const [bookedByUnitKey, setBookedByUnitKey] = useState<Record<string, {
+        dates: Set<string>;
+        dateCounts: Record<string, number>;
+        capacity: number;
+    }>>({});
     const calcSeqRef = useRef(0);
     const [quotationType, setQuotationType] = useState<"regular" | "multiple">("regular");
     // Multi-property selections: key = "PropertyName" or "PropertyName/VillaName", value = quantity
@@ -211,8 +225,33 @@ export default function QuotationPage() {
         }
     }, [selectedProperty]);
 
-    // ── Fetch live pricing (authoritative endpoint linked to DB + overrides, with focus refresh) ──
+    // ── Fetch live pricing & DB property catalog (for calendars + booked dates + focus refresh) ──
     const loadLivePricing = useCallback(async () => {
+        setBookedRefreshTick(t => t + 1);
+        try {
+            const props = await api.get("/properties");
+            if (Array.isArray(props)) {
+                const cat: Record<string, any> = {};
+                for (const p of props) {
+                    if (!p?.slug) continue;
+                    cat[p.slug] = {
+                        id: p.id,
+                        name: p.name,
+                        slug: p.slug,
+                        subProperties: Array.isArray(p.subProperties)
+                            ? p.subProperties.map((sp: any) => ({
+                                id: sp.id,
+                                name: sp.name,
+                                slug: sp.slug || "",
+                                unitCount: sp.unitCount || 1,
+                            }))
+                            : [],
+                    };
+                }
+                setDbCatalog(cat);
+            }
+        } catch { }
+
         try {
             const res = await api.get("/quotations/live-pricing");
             if (res?.livePricing && Object.keys(res.livePricing).length > 0) {
@@ -359,6 +398,165 @@ export default function QuotationPage() {
         if (oneDayUnavailableDates.has(checkIn)) return "1-Day Stay is not available on prime / price-overridden dates.";
         return null;
     }, [stayType, checkIn, oneDayUnavailableDates]);
+
+    // ── Calendar Units (Single Quote Flow & Multi Quote Flow) ──
+    const calendarUnits = useMemo(() => {
+        const makeTarget = (key: string, spec: ResolvedUnitSpec, requestedUnits: number, isExplicitlySelected: boolean) => {
+            const slug = PROPERTY_SLUG_MAP[spec.propertyName] || "";
+            const dbProp = dbCatalog[slug];
+            let matchedSp: { id: number; name: string; slug: string; unitCount: number } | undefined;
+            if (spec.villaName && dbProp?.subProperties?.length) {
+                const targetSlug = spec.villaName.toLowerCase().replace(/\s+/g, "-");
+                const targetUpper = spec.villaName.toUpperCase();
+                matchedSp = dbProp.subProperties.find(sp =>
+                    sp.slug === targetSlug ||
+                    sp.name.toUpperCase() === targetUpper ||
+                    (spec.amaraRoomType === "couple" && sp.slug === "amaracouple") ||
+                    (spec.amaraRoomType === "family" && sp.slug === "amarafamily")
+                );
+            }
+            const label = spec.villaName
+                ? (quotationType === "multiple" ? `${spec.propertyName} · ${spec.villaName}` : spec.villaName)
+                : spec.propertyName;
+            return {
+                key,
+                spec,
+                label,
+                propertyId: dbProp?.id ?? null,
+                propertySlug: slug,
+                subPropertyId: matchedSp?.id ?? null,
+                totalUnits: matchedSp && matchedSp.unitCount > 1 ? matchedSp.unitCount : undefined,
+                requestedUnits,
+                isExplicitlySelected,
+            };
+        };
+
+        if (quotationType === "multiple") {
+            const list: ReturnType<typeof makeTarget>[] = [];
+            for (const [k, rawQty] of Object.entries(multiSelections)) {
+                const qty = Number(rawQty) || 0;
+                if (qty <= 0) continue;
+                const sp = k.split("/");
+                const propPart = sp[0];
+                const villaPart = sp.length > 1 ? sp[1] : propPart;
+                list.push(makeTarget(k, resolveUnitSpec(villaPart, propPart), qty, true));
+            }
+            return list;
+        }
+
+        if (!selectedProperty) return [];
+        if (isMultiVilla && selectedProp?.villas) {
+            const selectedVillas = selectedProp.villas.filter(v => (villaQuantities[v.name] || 0) > 0);
+            if (selectedVillas.length > 0) {
+                return selectedVillas.map(v =>
+                    makeTarget(v.name, resolveUnitSpec(v.name, selectedProperty), villaQuantities[v.name], true)
+                );
+            }
+            // Before admin picks a specific villa, let them browse every villa's availability cleanly
+            return selectedProp.villas.map(v =>
+                makeTarget(v.name, resolveUnitSpec(v.name, selectedProperty), 1, false)
+            );
+        }
+        return [makeTarget(selectedProperty, resolveUnitSpec(selectedProperty, selectedProperty), 1, true)];
+    }, [quotationType, selectedProperty, selectedProp, isMultiVilla, villaQuantities, multiSelections, dbCatalog]);
+
+    useEffect(() => {
+        if (calendarUnits.length === 0) {
+            if (focusedCalendarKey) setFocusedCalendarKey("");
+            return;
+        }
+        if (!calendarUnits.some(u => u.key === focusedCalendarKey)) {
+            setFocusedCalendarKey(calendarUnits[0].key);
+        }
+    }, [calendarUnits, focusedCalendarKey]);
+
+    const calendarUnitsSignature = calendarUnits.map(u => `${u.key}:${u.propertyId ?? ""}:${u.subPropertyId ?? ""}`).join("|");
+
+    useEffect(() => {
+        if (calendarUnits.length === 0) {
+            setBookedByUnitKey({});
+            return;
+        }
+        let cancelled = false;
+        const now = new Date();
+        const startDate = formatYmdLocal(new Date(now.getFullYear(), now.getMonth(), 1));
+        const endDate = formatYmdLocal(new Date(now.getFullYear(), now.getMonth() + 18, 0));
+
+        Promise.all(calendarUnits.map(async (u) => {
+            if (!u.propertyId || u.propertyId <= 0) return [u.key, null] as const;
+            try {
+                let url = `/bookings/staycation/booked-dates?propertyId=${u.propertyId}&startDate=${startDate}&endDate=${endDate}`;
+                if (u.subPropertyId) url += `&subPropertyId=${u.subPropertyId}`;
+                const data = await api.get(url);
+                return [u.key, {
+                    dates: new Set<string>(data?.dates || []),
+                    dateCounts: (data?.dateCounts || {}) as Record<string, number>,
+                    capacity: Number(data?.capacity || u.totalUnits || 1),
+                }] as const;
+            } catch {
+                return [u.key, null] as const;
+            }
+        })).then((entries) => {
+            if (cancelled) return;
+            const next: Record<string, { dates: Set<string>; dateCounts: Record<string, number>; capacity: number }> = {};
+            for (const [k, v] of entries) {
+                if (v) next[k] = v;
+            }
+            setBookedByUnitKey(next);
+        });
+        return () => { cancelled = true; };
+    }, [calendarUnitsSignature, calendarUnits.length, bookedRefreshTick]);
+
+    const unitConflictMap = useMemo(() => {
+        const res: Record<string, { status: "idle" | "available" | "conflict"; conflictDates: string[]; minAvail: number }> = {};
+        const stayNights: string[] = [];
+        if (checkIn) {
+            if (stayType === "one_day") {
+                stayNights.push(checkIn);
+            } else if (checkOut && checkOut > checkIn) {
+                const s = new Date(checkIn + "T12:00:00");
+                const e = new Date(checkOut + "T12:00:00");
+                for (let d = new Date(s); d < e; d.setDate(d.getDate() + 1)) {
+                    stayNights.push(formatYmdLocal(d));
+                }
+            }
+        }
+        for (const u of calendarUnits) {
+            if (stayNights.length === 0) {
+                res[u.key] = { status: "idle", conflictDates: [], minAvail: u.totalUnits || 1 };
+                continue;
+            }
+            const info = bookedByUnitKey[u.key];
+            if (!info) {
+                res[u.key] = { status: "idle", conflictDates: [], minAvail: u.totalUnits || 1 };
+                continue;
+            }
+            const conflicts: string[] = [];
+            let minAvail = info.capacity;
+            for (const ds of stayNights) {
+                const bookedCnt = info.dateCounts[ds] || 0;
+                const avail = Math.max(0, info.capacity - bookedCnt);
+                minAvail = Math.min(minAvail, avail);
+                if (info.dates.has(ds) || avail < u.requestedUnits) {
+                    conflicts.push(ds);
+                }
+            }
+            res[u.key] = {
+                status: conflicts.length > 0 ? "conflict" : "available",
+                conflictDates: conflicts,
+                minAvail,
+            };
+        }
+        return res;
+    }, [calendarUnits, bookedByUnitKey, checkIn, checkOut, stayType]);
+
+    const activeCalUnit = calendarUnits.find(u => u.key === focusedCalendarKey) || calendarUnits[0] || null;
+
+    const selectedConflicts = useMemo(() => {
+        return calendarUnits
+            .filter(u => u.isExplicitlySelected && unitConflictMap[u.key]?.status === "conflict")
+            .map(u => ({ unit: u, info: unitConflictMap[u.key] }));
+    }, [calendarUnits, unitConflictMap]);
 
     // ── Local synced preview calculation (mirrored 1:1 with backend quotations.ts) ──
     const calculatePrice = useCallback(() => {
@@ -1035,6 +1233,168 @@ export default function QuotationPage() {
                                     </div>
                                 </>
                             )}
+
+                            {/* Live Availability Calendar (reuses add-to-cart AvailabilityCalendar in admin theme) */}
+                            <div className="sm:col-span-2 pt-2 border-t border-slate-100 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <label className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                                        <CalendarDays size={13} className="text-purple-500" /> Live Availability Calendar
+                                    </label>
+                                    <span className="text-[11px] text-slate-400 font-medium">
+                                        Click dates on calendar to select · Red = Booked
+                                    </span>
+                                </div>
+
+                                {calendarUnits.length === 0 ? (
+                                    <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-center text-xs text-slate-400 font-medium">
+                                        {quotationType === "multiple"
+                                            ? "Select one or more properties/villas above to view their booked dates"
+                                            : "Select a property above to view already-booked dates & rates"}
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* Pill Switcher when multiple villas / properties are shown */}
+                                        {calendarUnits.length > 1 && (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {calendarUnits.map(u => {
+                                                    const isActive = activeCalUnit?.key === u.key;
+                                                    const cInfo = unitConflictMap[u.key];
+                                                    return (
+                                                        <button
+                                                            key={u.key}
+                                                            type="button"
+                                                            onClick={() => setFocusedCalendarKey(u.key)}
+                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border-2 transition-all ${isActive
+                                                                ? "bg-purple-50 border-purple-400 text-purple-800 shadow-sm"
+                                                                : cInfo?.status === "conflict" && u.isExplicitlySelected
+                                                                    ? "bg-red-50/70 border-red-200 text-red-700 hover:border-red-300"
+                                                                    : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"}`}
+                                                        >
+                                                            <span>{u.label}{u.requestedUnits > 1 ? ` × ${u.requestedUnits}` : ""}</span>
+                                                            {cInfo?.status === "conflict" && (
+                                                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-red-100 text-red-700">Booked</span>
+                                                            )}
+                                                            {cInfo?.status === "available" && u.isExplicitlySelected && (
+                                                                <span className="w-2 h-2 rounded-full bg-emerald-500" title="Available on selected dates" />
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        {activeCalUnit && (() => {
+                                            const spec = activeCalUnit.spec;
+                                            let lp = livePricing[spec.liveKey];
+                                            if (!lp) {
+                                                const upper = spec.liveKey.toUpperCase();
+                                                for (const [k, v] of Object.entries(livePricing)) {
+                                                    if (k.toUpperCase() === upper) { lp = v; break; }
+                                                }
+                                            }
+                                            if (!lp) lp = livePricing[spec.propertyName];
+
+                                            const unitOneDayUnavailable = new Set<string>(oneDayUnavailableDates);
+                                            if (lp?.dateOverrides) {
+                                                for (const ds of Object.keys(lp.dateOverrides)) unitOneDayUnavailable.add(ds);
+                                            }
+
+                                            let calWdPrice = lp?.weekday !== undefined ? String(lp.weekday) : "0";
+                                            let calWePrice = lp?.weekend !== undefined ? String(lp.weekend) : "0";
+                                            const calSaPrice = lp?.saturday !== undefined ? String(lp.saturday) : undefined;
+                                            let calOverrides: Record<string, number> | undefined;
+
+                                            if (stayType === "one_day") {
+                                                const subSlug = spec.villaName ? spec.villaName.toLowerCase().replace(/\s+/g, "-") : undefined;
+                                                const lpInput = lp ? {
+                                                    weekday: lp.weekday,
+                                                    weekend: lp.weekend,
+                                                    extraAdult: lp.extraAdult,
+                                                    kidsPrice: lp.kidsCharge,
+                                                } : undefined;
+                                                calWdPrice = String(getOneDayRates({
+                                                    propertySlug: activeCalUnit.propertySlug,
+                                                    subSlug,
+                                                    dayOfWeek: 1,
+                                                    mealPlan,
+                                                    livePricing: lpInput,
+                                                }).basePrice);
+                                                calWePrice = String(getOneDayRates({
+                                                    propertySlug: activeCalUnit.propertySlug,
+                                                    subSlug,
+                                                    dayOfWeek: 0,
+                                                    mealPlan,
+                                                    livePricing: lpInput,
+                                                }).basePrice);
+                                            } else if (lp?.dateOverrides) {
+                                                calOverrides = {};
+                                                for (const [ds, ov] of Object.entries(lp.dateOverrides as Record<string, any>)) {
+                                                    calOverrides[ds] = typeof ov === "object" && ov !== null ? Number(ov.price) : Number(ov);
+                                                }
+                                            }
+
+                                            return (
+                                                <AvailabilityCalendar
+                                                    theme="admin"
+                                                    propertyId={activeCalUnit.propertyId}
+                                                    propertySlug={activeCalUnit.propertySlug}
+                                                    subPropertyId={activeCalUnit.subPropertyId}
+                                                    weekdayPrice={calWdPrice}
+                                                    weekendPrice={calWePrice}
+                                                    saturdayPrice={calSaPrice}
+                                                    dateOverrides={stayType === "one_day" ? undefined : calOverrides}
+                                                    initialCheckIn={checkIn ? new Date(checkIn + "T12:00:00") : null}
+                                                    initialCheckOut={stayType === "night"
+                                                        ? (checkOut ? new Date(checkOut + "T12:00:00") : null)
+                                                        : (checkIn ? new Date(addDaysToYmd(checkIn, 1) + "T12:00:00") : null)}
+                                                    totalUnits={activeCalUnit.totalUnits}
+                                                    requestedUnits={activeCalUnit.requestedUnits}
+                                                    oneDayMode={stayType === "one_day"}
+                                                    disableSaturdays={stayType === "one_day"}
+                                                    unavailableDates={stayType === "one_day" ? unitOneDayUnavailable : undefined}
+                                                    onDatesChange={(ci, co) => {
+                                                        if (!ci) return;
+                                                        const ciYmd = formatYmdLocal(ci);
+                                                        if (stayType === "one_day") {
+                                                            setCheckIn(ciYmd);
+                                                            setCheckOut(addDaysToYmd(ciYmd, 1));
+                                                        } else {
+                                                            setCheckIn(ciYmd);
+                                                            if (co) setCheckOut(formatYmdLocal(co));
+                                                        }
+                                                    }}
+                                                />
+                                            );
+                                        })()}
+
+                                        {selectedConflicts.length > 0 && (
+                                            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 space-y-2">
+                                                <div className="flex items-center gap-2 text-xs font-extrabold text-red-700">
+                                                    <AlertTriangle size={15} className="shrink-0" />
+                                                    <span>Already booked / insufficient units on selected dates:</span>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    {selectedConflicts.map(({ unit, info }) => (
+                                                        <div key={unit.key} className="flex items-center justify-between gap-2 text-xs text-red-700 bg-white/70 rounded-lg px-3 py-1.5 border border-red-100">
+                                                            <span>
+                                                                <strong>{unit.label}</strong>
+                                                                {unit.totalUnits ? ` (only ${info.minAvail} of ${unit.totalUnits} free, requested ${unit.requestedUnits})` : ""}
+                                                                : {info.conflictDates.join(", ")}
+                                                            </span>
+                                                            {activeCalUnit?.key !== unit.key && (
+                                                                <button type="button" onClick={() => setFocusedCalendarKey(unit.key)}
+                                                                    className="text-[11px] font-bold text-purple-700 hover:underline shrink-0">
+                                                                    View Calendar
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
 

@@ -181,6 +181,14 @@ function CustomerQuoteInner() {
 
     // Availability & Property ID
     const [availData, setAvailData] = useState<any>(null);
+    const [dbCatalog, setDbCatalog] = useState<Record<string, {
+        id: number;
+        name: string;
+        slug: string;
+        subProperties: { id: number; name: string; slug: string; unitCount: number }[];
+    }>>({});
+    const [focusedCalKey, setFocusedCalKey] = useState<string>("");
+    const [multiBookedDates, setMultiBookedDates] = useState<Set<string>>(new Set());
     const [dbPropertyId, setDbPropertyId] = useState<number | null>(null);
     const [dbSubPropertyMap, setDbSubPropertyMap] = useState<Record<string, number>>({});
     const [dbSubPropertyUnitsMap, setDbSubPropertyUnitsMap] = useState<Record<number, number>>({});
@@ -408,12 +416,32 @@ function CustomerQuoteInner() {
         };
     }, [loadLivePricing]);
 
-    // Fetch DB property ID on propertyName load
+    // Fetch DB property ID & full property catalog on propertyName load
     useEffect(() => {
         if (!propertyName) return;
         (async () => {
             try {
                 const props = await api.get("/properties");
+                if (Array.isArray(props)) {
+                    const cat: Record<string, any> = {};
+                    for (const p of props) {
+                        if (!p?.slug) continue;
+                        cat[p.slug] = {
+                            id: p.id,
+                            name: p.name,
+                            slug: p.slug,
+                            subProperties: Array.isArray(p.subProperties)
+                                ? p.subProperties.map((sp: any) => ({
+                                    id: sp.id,
+                                    name: sp.name,
+                                    slug: sp.slug || "",
+                                    unitCount: sp.unitCount || 1,
+                                }))
+                                : [],
+                        };
+                    }
+                    setDbCatalog(cat);
+                }
                 const { slug } = resolvePropertySlug(propertyName, villaQuantities);
                 const dbProp = props.find((p: any) => p.slug === slug);
                 if (dbProp) {
@@ -436,22 +464,6 @@ function CustomerQuoteInner() {
         })();
     }, [propertyName, villaQuantities]);
 
-    // Fetch booked dates for the current property/sub-property (shared with DateSelectionBar)
-    const bookedDatesForPicker = useBookedDates(dbPropertyId, subPropertyId);
-
-    // ── Check date conflict when dates change ──
-    useEffect(() => {
-        if (!checkIn || !checkOut) { setDateConflict(false); return; }
-        let conflict = false;
-        const start = new Date(checkIn);
-        const end = new Date(checkOut);
-        for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
-            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            if (bookedDatesForPicker.has(key)) { conflict = true; break; }
-        }
-        setDateConflict(conflict);
-    }, [checkIn, checkOut, bookedDatesForPicker]);
-
     const activeUnitSpecs = (() => {
         const list: { spec: ResolvedUnitSpec; qty: number }[] = [];
         for (const [vName, rawQty] of Object.entries(villaQuantities)) {
@@ -471,6 +483,88 @@ function CustomerQuoteInner() {
         }
         return list;
     })();
+
+    const customerCalUnits = activeUnitSpecs.map(({ spec, qty }) => {
+        const propSlug = SLUG_MAP[spec.propertyName] || resolvePropertySlug(spec.propertyName).slug;
+        const dbProp = dbCatalog[propSlug];
+        let matchedSp: { id: number; name: string; slug: string; unitCount: number } | undefined;
+        if (spec.villaName && dbProp?.subProperties?.length) {
+            const targetSlug = spec.villaName.toLowerCase().replace(/\s+/g, "-");
+            const targetUpper = spec.villaName.toUpperCase();
+            matchedSp = dbProp.subProperties.find(sp =>
+                sp.slug === targetSlug ||
+                sp.name.toUpperCase() === targetUpper ||
+                (spec.amaraRoomType === "couple" && sp.slug === "amaracouple") ||
+                (spec.amaraRoomType === "family" && sp.slug === "amarafamily")
+            );
+        }
+        return {
+            key: spec.villaName ? `${spec.propertyName}/${spec.villaName}` : spec.propertyName,
+            spec,
+            label: spec.villaName ? `${spec.propertyName} · ${spec.villaName}` : spec.propertyName,
+            propertyId: dbProp?.id ?? null,
+            propertySlug: propSlug,
+            subPropertyId: matchedSp?.id ?? null,
+            totalUnits: matchedSp && matchedSp.unitCount > 1 ? matchedSp.unitCount : undefined,
+            requestedUnits: qty,
+        };
+    });
+
+    const focusedCustomerCalUnit = customerCalUnits.find(u => u.key === focusedCalKey) || customerCalUnits[0] || null;
+    const customerCalUnitsSig = customerCalUnits.map(u => `${u.key}:${u.propertyId ?? ""}:${u.subPropertyId ?? ""}:${u.requestedUnits}`).join("|");
+
+    useEffect(() => {
+        if (customerCalUnits.length === 0) {
+            setMultiBookedDates(new Set());
+            return;
+        }
+        let cancelled = false;
+        const now = new Date();
+        const startDate = toLocalDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
+        const endDate = toLocalDateStr(new Date(now.getFullYear(), now.getMonth() + 18, 0));
+
+        Promise.all(customerCalUnits.map(async (u) => {
+            if (!u.propertyId || u.propertyId <= 0) return new Set<string>();
+            try {
+                let url = `/bookings/staycation/booked-dates?propertyId=${u.propertyId}&startDate=${startDate}&endDate=${endDate}`;
+                if (u.subPropertyId) url += `&subPropertyId=${u.subPropertyId}`;
+                const data = await api.get(url);
+                const s = new Set<string>(data?.dates || []);
+                if (u.requestedUnits > 1 && data?.dateCounts && data?.capacity) {
+                    const cap = Number(data.capacity);
+                    for (const [ds, cnt] of Object.entries(data.dateCounts as Record<string, number>)) {
+                        if (cap - Number(cnt || 0) < u.requestedUnits) s.add(ds);
+                    }
+                }
+                return s;
+            } catch {
+                return new Set<string>();
+            }
+        })).then((sets) => {
+            if (cancelled) return;
+            const merged = new Set<string>();
+            for (const s of sets) s.forEach(d => merged.add(d));
+            setMultiBookedDates(merged);
+        });
+        return () => { cancelled = true; };
+    }, [customerCalUnitsSig]);
+
+    // Fetch booked dates for the current property/sub-property (shared with DateSelectionBar)
+    const singleBookedDatesForPicker = useBookedDates(dbPropertyId, subPropertyId);
+    const bookedDatesForPicker = Object.keys(dbCatalog).length > 0 ? multiBookedDates : singleBookedDatesForPicker;
+
+    // ── Check date conflict when dates change ──
+    useEffect(() => {
+        if (!checkIn || !checkOut) { setDateConflict(false); return; }
+        let conflict = false;
+        const start = new Date(checkIn);
+        const end = new Date(checkOut);
+        for (let d = new Date(start); d < end; d.setDate(d.getDate() + 1)) {
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            if (bookedDatesForPicker.has(key)) { conflict = true; break; }
+        }
+        setDateConflict(conflict);
+    }, [checkIn, checkOut, bookedDatesForPicker]);
 
     const hasAmstelOrAmbroseUnit = activeUnitSpecs.some(u => u.spec.propertyName === "Amstel Nest" || u.spec.propertyName === "Ambrose");
     const isMudBathEligible = hasAmstelOrAmbroseUnit && (
@@ -1239,11 +1333,16 @@ function CustomerQuoteInner() {
                                 }}
                             />
                             {(() => {
-                                const { slug, isFamily } = resolvePropertySlug(propertyName, villaQuantities);
+                                const calSpec = focusedCustomerCalUnit?.spec || null;
+                                const fallbackResolved = resolvePropertySlug(propertyName, villaQuantities);
+                                const slug = focusedCustomerCalUnit?.propertySlug || fallbackResolved.slug;
+                                const isFamily = calSpec
+                                    ? (calSpec.amaraRoomType === "family" || (calSpec.villaName || "").toLowerCase().includes("family"))
+                                    : Boolean(fallbackResolved.isFamily);
                                 const isAmstel = slug === "amstel-nest";
+                                const activeVUpper = (calSpec?.villaName || Object.keys(villaQuantities).find(k => villaQuantities[k] > 0) || "").toUpperCase();
 
-                                const activeVUpper = (Object.keys(villaQuantities).find(k => villaQuantities[k] > 0) || "").toUpperCase();
-                                const liveKeyForCalendar = (() => {
+                                const liveKeyForCalendar = calSpec?.liveKey || (() => {
                                     if (slug === "amstel-nest") return isFamily ? "Amstel Nest/FAMILY COTTAGE" : "Amstel Nest/STANDARD COTTAGE";
                                     if (slug === "amara-farms") return isFamily ? "Amara Farms/FAMILY ROOM" : "Amara Farms/COUPLE ROOM";
                                     if (slug === "ambrose") {
@@ -1256,9 +1355,13 @@ function CustomerQuoteInner() {
                                     };
                                     return mapSlug[slug] || propertyName;
                                 })();
-                                const lp = livePricing[liveKeyForCalendar] || livePricing[SLUG_MAP[propertyName] ? propertyName : liveKeyForCalendar.split("/")[0]];
+                                const lp = livePricing[liveKeyForCalendar] || livePricing[calSpec?.propertyName || (SLUG_MAP[propertyName] ? propertyName : liveKeyForCalendar.split("/")[0])];
 
-                                const spPricing = (subPropertyId && availData?.subPropertyPricing) ? availData.subPropertyPricing[subPropertyId] : null;
+                                const calPropId = focusedCustomerCalUnit?.propertyId ?? dbPropertyId;
+                                const calSubPropId = focusedCustomerCalUnit ? focusedCustomerCalUnit.subPropertyId : subPropertyId;
+                                const calTotalUnits = focusedCustomerCalUnit ? focusedCustomerCalUnit.totalUnits : activeSubPropertyUnits;
+                                const calReqUnits = focusedCustomerCalUnit?.requestedUnits || 1;
+                                const spPricing = (calSubPropId && availData?.subPropertyPricing) ? availData.subPropertyPricing[calSubPropId] : null;
 
                                 let wdPrice: string | undefined = lp?.weekday !== undefined ? String(lp.weekday) : (spPricing?.weekday?.price || availData?.pricing?.weekday?.price);
                                 let wePrice: string | undefined = lp?.weekend !== undefined ? String(lp.weekend) : (spPricing?.weekend?.price || availData?.pricing?.weekend?.price);
@@ -1346,23 +1449,45 @@ function CustomerQuoteInner() {
                                 }
 
                                 return (
-                                    <AvailabilityCalendar
-                                        propertyId={dbPropertyId}
-                                        propertySlug={slug}
-                                        subPropertyId={subPropertyId}
-                                        weekdayPrice={calWdPrice}
-                                        weekendPrice={calWePrice}
-                                        saturdayPrice={saPrice}
-                                        dateOverrides={dateOverrides}
-                                        primeDatePrice={availData?.pricing?.primeDates || ""}
-                                        initialCheckIn={checkIn}
-                                        initialCheckOut={checkOut}
-                                        compact
-                                        totalUnits={activeSubPropertyUnits}
-                                        oneDayMode={stayType === "one_day"}
-                                        disableSaturdays={stayType === "one_day"}
-                                        unavailableDates={stayType === "one_day" ? oneDayUnavailableDates : undefined}
-                                    />
+                                    <div className="space-y-3">
+                                        {customerCalUnits.length > 1 && (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {customerCalUnits.map(u => {
+                                                    const active = focusedCustomerCalUnit?.key === u.key;
+                                                    return (
+                                                        <button
+                                                            key={u.key}
+                                                            type="button"
+                                                            onClick={() => setFocusedCalKey(u.key)}
+                                                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${active
+                                                                ? "bg-[#1a1a2e] border-[#1a1a2e] text-[#C4A265]"
+                                                                : "bg-white border-[#e8e5dd] text-[#555] hover:border-[#C4A265]"}`}
+                                                        >
+                                                            {u.label}{u.requestedUnits > 1 ? ` × ${u.requestedUnits}` : ""}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                        <AvailabilityCalendar
+                                            propertyId={calPropId}
+                                            propertySlug={slug}
+                                            subPropertyId={calSubPropId}
+                                            weekdayPrice={calWdPrice}
+                                            weekendPrice={calWePrice}
+                                            saturdayPrice={saPrice}
+                                            dateOverrides={dateOverrides}
+                                            primeDatePrice={availData?.pricing?.primeDates || ""}
+                                            initialCheckIn={checkIn}
+                                            initialCheckOut={checkOut}
+                                            compact
+                                            totalUnits={calTotalUnits}
+                                            requestedUnits={calReqUnits}
+                                            oneDayMode={stayType === "one_day"}
+                                            disableSaturdays={stayType === "one_day"}
+                                            unavailableDates={stayType === "one_day" ? oneDayUnavailableDates : undefined}
+                                        />
+                                    </div>
                                 );
                             })()}
                             {checkIn && (stayType === "one_day" || checkOut) && (
