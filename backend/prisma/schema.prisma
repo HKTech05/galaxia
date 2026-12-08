@@ -500,7 +500,7 @@ model UpiPayment {
 model CashTransaction {
   id              Int      @id @default(autoincrement())
   employeeId      Int      @map("employee_id")
-  bookingRef      String?  @map("booking_ref") @db.VarChar(20)
+  bookingRef      String?  @map("booking_ref") @db.VarChar(50)
   guestName       String?  @map("guest_name") @db.VarChar(200)
   amount          Int
   transactionType String   @default("collection") @map("transaction_type") @db.VarChar(30)
@@ -694,7 +694,7 @@ model DdExpense {
 model StaycationFoodBill {
   id            Int                @id @default(autoincrement())
   bookingId     Int                @map("booking_id")
-  description   String             @db.VarChar(500)
+  description   String             @db.Text
   amount        Int
   paymentMethod String             @map("payment_method") @db.VarChar(30)
   upiProofUrl   String?            @map("upi_proof_url")

@@ -9,14 +9,29 @@ router.post("/", authMiddleware, async (req: AuthRequest, res) => {
     try {
         const { bookingId, description, amount, paymentMethod, upiProofUrl, upiProofKey, splitCash, splitUpi } = req.body;
 
-        if (!bookingId || !description || !amount || !paymentMethod) {
+        const trimmedDescription = typeof description === "string" ? description.trim() : "";
+        const normalizedMethod = typeof paymentMethod === "string" ? paymentMethod.trim().toLowerCase() : "";
+
+        if (!bookingId || !trimmedDescription || amount === undefined || amount === null || !normalizedMethod) {
             return res.status(400).json({ error: "bookingId, description, amount, paymentMethod required" });
         }
 
-        const parsedBookingId = parseInt(String(bookingId));
-        const parsedAmount = parseInt(String(amount));
-        if (isNaN(parsedBookingId) || isNaN(parsedAmount)) {
+        const parsedBookingId = parseInt(String(bookingId), 10);
+        const parsedAmount = parseInt(String(amount), 10);
+        if (isNaN(parsedBookingId) || isNaN(parsedAmount) || parsedAmount <= 0) {
             return res.status(400).json({ error: "Invalid bookingId or amount" });
+        }
+
+        if (!["cash", "upi", "split"].includes(normalizedMethod)) {
+            return res.status(400).json({ error: "Invalid paymentMethod. Must be cash, upi, or split" });
+        }
+
+        const parsedSplitCash = parseInt(String(splitCash ?? 0), 10) || 0;
+        const parsedSplitUpi = parseInt(String(splitUpi ?? 0), 10) || 0;
+        if (normalizedMethod === "split") {
+            if (parsedSplitCash < 0 || parsedSplitUpi < 0 || parsedSplitCash + parsedSplitUpi !== parsedAmount) {
+                return res.status(400).json({ error: "Split cash and UPI amounts must be non-negative and sum to total amount" });
+            }
         }
 
         // Verify booking exists
@@ -26,100 +41,89 @@ router.post("/", authMiddleware, async (req: AuthRequest, res) => {
         });
         if (!booking) return res.status(404).json({ error: "Booking not found" });
 
-        // Create food bill
-        const foodBill = await prisma.staycationFoodBill.create({
-            data: {
-                bookingId: parsedBookingId,
-                description,
-                amount: parsedAmount,
-                paymentMethod,
-                upiProofUrl: upiProofUrl || null,
-                upiProofKey: upiProofKey || null,
-                createdBy: req.admin!.id,
-            },
-        });
-
-        // Track cash/UPI in the property's employee management
-        const employee = await prisma.employee.findFirst({
-            where: { propertyId: booking.propertyId, isActive: true },
-        });
-
-        if (employee) {
-            if (paymentMethod === "cash") {
-                await prisma.cashTransaction.create({
-                    data: {
-                        employeeId: employee.id,
-                        bookingRef: booking.bookingRef,
-                        guestName: booking.customerName,
-                        amount: parsedAmount,
-                        transactionType: "food_collection",
-                        note: `Food bill: ${description} — ${booking.property?.name || "Property"}`,
-                    },
-                });
-                await prisma.employee.update({
-                    where: { id: employee.id },
-                    data: { 
-                        cashCollected: { increment: parsedAmount },
-                        rentCollected: { increment: parsedAmount }
-                    },
-                });
-            }
-
-            if (paymentMethod === "upi") {
-                await prisma.upiPayment.create({
-                    data: {
-                        employeeId: employee.id,
-                        bookingRef: booking.bookingRef,
-                        guestName: booking.customerName,
-                        amount: parsedAmount,
-                        paymentType: "food_collection",
-                        proofImageUrl: upiProofUrl || null,
-                        proofImageKey: upiProofKey || null,
-                        note: `Food bill: ${description} — ${booking.property?.name || "Property"}`,
-                    },
-                });
-            }
-
-            if (paymentMethod === "split") {
-                const parsedSplitCash = parseInt(String(splitCash)) || 0;
-                const parsedSplitUpi = parseInt(String(splitUpi)) || 0;
-
-                if (parsedSplitCash > 0) {
-                    await prisma.cashTransaction.create({
-                        data: {
-                            employeeId: employee.id,
-                            bookingRef: booking.bookingRef,
-                            guestName: booking.customerName,
-                            amount: parsedSplitCash,
-                            transactionType: "food_collection",
-                            note: `Food bill: ${description} (Split Cash) — ${booking.property?.name || "Property"}`,
-                        },
-                    });
-                    await prisma.employee.update({
-                        where: { id: employee.id },
-                        data: { 
-                            cashCollected: { increment: parsedSplitCash },
-                            rentCollected: { increment: parsedSplitCash }
-                        },
-                    });
-                }
-
-                if (parsedSplitUpi > 0) {
-                    await prisma.upiPayment.create({
-                        data: {
-                            employeeId: employee.id,
-                            bookingRef: booking.bookingRef,
-                            guestName: booking.customerName,
-                            amount: parsedSplitUpi,
-                            paymentType: "food_collection",
-                            proofImageUrl: upiProofUrl || null,
-                            proofImageKey: upiProofKey || null,
-                            note: `Food bill: ${description} (Split UPI) — ${booking.property?.name || "Property"}`,
-                        },
-                    });
-                }
-            }
+        // Ensure createdBy references an existing AdminAccount (guards against stale/non-admin tokens)
+        let creatorId: number | null = null;
+        if (req.admin?.id) {
+            const adminRecord = await prisma.adminAccount.findUnique({
+                where: { id: req.admin.id },
+                select: { id: true },
+            });
+            creatorId = adminRecord?.id ?? null;
         }
+
+        const safeProofUrl = upiProofUrl ? String(upiProofUrl) : null;
+        const safeProofKey = upiProofKey ? String(upiProofKey).slice(0, 500) : null;
+
+        // Create food bill and linked cash/UPI ledger records atomically
+        const foodBill = await prisma.$transaction(async (tx) => {
+            const createdBill = await tx.staycationFoodBill.create({
+                data: {
+                    bookingId: parsedBookingId,
+                    description: trimmedDescription,
+                    amount: parsedAmount,
+                    paymentMethod: normalizedMethod,
+                    upiProofUrl: safeProofUrl,
+                    upiProofKey: safeProofKey,
+                    createdBy: creatorId,
+                },
+            });
+
+            // Track cash/UPI in the property's employee management
+            const employee = await tx.employee.findFirst({
+                where: { propertyId: booking.propertyId, isActive: true },
+            });
+
+            if (employee) {
+                const propertyLabel = booking.property?.name || "Property";
+                const recordCash = async (cashAmount: number, suffix: string) => {
+                    if (cashAmount <= 0) return;
+                    await tx.cashTransaction.create({
+                        data: {
+                            employeeId: employee.id,
+                            bookingRef: booking.bookingRef,
+                            guestName: booking.customerName,
+                            amount: cashAmount,
+                            transactionType: "food_collection",
+                            note: `Food bill: ${trimmedDescription}${suffix} — ${propertyLabel}`,
+                        },
+                    });
+                    await tx.employee.update({
+                        where: { id: employee.id },
+                        data: {
+                            cashCollected: { increment: cashAmount },
+                            rentCollected: { increment: cashAmount },
+                        },
+                    });
+                };
+
+                const recordUpi = async (upiAmount: number, suffix: string) => {
+                    if (upiAmount <= 0) return;
+                    await tx.upiPayment.create({
+                        data: {
+                            employeeId: employee.id,
+                            bookingRef: booking.bookingRef,
+                            guestName: booking.customerName,
+                            amount: upiAmount,
+                            paymentType: "food_collection",
+                            proofImageUrl: safeProofUrl,
+                            proofImageKey: safeProofKey,
+                            note: `Food bill: ${trimmedDescription}${suffix} — ${propertyLabel}`,
+                        },
+                    });
+                };
+
+                if (normalizedMethod === "cash") {
+                    await recordCash(parsedAmount, "");
+                } else if (normalizedMethod === "upi") {
+                    await recordUpi(parsedAmount, "");
+                } else if (normalizedMethod === "split") {
+                    await recordCash(parsedSplitCash, " (Split Cash)");
+                    await recordUpi(parsedSplitUpi, " (Split UPI)");
+                }
+            }
+
+            return createdBill;
+        });
 
         return res.status(201).json(foodBill);
     } catch (error) {

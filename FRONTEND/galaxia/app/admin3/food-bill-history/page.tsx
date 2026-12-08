@@ -128,7 +128,8 @@ export default function FoodHistoryPage() {
             alert("Payment collected and bill marked as paid successfully!");
         } catch (err) {
             console.error("Failed to collect payment:", err);
-            alert("Failed to collect payment. Please try again.");
+            const msg = err instanceof Error ? err.message : "";
+            alert(msg ? `Failed to collect payment: ${msg}` : "Failed to collect payment. Please try again.");
         } finally {
             setPaymentSubmitting(false);
         }

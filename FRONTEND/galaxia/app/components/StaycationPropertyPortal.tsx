@@ -613,10 +613,10 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
         const sumOfItems = foodBillItems.reduce((sum, item) => sum + (parseInt(item.amount as any) || 0), 0);
         const finalAmount = customTotalAmount !== null ? customTotalAmount : sumOfItems;
         const autoDescription = foodBillItems.map(item => `${item.description} (₹${item.amount})`).join(", ");
-        const finalDescription = customDescription !== null ? customDescription : autoDescription;
+        const finalDescription = (customDescription !== null ? customDescription : autoDescription).trim();
 
-        if (!finalDescription || !finalAmount) {
-            alert("Description and Amount are required.");
+        if (!finalDescription || !finalAmount || finalAmount <= 0) {
+            alert("Description and a positive Amount are required.");
             return;
         }
 
@@ -667,7 +667,9 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
             fetchBookings();
             alert("Food bill added successfully!");
         } catch (err) {
-            alert("Failed to add food bill");
+            console.error("Failed to add food bill:", err);
+            const msg = err instanceof Error ? err.message : "";
+            alert(msg ? `Failed to add food bill: ${msg}` : "Failed to add food bill");
         } finally {
             setFoodBillSubmitting(false);
         }
@@ -1309,9 +1311,9 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
                                         <div className="bg-amber-50 p-3 rounded-lg border border-amber-100">
                                             <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest mb-1.5">Food Bills</p>
                                             {booking.foodBills.map((fb: any, idx: number) => (
-                                                <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-amber-100 last:border-0">
-                                                    <span className="font-medium text-amber-800">{fb.description}</span>
-                                                    <span className="font-bold text-amber-800">₹{fb.amount.toLocaleString('en-IN')} <span className="text-[9px] bg-amber-200 text-amber-800 px-1 py-0.5 rounded ml-1 uppercase">{fb.paymentMethod}</span></span>
+                                                <div key={idx} className="flex items-start justify-between gap-3 text-xs py-1 border-b border-amber-100 last:border-0">
+                                                    <span className="font-medium text-amber-800 break-words">{fb.description}</span>
+                                                    <span className="font-bold text-amber-800 shrink-0 whitespace-nowrap">₹{fb.amount.toLocaleString('en-IN')} <span className="text-[9px] bg-amber-200 text-amber-800 px-1 py-0.5 rounded ml-1 uppercase">{fb.paymentMethod}</span></span>
                                                 </div>
                                             ))}
                                             <div className="flex items-center justify-between text-xs font-black text-amber-900 pt-1.5 mt-1 border-t border-amber-200">
