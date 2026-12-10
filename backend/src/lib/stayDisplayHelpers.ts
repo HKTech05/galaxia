@@ -427,8 +427,8 @@ export function getStayDisplayInfo(booking: any, contextName?: string): StayDisp
 
         const nightMealsItems = isAmara
             ? [
-                  "Amara Farms is a Pure Veg property. All stay rates are without food.",
-                  "Freshly prepared Pure Veg ala carte food can be ordered directly at the venue.",
+                  "All stay rates are without food.",
+                  "Both Veg and Non-Veg freshly prepared à la carte food can be ordered at the venue (3 hrs advance order required; once placed, orders cannot be cancelled).",
               ]
             : [
                   "Freshly prepared meals will be served during your stay.",
@@ -487,8 +487,8 @@ export function getStayDisplayInfo(booking: any, contextName?: string): StayDisp
         foodBadge = "Without Food";
         mealsBox = isAmara
             ? {
-                  title: "PURE VEG PROPERTY · DINING",
-                  body: "All stay rates are without food. Pure Veg ala carte food can be ordered directly at the venue.",
+                  title: "DINING · VEG & NON-VEG À LA CARTE",
+                  body: "All stay rates are without food. Both Veg and Non-Veg à la carte food can be ordered at the venue (3 hrs advance order required).",
               }
             : {
                   title: "MEALS & DINING",
@@ -527,8 +527,8 @@ export function getStayDisplayInfo(booking: any, contextName?: string): StayDisp
           ]
         : isAmara
           ? [
-                "Amara Farms is a Pure Veg property. All stay rates are without food.",
-                "Freshly prepared Pure Veg ala carte food can be ordered directly at the venue.",
+                "All stay rates are without food.",
+                "Both Veg and Non-Veg freshly prepared à la carte food can be ordered at the venue (3 hrs advance order required; once placed, orders cannot be cancelled).",
             ]
           : [
                 "This booking is Without Food — no meals are included in your 1-Day Stay.",

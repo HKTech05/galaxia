@@ -845,11 +845,11 @@ export const properties: Record<string, PropertyData> = {
     "amara-farms": {
         id: "amara-farms",
         name: "Amara Farms",
-        subtitle: "Pure Veg Farmhouse Retreat — Couple & Family Rooms",
+        subtitle: "Farmhouse Retreat — Couple & Family Rooms",
         type: "resort",
-        description: "A serene pure-veg farmhouse retreat at Anand Wadi, Karjat featuring Couple & Family Rooms, common swimming pool, cricket pitch, badminton & volleyball courts, rain dance, swings, sound system, and inverter power backup.",
+        description: "A serene farmhouse retreat at Anand Wadi, Karjat featuring Couple & Family Rooms, common swimming pool, cricket pitch, badminton & volleyball courts, rain dance, swings, sound system, inverter power backup, and Veg & Non-Veg à la carte dining.",
         longDescription:
-            "Escape to Amara Farms at Anand Wadi, Next to Kothimbe Village, Karjat — a spacious pure-veg farmhouse sanctuary designed for couples, families, and groups. Enjoy a refreshing dip in our common swimming pool, play a match on the cricket pitch or badminton & volleyball courts, dance under the rain dance with our sound system, unwind on garden swings, and order freshly prepared Pure Veg ala carte meals at your leisure. Supported by reliable inverter power backup (no noisy generators).",
+            "Escape to Amara Farms at Anand Wadi, Next to Kothimbe Village, Karjat — a spacious farmhouse sanctuary designed for couples, families, and groups. Enjoy a refreshing dip in our common swimming pool, play a match on the cricket pitch or badminton & volleyball courts, dance under the rain dance with our sound system, unwind on garden swings, and order freshly prepared Veg & Non-Veg Indian and Chinese à la carte meals at your leisure (min. 3 hrs advance order). Supported by reliable inverter power backup (no noisy generators).",
         images: [],
         checkIn: "1:00 PM",
         checkOut: "10:00 AM",
@@ -869,8 +869,9 @@ export const properties: Record<string, PropertyData> = {
         maxKids: 4,
         foodPolicy: {
             included: false,
-            details: "Pure Veg property — All rates are without food. Pure Veg ala carte food can be ordered directly at the venue.",
-            type: "Pure Veg (Ala carte)",
+            details: "Both Veg and Non-Veg food are available via à la carte (Indian & Chinese cuisine). All stay rates are without food. Orders must be placed at least 3 hours before; once placed, orders cannot be cancelled.",
+            type: "Veg & Non-Veg (Ala carte)",
+            menuFile: "https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf",
         },
         amenities: [
             { icon: "swim", name: "Common Pool" },
@@ -881,7 +882,7 @@ export const properties: Record<string, PropertyData> = {
             { icon: "music", name: "Sound System" },
             { icon: "swim", name: "Rain Dance" },
             { icon: "battery", name: "Inverter Power Backup" },
-            { icon: "food", name: "Pure Veg · Ala Carte Food" },
+            { icon: "food", name: "Veg & Non-Veg · Ala Carte" },
             { icon: "sparkles", name: "No Generators (Eco Quiet)" },
         ],
         configuration: [
@@ -891,7 +892,7 @@ export const properties: Record<string, PropertyData> = {
             "Cricket Pitch, Badminton & Volleyball Courts",
             "Swings & Open Farmhouse Lawns",
             "Inverter Power Backup (No Generators)",
-            "Pure Veg Property · Ala Carte Dining",
+            "Veg & Non-Veg À La Carte Dining",
         ],
         facilities: [
             {
@@ -900,9 +901,9 @@ export const properties: Record<string, PropertyData> = {
                 items: ["2 Couple Rooms (2–3 Capacity)", "2 Family Rooms (4–6 Capacity)", "Double Beds & Mirrors", "Attached Washrooms"],
             },
             {
-                category: "Pure Veg Dining",
+                category: "Veg & Non-Veg Dining",
                 icon: "food",
-                items: ["100% Pure Veg Property", "Rates Without Food", "Ala Carte Food Orderable", "Fresh Home-Style Menu"],
+                items: ["Both Veg & Non-Veg Available", "Rates Without Food", "À La Carte Indian & Chinese Menu", "Order 3 Hrs in Advance"],
             },
             {
                 category: "Sports & Rain Dance",
@@ -932,8 +933,8 @@ export const properties: Record<string, PropertyData> = {
                 image: "",
             },
             {
-                title: "Pure Veg Ala Carte Dining",
-                description: "Enjoy freshly cooked Pure Veg dishes ordered off our ala carte menu whenever hunger strikes.",
+                title: "Veg & Non-Veg Ala Carte Dining",
+                description: "Enjoy freshly cooked Veg and Non-Veg Indian & Chinese dishes ordered off our à la carte menu (3 hrs advance notice required).",
                 image: "",
             },
         ],
@@ -943,7 +944,7 @@ export const properties: Record<string, PropertyData> = {
                 id: "amaracouple",
                 name: "Couple Room",
                 theme: "2 Rooms Available · 2–3 Guests",
-                description: "Cozy Pure Veg farmhouse room with 1 double bed, mirror, and attached washroom. Perfect for couples or small groups (2 rooms available).",
+                description: "Cozy farmhouse room with 1 double bed, mirror, and attached washroom. Perfect for couples or small groups (2 rooms available).",
                 image: "",
                 maxPersons: 4,
                 maxAdults: 3,
@@ -958,7 +959,7 @@ export const properties: Record<string, PropertyData> = {
                 id: "amarafamily",
                 name: "Family Room",
                 theme: "2 Rooms Available · 4–6 Guests",
-                description: "Spacious Pure Veg farmhouse room featuring 2 double beds, mirror, and washrooms — ideal for families & groups (2 rooms available).",
+                description: "Spacious farmhouse room featuring 2 double beds, mirror, and washrooms — ideal for families & groups (2 rooms available).",
                 image: "",
                 maxPersons: 7,
                 maxAdults: 6,

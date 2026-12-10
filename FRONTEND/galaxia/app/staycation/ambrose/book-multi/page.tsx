@@ -2346,7 +2346,7 @@ export default function BookMultiPage() {
                         {amaraItems.length > 0 && (
                             <div>
                                 <h3 className="font-cinzel text-base font-semibold text-text-primary mb-3 flex items-center gap-2">
-                                    <span className="w-2 h-2 rounded-full bg-antique-gold" />Amara Farms — Pure Veg ({amaraItems.length})
+                                    <span className="w-2 h-2 rounded-full bg-antique-gold" />Amara Farms — Veg &amp; Non-Veg À La Carte ({amaraItems.length})
                                 </h3>
                                 <div className="space-y-4">
                                     {amaraItems.map((item) => {

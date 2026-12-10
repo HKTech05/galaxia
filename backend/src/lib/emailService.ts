@@ -179,8 +179,8 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
            </div>`
             : isAmaraBooking
                 ? `<div style="margin-top: 20px; padding: 18px 22px; background: #f5f0e6; border-radius: 8px; border-left: 3px solid ${GOLD};">
-                <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Pure Veg Property · Dining</p>
-                <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">All stay rates are without food. Pure Veg ala carte food can be ordered directly at the venue.</p>
+                <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: ${GOLD}; letter-spacing: 2px; text-transform: uppercase;">Dining · Veg & Non-Veg À La Carte</p>
+                <p style="margin: 0; font-size: 13px; color: ${TEXT_MED}; line-height: 1.6;">All stay rates are without food. Both Veg and Non-Veg freshly prepared à la carte food can be ordered at the venue (3 hrs advance order required; once placed, orders cannot be cancelled).</p>
                </div>`
                 : "");
 
@@ -301,10 +301,10 @@ export async function sendBookingConfirmation(booking: any): Promise<void> {
                         ],
                     },
                     {
-                        title: "Meals & Dining (Pure Veg Property)",
+                        title: "Meals & Dining (Veg & Non-Veg À La Carte)",
                         items: [
-                            "Amara Farms is a Pure Veg property. All stay rates are without food.",
-                            "Freshly prepared Pure Veg ala carte meals can be ordered directly at the venue.",
+                            "All stay rates are without food.",
+                            "Both Veg and Non-Veg freshly prepared à la carte meals can be ordered directly at the venue (3 hours advance order required; once placed, orders cannot be cancelled).",
                         ],
                     },
                     {
@@ -519,11 +519,28 @@ function ddSectionTitle(title: string) {
     return `<tr><td colspan="2" style="padding: 18px 0 8px; font-size: 11px; font-weight: 700; color: ${DD_ROSE}; letter-spacing: 2px; text-transform: uppercase;">${title}</td></tr>`;
 }
 
+function sanitizeLoveNestText(value?: string | null): string {
+    return (value || "").replace(/Baywatch/gi, "Love Nest");
+}
+
+function formatDdScreenName(screen?: { name?: string | null; slug?: string | null } | string | null): string {
+    if (!screen) return "Digital Diaries Screen";
+    if (typeof screen === "string") {
+        return sanitizeLoveNestText(screen.replace(/\s*\([^)]*\)/g, "")).trim() || "Digital Diaries Screen";
+    }
+    const rawName = screen.name
+        ? screen.name
+        : screen.slug === "baywatch"
+            ? "Love Nest"
+            : "Digital Diaries Screen";
+    return sanitizeLoveNestText(rawName.replace(/\s*\([^)]*\)/g, "")).trim() || "Digital Diaries Screen";
+}
+
 export async function sendDDBookingConfirmation(booking: any): Promise<void> {
     if (!process.env.RESEND_API_KEY || !booking.customerEmail) return;
 
     const email = booking.customerEmail;
-    const screenName = (booking.screen?.name || "Digital Diaries Screen").replace(/\s*\([^)]*\)/g, "").replace(/Baywatch/gi, "Love Nest").trim();
+    const screenName = formatDdScreenName(booking.screen);
     const packageName = booking.package?.name || "Experience";
     const bookingDate = fmtDate(booking.bookingDate);
     const bookedOn = fmtShortDate(booking.bookedAt || new Date());
@@ -671,7 +688,7 @@ export async function sendDDBookingConfirmation(booking: any): Promise<void> {
             from: FROM_EMAIL,
             to: email,
             replyTo: REPLY_TO,
-            subject: `Booking Confirmed | ${booking.bookingRef} — ${screenName} (${packageName})`,
+            subject: sanitizeLoveNestText(`Booking Confirmed | ${booking.bookingRef} — ${screenName} (${packageName})`),
             html,
         });
         console.log(`[Email] DD booking confirmation sent to ${email}`);
@@ -811,6 +828,7 @@ export async function sendOwnerBookingNotification(opts: {
     if (!process.env.RESEND_API_KEY) return;
 
     const moduleLabel = opts.module === "digital-diaries" ? "Digital Diaries" : "Staycation";
+    const propertyName = sanitizeLoveNestText(opts.propertyName);
     const filename = `Galaxia-${opts.bookingRef}.pdf`;
 
     try {
@@ -822,7 +840,7 @@ export async function sendOwnerBookingNotification(opts: {
             html: `<p>A new <strong>${moduleLabel}</strong> booking has been created.</p>
 <p><strong>Booking Ref:</strong> ${opts.bookingRef}<br>
 <strong>Customer:</strong> ${opts.customerName}<br>
-<strong>Property:</strong> ${opts.propertyName}</p>
+<strong>Property:</strong> ${propertyName}</p>
 <p>The booking confirmation voucher is attached as a PDF.</p>
 <p style="color:#888;font-size:12px;">— Galaxia Automated System</p>`,
             attachments: [

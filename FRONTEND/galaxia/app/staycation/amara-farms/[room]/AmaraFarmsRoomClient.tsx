@@ -399,9 +399,21 @@ export default function AmaraFarmsRoomClient({ parent, villa }: AmaraFarmsRoomCl
                             </div>
                             <div className="rounded-xl border border-border-light bg-soft-gray/30 p-5 sm:p-6 shadow-sm">
                                 <h3 className="font-cinzel text-base font-semibold text-text-primary mb-4">Food Policy</h3>
-                                <span className="inline-block px-2 py-0.5 rounded text-[10px] font-inter font-medium mb-2 bg-emerald-50 text-emerald-700 border border-emerald-200 mr-1.5">PURE VEG</span>
+                                <span className="inline-block px-2 py-0.5 rounded text-[10px] font-inter font-medium mb-2 bg-emerald-50 text-emerald-700 border border-emerald-200 mr-1.5">VEG &amp; NON-VEG (À LA CARTE)</span>
                                 <span className="inline-block px-2 py-0.5 rounded text-[10px] font-inter font-medium mb-2 bg-amber-50 text-amber-700 border border-amber-200">RATES WITHOUT FOOD</span>
                                 <p className="text-text-secondary font-inter text-sm">{parent.foodPolicy.details}</p>
+                                {parent.foodPolicy.menuFile && (
+                                    <div className="flex flex-wrap gap-2.5 mt-4">
+                                        <a href={parent.foodPolicy.menuFile} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-antique-gold text-dark-gold font-inter text-xs font-medium hover:bg-antique-gold/10 transition-all duration-300">
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                            View Menu
+                                        </a>
+                                        <a href={`/api/download?url=${encodeURIComponent(parent.foodPolicy.menuFile!)}&name=${encodeURIComponent(parent.name + "-Menu")}`} download className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-antique-gold to-dark-gold text-white font-inter text-xs font-medium hover:shadow-md hover:shadow-antique-gold/20 transition-all duration-300">
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                            Download Menu
+                                        </a>
+                                    </div>
+                                )}
                             </div>
                             <div className="rounded-xl border border-border-light bg-soft-gray/30 p-5 sm:p-6 shadow-sm">
                                 <h3 className="font-cinzel text-base font-semibold text-text-primary mb-4">Booking &amp; Deposit</h3>

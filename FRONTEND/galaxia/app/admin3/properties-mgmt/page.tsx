@@ -1402,7 +1402,7 @@ export default function PropertiesMgmtPage() {
                         <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-purple-50 text-purple-600"><Home size={20} /></div>
                         <div>
                             <h3 className="font-bold text-slate-800">Amara Farms — Per-Person Pricing (Excl. 5% GST)</h3>
-                            <p className="text-xs text-slate-500">4 total rooms (2 Couple Rooms + 2 Family Rooms) · Pure Veg · Without Food</p>
+                            <p className="text-xs text-slate-500">4 total rooms (2 Couple Rooms + 2 Family Rooms) · Rates Without Food · Veg &amp; Non-Veg À La Carte</p>
                         </div>
                     </div>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${a.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{a.isActive ? "Active" : "Disabled"}</span>

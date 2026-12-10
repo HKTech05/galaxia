@@ -306,9 +306,23 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                             <p className="text-antique-gold font-inter text-xs tracking-[0.3em] uppercase mb-3">Choose Your</p>
                             <h2 className="font-cinzel text-xl sm:text-2xl md:text-3xl font-semibold text-text-primary">{property.id === "amara-farms" ? "Rooms" : "Themed Villas"}</h2>
                             {property.id === "amara-farms" && (
-                                <p className="font-inter text-xs sm:text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block mt-3 px-4 py-1.5 rounded-full font-medium">
-                                    100% Pure Veg Property · Weekday ₹1,200 pp · Weekend (Fri–Sun) ₹1,800 pp · All Without Food (Ala Carte Food Orderable)
-                                </p>
+                                <div className="mt-3 space-y-3">
+                                    <p className="font-inter text-xs sm:text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 inline-block px-4 py-1.5 rounded-full font-medium">
+                                        Weekday ₹1,200 pp · Weekend (Fri–Sun) ₹1,800 pp · All Without Food · Veg &amp; Non-Veg Food Available via À La Carte
+                                    </p>
+                                    {property.foodPolicy.menuFile && (
+                                        <div className="flex flex-wrap items-center justify-center gap-2.5">
+                                            <a href={property.foodPolicy.menuFile} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-antique-gold text-dark-gold font-inter text-xs font-medium hover:bg-antique-gold/10 transition-all duration-300">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                                View Food Menu
+                                            </a>
+                                            <a href={`/api/download?url=${encodeURIComponent(property.foodPolicy.menuFile!)}&name=${encodeURIComponent(property.name + "-Menu")}`} download className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-antique-gold to-dark-gold text-white font-inter text-xs font-medium hover:shadow-md hover:shadow-antique-gold/20 transition-all duration-300">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                                Download Menu
+                                            </a>
+                                        </div>
+                                    )}
+                                </div>
                             )}
                         </div>
                         <div className="flex flex-wrap justify-center gap-5 sm:gap-6">
@@ -505,6 +519,30 @@ export default function PropertyDetailClient({ property }: { property: PropertyD
                             </div>
                         ))}
                     </div>
+                    {property.id === "amara-farms" && (
+                        <div className="mt-8 rounded-xl border border-border-light bg-soft-gray/30 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2 mb-2">
+                                    <span className="inline-block px-2 py-0.5 rounded text-[10px] font-inter font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">VEG &amp; NON-VEG (À LA CARTE)</span>
+                                    <span className="inline-block px-2 py-0.5 rounded text-[10px] font-inter font-medium bg-amber-50 text-amber-700 border border-amber-200">RATES WITHOUT FOOD</span>
+                                </div>
+                                <h3 className="font-cinzel text-base font-semibold text-text-primary mb-1">Food Policy &amp; À La Carte Menu</h3>
+                                <p className="text-text-secondary font-inter text-sm">{property.foodPolicy.details}</p>
+                            </div>
+                            {property.foodPolicy.menuFile && (
+                                <div className="flex flex-wrap gap-2.5 shrink-0">
+                                    <a href={property.foodPolicy.menuFile} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-antique-gold text-dark-gold font-inter text-xs font-medium hover:bg-antique-gold/10 transition-all duration-300">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                                        View Menu
+                                    </a>
+                                    <a href={`/api/download?url=${encodeURIComponent(property.foodPolicy.menuFile!)}&name=${encodeURIComponent(property.name + "-Menu")}`} download className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-antique-gold to-dark-gold text-white font-inter text-xs font-medium hover:shadow-md hover:shadow-antique-gold/20 transition-all duration-300">
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                                        Download Menu
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </section>
 

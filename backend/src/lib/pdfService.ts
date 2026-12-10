@@ -517,10 +517,10 @@ export function generateStaycationBookingPDF(booking: any): Promise<Buffer> {
                 ],
             },
             {
-                title: "Meals & Dining (Pure Veg Property)",
+                title: "Meals & Dining (Veg & Non-Veg À La Carte)",
                 items: [
-                    "Amara Farms is a Pure Veg property. All stay rates are without food.",
-                    "Freshly prepared Pure Veg ala carte food can be ordered directly at the venue.",
+                    "All stay rates are without food.",
+                    "Both Veg and Non-Veg freshly prepared à la carte food can be ordered at the venue (3 hrs advance order required; once placed, orders cannot be cancelled).",
                 ],
             },
             {
@@ -865,7 +865,7 @@ export function generateQuotationPDF(data: {
                 ? (hasBamboosa && effectiveMealPlan === "without_food"
                     ? "Only Lunch Included (Veg — Bamboosa)"
                     : "Only Lunch Included (Veg)")
-                : (isAmaraQuote ? "Without Food (Pure Veg ala carte at venue)" : "Without Food");
+                : (isAmaraQuote ? "Without Food (Veg & Non-Veg à la carte at venue)" : "Without Food");
             y = drawRow(doc, "Meals", mealsDesc, y);
         }
         if (effectiveMealsIncluded) {
@@ -913,7 +913,7 @@ export function generateQuotationPDF(data: {
                 "This quotation is valid for 7 days from the date of issue.",
                 "Prices are subject to change based on availability.",
                 isAmaraQuote
-                    ? "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue."
+                    ? "Dining: All stay rates are without food. Both Veg and Non-Veg à la carte food can be ordered at the venue (3 hrs advance order required)."
                     : effectiveMealsIncluded
                         ? "Meals Included: Only Lunch (Veg) is included in this 1-Day Stay (no dinner or breakfast)."
                         : "Meals: Without Food — no meals are included with this 1-Day Stay quotation.",
@@ -929,7 +929,7 @@ export function generateQuotationPDF(data: {
                 ? [
                     "This quotation is valid for 7 days from the date of issue.",
                     "Prices are subject to change based on availability.",
-                    "Pure Veg Property: All stay rates are without food. Pure Veg ala carte food can be ordered at the venue.",
+                    "Dining: All stay rates are without food. Both Veg and Non-Veg à la carte food can be ordered at the venue (3 hrs advance order required).",
                     "Amenities include Common Pool, Cricket Pitch, Badminton & Volleyball Courts, Swings, Sound System, Rain Dance, and Inverter Power Backup (no generators).",
                     "Cancellation Policy:\n    • 21+ days before check-in: 10% deduction from the booking amount.\n    • 11–20 days before check-in: 50% of the booking amount will be retained.\n    • Cancellation within 10 days of check-in: No refund applicable.\n    • Festival dates, long weekends, and peak season bookings are strictly non-refundable.",
                     "80% payable online at booking. 20% payable at the venue.",
