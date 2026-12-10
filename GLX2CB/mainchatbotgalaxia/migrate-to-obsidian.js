@@ -595,12 +595,13 @@ writeFile(`${stayPath}/Ambrose/Policies.md`, `
 `);
 
 
-// 2.7 Amara Farms (100% Pure Veg Farmhouse Retreat)
+// 2.7 Amara Farms (Farmhouse Retreat — Veg & Non-Veg À La Carte)
 writeFile(`${stayPath}/Amara Farms/Overview & Location.md`, `
 # Amara Farms — Overview & Location
 
 - **Official Property Page:** https://www.galaxiaresorts.com/staycation/amara-farms
-- **Property Type:** 100% Pure Veg Farmhouse Retreat with private rooms and shared farm amenities (rates WITHOUT food)
+- **Food Menu PDF Link:** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+- **Property Type:** Farmhouse Retreat with private rooms and shared farm amenities (rates WITHOUT food; Veg & Non-Veg Indian & Chinese à la carte at venue — 3 hrs advance order required, non-cancellable once placed)
 - **Total Inventory:** 4 Rooms total — Couple Room 1, Couple Room 2 (2 Couple Rooms) + Family Room 1, Family Room 2 (2 Family Rooms)
 - **Property Contact:** +91 81695 19564 (tel:+918169519564)
 - **Check-in:** 1:00 PM | **Check-out:** 10:00 AM | **Minimum Stay:** 1 night
@@ -668,7 +669,7 @@ Pure per-person rate identical across [[Couple Room]] and [[Family Room]]; no se
 - **Payment & Deposit:** 80% payable online (Razorpay + server webhook) + 20% balance at venue on arrival. Security deposit ₹2,000 per room (₹4,000 for 2 rooms) collected at check-in, refunded at check-out.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
-- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **100% Pure Veg — Without Food** (Pure Veg à la carte dining available at venue). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **Without Food** (Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
 - **Per-Person Adult Rate (same as 1-night):** **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun)
   - **Couple Room (min 2 adults billed, max 3 adults / 4 total):** **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
   - **Family Room (min 4 adults billed, max 6 adults / 7 total):** **₹4,800** Mon–Thu | **₹7,200** Fri & Sun
@@ -694,13 +695,13 @@ Related: [[Overview & Location]] | [[Couple Room]] | [[Family Room]] | [[Amara F
 `);
 
 writeFile(`${stayPath}/Amara Farms/Food.md`, `
-# Amara Farms Food & Dining Policy (100% Pure Veg)
+# Amara Farms Food & Dining Policy (Veg & Non-Veg À La Carte)
 
-- **100% Pure Veg Property:** Only pure vegetarian food allowed/served on premises.
+- **Both Veg & Non-Veg Available:** Guests can order both Veg and Non-Veg food via à la carte (Indian & Chinese cuisine) directly at the venue during stay (bills settled at venue via food billing).
 - **Rates WITHOUT Food:** Quoted room rates cover accommodation and amenities only.
-- **Pure Veg À La Carte at Venue:** Guests can order Pure Veg à la carte food directly at the venue during stay.
-- **Exclusions:** NO fixed meal package, NO Regular/Jain meal preference customization UI at booking, NO online hospitality e-menu (bills settled at venue via food billing), NO Mud Bath add-on.
-- **Food Menu PDF:** Placeholder currently in place; final food menu PDF/link will be updated when provided.
+- **Advance Order & Non-Cancellable Rule:** Orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled.
+- **Food Menu PDF:** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+- **Exclusions:** NO fixed meal package, NO Regular/Jain meal preference customization UI at booking, NO online hospitality e-menu portal, NO Mud Bath add-on.
 
 Related: [[Overview & Location]] | [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Amenities|Amenities]] | [[Amara Farms/Policies|Policies]]
 `);
@@ -744,7 +745,7 @@ writeFile(`${stayPath}/1-Day Stay/Overview & Eligibility.md`, `
 ## 4. Meal Selection Availability by Property
 - **Choice of With Food (Lunch [Veg] only) [default] OR Without Food:** [[../Amstel Nest/Pricing|Amstel Nest]] (Standard & Family Cottages) and [[../Ambrose/Pricing|Ambrose — Take-1, Alta, Santorini, Cypress]].
 - **Mandatory Lunch (Veg) only (NO Without Food option):** [[../Ambrose/Pricing|Ambrose — Bamboosa]] — single rate ONLY including Lunch (Veg) only (even inside a multi-villa cart alongside Without Food villas).
-- **Strictly Without Food (NO With Food package):** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], and [[../Amara Farms/Pricing|Amara Farms]] (100% Pure Veg property — all rates without food; Pure Veg à la carte dining available at venue — see [[../Amara Farms/Food|Amara Farms Food Policy]]).
+- **Strictly Without Food (NO With Food package):** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], and [[../Amara Farms/Pricing|Amara Farms]] (all rates without food; Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf — see [[../Amara Farms/Food|Amara Farms Food Policy]]).
 
 ## 5. Website Booking Flow, Multi-Villa Cart & Confirmations
 - **Step 1 (Select Room):** On property/room pages (/staycation/[property]/book, /staycation/ambrose/[villa]/book, /staycation/amstel-nest/[cottage]/book, /staycation/amara-farms/[room]/book), toggle the pill from Night Stay (default) to 1 Day Stay, pick an eligible Mon–Fri/Sun date (Saturdays & prime dates disabled automatically), and choose With Food or Without Food where applicable.
@@ -764,7 +765,7 @@ All **1-Day Stay (11:00 AM check-in to 8:00 PM check-out, same date)** rates bel
 - **When Food is Included (With Food):** **ONLY Lunch (Veg) is included** (Regular Veg or Jain Veg — fixed chef menu, no customizations; NO Dinner, NO next-day Breakfast).
 - **With Food (Lunch only) [default] or Without Food Choice:** [[../Amstel Nest/Pricing|Amstel Nest]] (Standard & Family) and [[../Ambrose/Pricing|Ambrose — Take-1, Alta, Santorini, Cypress]].
 - **Mandatory Lunch (Veg) only (NO Without Food option):** [[../Ambrose/Pricing|Ambrose — Bamboosa]] (even inside a multi-villa cart alongside Without Food villas).
-- **Strictly Without Food:** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], [[../Amara Farms/Pricing|Amara Farms]] (100% Pure Veg; Pure Veg à la carte at venue).
+- **Strictly Without Food:** [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], [[../Amara Farms/Pricing|Amara Farms]] (Veg & Non-Veg à la carte [Indian & Chinese] at venue; 3 hrs advance order, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
 
 ## 2. Complete 1-Day Stay Pricing Chart (Excl. 5% GST)
 - **Amstel Nest** (Pets strictly NOT allowed online; Security Deposit ₹2,000):
@@ -788,7 +789,7 @@ All **1-Day Stay (11:00 AM check-in to 8:00 PM check-out, same date)** rates bel
   - Base (2 adults, same as live 1-night rate): **₹3,000** Mon–Thu | **₹4,000** Fri & Sun | Extra Adult **₹800** | Extra Kid (5–12 yrs) **₹500**
 - **Hill View** (Without Food only; Pets ₹600/pet; Security Deposit ₹2,000):
   - Base (2 adults, same as live 1-night rate): **₹2,000** Mon–Thu | **₹3,000** Fri & Sun | Extra Adult **₹600** | Extra Kid (5–12 yrs) **₹400**
-- **Amara Farms** (100% Pure Veg — Without Food; Pure Veg à la carte at venue; Security Deposit ₹2,000/room; Pets ₹500/pet flat per trip):
+- **Amara Farms** (Without Food — Veg & Non-Veg à la carte [Indian & Chinese] at venue, 3 hrs advance order, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf; Security Deposit ₹2,000/room; Pets ₹500/pet flat per trip):
   - Couple Room (min 2 adults billed, max 3 adults / 4 total): **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
   - Family Room (min 4 adults billed, max 6 adults / 7 total): **₹4,800** Mon–Thu | **₹7,200** Fri & Sun
   - Per-Person Adult Rate (same as 1-night): **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun) | Extra Kid (5–12 yrs) **₹800** (free kid slots if adults < room minimum)
@@ -817,7 +818,7 @@ writeFile(`${stayPath}/1-Day Stay/Guardrails & FAQ.md`, `
 ## 2. Guest Q&A Snippets
 - **Timings:** 11:00 AM check-in to 8:00 PM check-out (same date); 1-hr turnover from 10:00 AM overnight check-out; evening night slot stays blocked.
 - **Eligible Days:** Mon–Thu (Weekdays) and Fri & Sun (Weekends). Saturdays and prime/price-overridden dates are blocked.
-- **Meals:** Only Lunch (Veg) included where With Food applies; Without Food properties offer no meal package (Amara Farms offers Pure Veg à la carte at venue).
+- **Meals:** Only Lunch (Veg) included where With Food applies; Without Food properties offer no meal package (Amara Farms offers Veg & Non-Veg à la carte [Indian & Chinese] at venue — 3 hrs advance order, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
 - **Pets:** Allowed at Ambrose, La Paraiso, Mount View, Hill View (₹600/pet up to 2 online) and Amara Farms (₹500/pet flat per trip); strictly NOT allowed online at Amstel Nest or Heavenly Villa.
 - **Booking & Confirmations:** Step 1 toggle pill from Night Stay to 1 Day Stay on property/room page or /staycation/ambrose/book-multi; PDF voucher, email, WhatsApp link & Customer Dashboard show 11:00 AM, 8:00 PM (same date), 1 Day Stay, and Only Lunch Included (Veg) or Without Food.
 

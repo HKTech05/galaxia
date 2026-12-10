@@ -15,7 +15,7 @@ All **1-Day Stay (11:00 AM check-in to 8:00 PM check-out, same date)** rates bel
 - **Mandatory `Lunch (Veg) only` (NO `Without Food` Option):**
   - [[../Ambrose/Pricing|Ambrose — Bamboosa]]: Single rate ONLY including **Lunch (Veg) only**. NO `Without Food` option or cheaper room-only price (even inside a multi-villa cart alongside Without Food villas).
 - **Strictly `Without Food` (NO `With Food` Package):**
-  - [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], and [[../Amara Farms/Pricing|Amara Farms]] (100% Pure Veg property — all rates without food; Pure Veg à la carte dining available at venue).
+  - [[../La Paraiso/Pricing|La Paraiso]], [[../Heavenly Villa/Pricing|Heavenly Villa]], [[../Mount View/Pricing|Mount View]], [[../Hill View/Pricing|Hill View]], and [[../Amara Farms/Pricing|Amara Farms]] (all rates without food; Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
 
 ---
 
@@ -84,9 +84,9 @@ All **1-Day Stay (11:00 AM check-in to 8:00 PM check-out, same date)** rates bel
 - **Extra Adult:** **₹600** | **Extra Kid (5–12 yrs):** **₹400** (under 5 free)
 - *References:* [[../Hill View/Pricing|Hill View Pricing]] | [[../Hill View/Food|Food]] | [[../Hill View/Policies|Policies]]
 
-### H. Amara Farms (100% Pure Veg — Without Food)
+### H. Amara Farms (Without Food — Veg & Non-Veg À La Carte)
 - **Pets:** **Allowed — ₹500/pet flat per trip** | **Security Deposit:** **₹2,000/room** (`₹4,000` for 2 rooms)
-- **Meal Plan:** **100% Pure Veg — `Without Food`** *(Pure Veg à la carte dining available at venue)*
+- **Meal Plan:** **`Without Food`** *(Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf)*
 - **Room Minimum Billing & Capacity:**
   - **[[../Amara Farms/Couple Room|Couple Room]]:** min **2 adults billed**, max **3 adults** / **4 total** guests
   - **[[../Amara Farms/Family Room|Family Room]]:** min **4 adults billed**, max **6 adults** / **7 total** guests

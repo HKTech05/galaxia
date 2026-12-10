@@ -1,6 +1,6 @@
 # Amara Farms — Couple Room (Couple Room 1 & Couple Room 2)
 
-Amara Farms features **2 Couple Rooms** (**Couple Room 1** and **Couple Room 2**) designed for solo travelers, couples, and small families at a **100% Pure Veg Farmhouse Retreat** in Karjat.
+Amara Farms features **2 Couple Rooms** (**Couple Room 1** and **Couple Room 2**) designed for solo travelers, couples, and small families at our **Farmhouse Retreat** in Karjat.
 
 - **Property Overview:** [[Overview & Location|Amara Farms Overview & Location]]
 - **Room Units:** **Couple Room 1**, **Couple Room 2** (2 Couple Rooms out of 4 total rooms at Amara Farms)
@@ -19,7 +19,7 @@ Amara Farms features **2 Couple Rooms** (**Couple Room 1** and **Couple Room 2**
   - Mirror
   - Attached Washroom
 - **Shared Farmhouse Amenities:** Full access to Common Swimming Pool (shared across the 4 rooms), Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, Rain Dance, and eco-quiet Inverter Power Backup (NO noisy diesel generators) — see [[Amara Farms/Amenities|Amara Farms Amenities]].
-- **Food:** Room rates are **WITHOUT food**; guests may order **Pure Veg à la carte** food directly at the venue (100% Pure Veg property — see [[Amara Farms/Food|Food & Dining Policy]]).
+- **Food:** Room rates are **WITHOUT food**; guests may order **Veg & Non-Veg à la carte (Indian & Chinese)** food directly at the venue (**3 hours advance order required; once placed, orders cannot be cancelled**; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf — see [[Amara Farms/Food|Food & Dining Policy]]).
 
 ---
 

@@ -11,7 +11,7 @@ This vault contains the authoritative knowledge base and operational guidelines 
   - [[Heavenly Villa/Pricing|Heavenly Villa (Indoor Pool Studio Villa)]]
   - [[Hill View/Pricing|Hill View (Mountain View Apartment)]]
   - [[Mount View/Pricing|Mount View (Balcony Bathtub Apartment)]]
-  - [[Amara Farms/Overview & Location|Amara Farms (100% Pure Veg Farmhouse Retreat)]] — [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Couple Room|Couple Room]] | [[Amara Farms/Family Room|Family Room]]
+  - [[Amara Farms/Overview & Location|Amara Farms (Farmhouse Retreat — Veg & Non-Veg À La Carte)]] — [[Amara Farms/Pricing|Pricing]] | [[Amara Farms/Couple Room|Couple Room]] | [[Amara Farms/Family Room|Family Room]] | [[Amara Farms/Food|Food & Menu PDF]]
   - [[Staycation/1-Day Stay/Overview & Eligibility|☀️ 1-Day Stay (Daycation — 11:00 AM to 8:00 PM)]] — [[Staycation/1-Day Stay/Pricing & Meal Rules|Pricing & Meal Rules]] | [[Staycation/1-Day Stay/Guardrails & FAQ|Guardrails & FAQ]]
 - [[Digital Diaries/Digital Diaries Index|🎬 Digital Diaries Hub (Wadala Cinema Screening)]]
   - [[Digital Diaries/Pricing|Screening Packages & Pricing]]

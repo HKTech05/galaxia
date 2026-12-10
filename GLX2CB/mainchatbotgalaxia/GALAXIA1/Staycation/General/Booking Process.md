@@ -40,7 +40,7 @@
   - **Final booking total rounded to nearest ₹10.**
 - **Mandatory Step 2 Government ID:** Upload valid Government ID (e.g., Aadhaar Card, max **2 MB**) during Step 2.
 - **Security Deposit:** **₹2,000 per room** (**₹4,000** for 2 rooms) collected at check-in, refunded at check-out.
-- **Booking Exclusions at Amara Farms:** Rates are **WITHOUT food** (Pure Veg à la carte ordered at venue; NO fixed meal package, NO Regular/Jain meal preference customization UI at booking, NO online hospitality e-menu, and NO Mud Bath add-on).
+- **Booking Exclusions at Amara Farms:** Rates are **WITHOUT food** (Veg & Non-Veg à la carte [Indian & Chinese] ordered at venue at least 3 hours in advance, non-cancellable once placed; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf; NO fixed meal package, NO Regular/Jain meal preference customization UI at booking, NO online hospitality e-menu portal, and NO Mud Bath add-on).
 
 ## 1-Day Stay (Daycation — 11:00 AM to 8:00 PM) Website Booking Flow
 

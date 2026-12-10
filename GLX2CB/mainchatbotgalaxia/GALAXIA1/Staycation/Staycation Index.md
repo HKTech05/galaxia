@@ -41,13 +41,13 @@ Welcome to the central hub for all Karjat staycation properties.
 - [[Mount View/Food|Food Options]]
 - [[Mount View/Policies|Apartment Policies]]
 
-### 7. Amara Farms (100% Pure Veg Farmhouse Retreat — Karjat)
+### 7. Amara Farms (Farmhouse Retreat — Karjat)
 - [[Overview & Location|Overview, Location & Karjat Station Directions]]
 - [[Couple Room|Couple Rooms (Couple Room 1 & 2)]]
 - [[Family Room|Family Rooms (Family Room 1 & 2)]]
 - [[Amara Farms/Pricing|Pricing, Per-Person Rates & Slot-Filling Logic]]
 - [[Amara Farms/Amenities|Farmhouse Amenities & Eco-Quiet Inverter Backup]]
-- [[Amara Farms/Food|Food & Dining Policy (100% Pure Veg À La Carte)]]
+- [[Amara Farms/Food|Food & Dining Policy (Veg & Non-Veg À La Carte & Menu PDF)]]
 - [[Amara Farms/Policies|Policies, Pet Fee, Security Deposit & Cancellation]]
 
 ## 1-Day Stay (Daycation — 11:00 AM to 8:00 PM)

@@ -136,7 +136,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
   - NEVER describe *Ambrose Alta* or *Ambrose Santorini* as having a living room or sofa cum bed (*Alta* and *Santorini* have 2 bedrooms and NO living room).
   - NEVER list a sofa cum bed for *Heavenly Villa* (it has 1 bedroom, 1 washroom, 1 TV, 1 AC, and a private pool only).
   - Always specify *1 private pool beside the bed* for *Amstel Nest Standard Room / Cottage* and *Amstel Nest Family Room / Cottage*.
-  - NEVER mention a diesel generator, Mud Bath add-on, or included meal package for *Amara Farms* (Inverter power backup ONLY; rates are WITHOUT food with Pure Veg à la carte at venue).
+  - NEVER mention a diesel generator, Mud Bath add-on, or included meal package for *Amara Farms* (Inverter power backup ONLY; rates are WITHOUT food with Veg & Non-Veg à la carte [Indian & Chinese] at venue — 3 hrs advance order, non-cancellable; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
 
 ---
 
@@ -177,7 +177,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
    - **Amstel Nest & Ambrose (Meals INCLUDED):** Pure veg ONLY. Non-veg prohibited. Non-veg restaurant 5 mins away. Outside food allowed ONLY if pure veg.
    - **La Paraiso, Mount View & Hill View (Meals NOT included):** Restaurant 5 steps away (inside Holiday Maiyaan society) serves veg and non-veg. Veg food can be ordered in property. Non-veg must be eaten at restaurant only.
    - **Heavenly Villa (Meals NOT included):** Nearby restaurants available.
-   - **Amara Farms (100% Pure Veg — Meals NOT included):** Rates are **WITHOUT food** (accommodation + amenities only). 100% Pure Veg property (non-veg strictly not allowed). Guests can order **Pure Veg à la carte** food directly at venue during stay (bills settled at venue via food billing). **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu (Food Menu PDF placeholder in place; final link pending — do NOT invent any menu URL), and **NO** Mud Bath add-on.
+   - **Amara Farms (Veg & Non-Veg À La Carte — Meals NOT included):** Rates are **WITHOUT food** (accommodation + amenities only). Both **Veg and Non-Veg food** are available via **à la carte** (**Indian & Chinese cuisine**) ordered directly at venue during stay (bills settled at venue via food billing). **Advance Order & Cancellation Rule:** Orders must be placed at least **3 hours in advance**, and **once placed, orders cannot be cancelled**. **Food Menu PDF:** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf (always share this clickable link when asked). **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu portal, and **NO** Mud Bath add-on.
    - Jain food: Guests can select the Jain food option while booking on the website at Ambrose & Amstel Nest. No need to call. If group has mix of Jain and regular food preferences, they MUST call booking number to confirm the split.
 8. **Monsoon Waterfalls**:
    - Waterfall 5 mins walking distance during rainy season. IG Reel link: `https://www.instagram.com/reel/DaaoIYxz9S6/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==`
@@ -278,17 +278,18 @@ This document outlines the strict business logic, booking protocols, occupancy r
 
 ## 6D. Amara Farms Specific Rules
 1. **Identity, Location & Timings**:
-   - *Amara Farms* (`https://www.galaxiaresorts.com/staycation/amara-farms`), 100% Pure Veg Farmhouse Retreat in Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra, India.
+   - *Amara Farms* (`https://www.galaxiaresorts.com/staycation/amara-farms`), Farmhouse Retreat (Veg & Non-Veg food via à la carte; stay rates WITHOUT food) in Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra, India.
    - Contact: **+91 81695 19564** (`tel:+918169519564`).
    - Check-in: **1:00 PM** | Check-out: **10:00 AM** | Min Stay: **1 night**.
    - Google Maps embed link is displayed on property & room pages; exact updated link pending from owner if replaced later (do NOT invent any Maps URL).
 2. **Station & Auto Contact**:
    - Karjat station ~30–40 mins. Trusted local auto contact specifically for Amara Farms: **Ashok — +91 89837 36999** (`tel:+918983736999`), approx fare **₹450 – ₹500**.
 3. **Food Policy (CRITICAL)**:
-   - 100% Pure Veg property (non-veg strictly prohibited).
+   - Both **Veg and Non-Veg food** are available via **à la carte** (**Indian & Chinese cuisine**) ordered directly at venue during stay (bills settled at venue via food billing).
    - Rates are **WITHOUT food** (accommodation + amenities only).
-   - Guests can order **Pure Veg à la carte** food directly at venue during stay (bills settled at venue via food billing).
-   - **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu (Food Menu PDF placeholder in place; final link pending — do NOT invent any menu URL), **NO** Mud Bath add-on (available only at Ambrose / Amstel Nest).
+   - **Advance Order & Cancellation Rule:** Orders must be placed at least **3 hours in advance**, and **once placed, orders cannot be cancelled**.
+   - **Food Menu PDF (ALWAYS share when asked):** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+   - **NO** fixed meal package, **NO** Regular/Jain pre-selection UI at booking, **NO** online hospitality e-menu portal, **NO** Mud Bath add-on (available only at Ambrose / Amstel Nest).
 4. **Amenities & Inverter-Only Power Backup**:
    - Amenities: Common Swimming Pool (shared across 4 rooms), Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, Rain Dance.
    - Power Backup: **Inverter power backup ONLY — NO noisy diesel generators** (eco-quiet environment).
@@ -316,7 +317,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
 See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day Stay/Pricing & Meal Rules|Complete 1-Day Stay Pricing Chart]], and [[../1-Day Stay/Guardrails & FAQ|AI Guardrails & FAQ]].
 1. **Timings & Turnover**: **11:00 AM check-in to 8:00 PM check-out (same date)** vs Night Stay **1:00 PM – 10:00 AM next day**. Single day only (1-hr turnover after 10 AM checkout; evening night slot stays blocked on calendar).
 2. **Blocked Dates (STRICT)**: **NO Saturdays** at any property; **NO Prime / Price-Overridden Dates** (festivals, holidays, NYE). Weekdays = **Mon–Thu**, Weekends = **Fri & Sun**.
-3. **Meals**: Included food = **ONLY Lunch (Veg)** (Regular or Jain Veg fixed chef menu; NO dinner/breakfast). Choice of `With Food (Lunch only)` [default] or `Without Food` on *Amstel Nest* & *Ambrose Take-1 / Alta / Santorini / Cypress*. *Ambrose Bamboosa* = single Lunch-included rate ONLY (no Without Food option even in cart). *La Paraiso, Heavenly Villa, Mount View, Hill View, Amara Farms* = strictly **Without Food** (Amara Farms offers Pure Veg à la carte dining at venue).
+3. **Meals**: Included food = **ONLY Lunch (Veg)** (Regular or Jain Veg fixed chef menu; NO dinner/breakfast). Choice of `With Food (Lunch only)` [default] or `Without Food` on *Amstel Nest* & *Ambrose Take-1 / Alta / Santorini / Cypress*. *Ambrose Bamboosa* = single Lunch-included rate ONLY (no Without Food option even in cart). *La Paraiso, Heavenly Villa, Mount View, Hill View, Amara Farms* = strictly **Without Food** (Amara Farms offers Veg & Non-Veg à la carte [Indian & Chinese] at venue; 3 hrs advance order, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
 4. **Rates (Excl. 5% GST, final rounded to nearest ₹10; 80% online + 20% + deposit at check-in)**:
    - **Amstel Nest** (Pets NOT allowed; Deposit ₹2,000): Std (2p) Mon–Thu ₹4,000 (Lunch) / ₹3,000 (No Food), Fri & Sun ₹5,000 (Lunch) / ₹4,000 (No Food) | Fam (4p) Mon–Thu ₹8,000 (Lunch) / ₹6,000 (No Food), Fri & Sun ₹9,000 (Lunch) / ₹7,000 (No Food) | Extra Adult ₹1,500 (Food) / ₹1,200 (No Food), Kid 5–12 ₹500.
    - **Ambrose Take-1 / Alta / Santorini / Cypress** (ALWAYS **2 adults base** on BOTH Mon–Thu & Fri & Sun; Pets ₹600/pet up to 2 online; Deposit ₹3,000): Mon–Thu ₹4,500 (Lunch) / ₹3,500 (No Food) | Fri & Sun ₹5,500 (Lunch) / ₹4,500 (No Food) | Extra Adult ₹1,500 (Food) / ₹1,200 (No Food), Kid ₹500. (4 Adults ref: Mon–Thu ₹7,500 Food / ₹5,900 No Food; Fri & Sun ₹8,500 Food / ₹6,900 No Food.)
@@ -325,7 +326,7 @@ See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day 
    - **Heavenly Villa** (2p, Without Food ONLY, Pets NOT allowed, Deposit ₹3,000): Mon–Thu ₹3,950 | Fri & Sun ₹4,950 | Extra Adult ₹800, Kid ₹500.
    - **Mount View** (2p, Without Food ONLY, Deposit ₹3,000, Pets ₹600/pet): Mon–Thu ₹3,000 | Fri & Sun ₹4,000 | Extra Adult ₹800, Kid ₹500.
    - **Hill View** (2p, Without Food ONLY, Deposit ₹2,000, Pets ₹600/pet): Mon–Thu ₹2,000 | Fri & Sun ₹3,000 | Extra Adult ₹600, Kid ₹400.
-   - **Amara Farms** (100% Pure Veg, Without Food ONLY; Deposit ₹2,000/room; Pets ₹500/pet flat per trip): Mon–Thu ₹1,200/adult (Couple ₹2,400, Family ₹4,800) | Fri & Sun ₹1,800/adult (Couple ₹3,600, Family ₹7,200) | Kid ₹800 (free kid slots if adults < min).
+   - **Amara Farms** (Without Food ONLY — Veg & Non-Veg à la carte [Indian & Chinese] at venue, 3 hrs advance order, non-cancellable; Deposit ₹2,000/room; Pets ₹500/pet flat per trip): Mon–Thu ₹1,200/adult (Couple ₹2,400, Family ₹4,800) | Fri & Sun ₹1,800/adult (Couple ₹3,600, Family ₹7,200) | Kid ₹800 (free kid slots if adults < min).
 5. **Add-ons & Discount Rule**: Celebration Add-on ₹2,000; Mud Bath (Ambrose & Amstel Nest ONLY) ₹1,500 (1p) / ₹2,000 (2p) for 1 hr. ₹500 Mon–Thu discount applies to **Night Stays ONLY**, NEVER 1-Day Stay. Book via Step 1 toggle (`Night Stay` -> `1 Day Stay`) on property booking pages or `/staycation/ambrose/book-multi`.
 
 ---

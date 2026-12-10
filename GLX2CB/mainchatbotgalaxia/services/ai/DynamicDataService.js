@@ -293,7 +293,8 @@ class DynamicDataService {
       },
       "amara-farms": {
         propertyName: "Amara Farms",
-        foodRule: "100% Pure Veg property — ALL rates WITHOUT food (Pure Veg a la carte dining available at venue)",
+        foodRule: "ALL rates WITHOUT food — Both Veg & Non-Veg food available via a la carte (Indian & Chinese cuisine) ordered at venue. Orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled.",
+        menuUrl: "https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf",
         perAdultRate: pickDayRate(live["amara-farms"].adultWd, live["amara-farms"].adultWk),
         coupleRoomMinBase2Adults: pickDayRate(live["amara-farms"].coupleWd, live["amara-farms"].coupleWk),
         familyRoomMinBase4Adults: pickDayRate(live["amara-farms"].familyWd, live["amara-farms"].familyWk),
