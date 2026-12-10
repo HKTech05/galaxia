@@ -460,9 +460,11 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             };
         }
 
-        const start = new Date(manualForm.checkInDate);
-        const end = new Date(manualForm.checkOutDate);
-        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+        const rawStart = new Date(manualForm.checkInDate);
+        const rawEnd = new Date(manualForm.checkOutDate);
+        const start = new Date(rawStart.getFullYear(), rawStart.getMonth(), rawStart.getDate());
+        const end = new Date(rawEnd.getFullYear(), rawEnd.getMonth(), rawEnd.getDate());
+        const nights = isOneDay ? 1 : Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
         if (isAmara) {
             if (isCollab) {
@@ -630,52 +632,50 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             const isWeekend = day === 0 || day === 5 || day === 6;
             const isSaturday = day === 6;
 
+            let nightBaseGuests = 0;
+            let nightExtraAdultPrice = 2000;
+            let nightKidsPrice = 1000;
+
             if (isAmstel) {
                 if (amstelStandardCount > 0) {
                     const stdRates = getUnitRates(manualForm.property, "Standard Cottage", day, isWeekend, isSaturday, currentDate);
                     roomTotal += (hasCustomRate ? customRate : stdRates.basePrice) * amstelStandardCount;
-                    if (i === 0) {
-                        totalBaseGuests += stdRates.baseGuests * amstelStandardCount;
-                        sampleExtraAdultPrice = stdRates.extraAdultPrice;
-                        sampleKidsPrice = stdRates.kidsPrice;
-                    }
+                    nightBaseGuests += stdRates.baseGuests * amstelStandardCount;
+                    nightExtraAdultPrice = stdRates.extraAdultPrice;
+                    nightKidsPrice = stdRates.kidsPrice;
                 }
                 if (amstelFamilySelected) {
                     const famRates = getUnitRates(manualForm.property, "Family Cottage", day, isWeekend, isSaturday, currentDate);
                     roomTotal += (hasCustomRate ? customRate : famRates.basePrice);
-                    if (i === 0) {
-                        totalBaseGuests += famRates.baseGuests;
-                        sampleExtraAdultPrice = famRates.extraAdultPrice;
-                        sampleKidsPrice = famRates.kidsPrice;
-                    }
+                    nightBaseGuests += famRates.baseGuests;
+                    nightExtraAdultPrice = famRates.extraAdultPrice;
+                    nightKidsPrice = famRates.kidsPrice;
                 }
             } else if (manualForm.property.includes("Ambrose")) {
                 for (const villa of selectedAmbroseVillas) {
                     const rates = getUnitRates(manualForm.property, villa, day, isWeekend, isSaturday, currentDate);
                     roomTotal += (hasCustomRate ? customRate : rates.basePrice);
-                    if (i === 0) {
-                        totalBaseGuests += rates.baseGuests;
-                        sampleExtraAdultPrice = rates.extraAdultPrice;
-                        sampleKidsPrice = rates.kidsPrice;
-                    }
+                    nightBaseGuests += rates.baseGuests;
+                    nightExtraAdultPrice = rates.extraAdultPrice;
+                    nightKidsPrice = rates.kidsPrice;
                 }
             } else {
                 const rates = getUnitRates(manualForm.property, manualForm.villa, day, isWeekend, isSaturday, currentDate);
                 roomTotal += (hasCustomRate ? customRate : rates.basePrice);
-                if (i === 0) {
-                    totalBaseGuests = rates.baseGuests;
-                    sampleExtraAdultPrice = rates.extraAdultPrice;
-                    sampleKidsPrice = rates.kidsPrice;
-                }
+                nightBaseGuests = rates.baseGuests;
+                nightExtraAdultPrice = rates.extraAdultPrice;
+                nightKidsPrice = rates.kidsPrice;
+            }
+
+            if (nightBaseGuests > 0 || (!isAmstel && !manualForm.property.includes("Ambrose"))) {
+                const extraAdults = Math.max(0, manualForm.guests - nightBaseGuests);
+                const freeKidsSlots = Math.max(0, nightBaseGuests - manualForm.guests);
+                const extraKids = Math.max(0, manualForm.kids - freeKidsSlots);
+
+                extraAdultTotal += extraAdults * nightExtraAdultPrice;
+                extraKidsTotal += extraKids * nightKidsPrice;
             }
         }
-
-        const extraAdults = Math.max(0, manualForm.guests - totalBaseGuests);
-        const freeKidsSlots = Math.max(0, totalBaseGuests - manualForm.guests);
-        const extraKids = Math.max(0, manualForm.kids - freeKidsSlots);
-
-        extraAdultTotal = extraAdults * sampleExtraAdultPrice * nights;
-        extraKidsTotal = extraKids * sampleKidsPrice * nights;
 
         let nightSpecialDiscount = 0;
         if (isAmbrose) {
@@ -830,9 +830,11 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             }
         }
 
-        const start = new Date(manualForm.checkInDate);
-        const end = new Date(manualForm.checkOutDate);
-        const nights = isOneDay ? 1 : Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
+        const rawStart = new Date(manualForm.checkInDate);
+        const rawEnd = new Date(manualForm.checkOutDate);
+        const start = new Date(rawStart.getFullYear(), rawStart.getMonth(), rawStart.getDate());
+        const end = new Date(rawEnd.getFullYear(), rawEnd.getMonth(), rawEnd.getDate());
+        const nights = isOneDay ? 1 : Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 3600 * 24)));
 
         const checkInDateStr = isOneDay
             ? formatYmdLocal(start)
@@ -1405,23 +1407,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 } else {
                 // Ambrose (handles 1 or more villas)
                 const numVillas = selectedAmbroseVillas.length;
-                const roomTotals: Record<string, number> = {};
-
-                let sumRoomTotals = 0;
-                for (const v of selectedAmbroseVillas) {
-                    let roomTotalV = 0;
-                    for (let i = 0; i < nights; i++) {
-                        const currentDate = new Date(start);
-                        currentDate.setDate(start.getDate() + i);
-                        const day = currentDate.getDay();
-                        const isWeekend = day === 0 || day === 5 || day === 6;
-                        const isSaturday = day === 6;
-                        const rates = getUnitRates(manualForm.property, v, day, isWeekend, isSaturday, currentDate);
-                        roomTotalV += rates.basePrice;
-                    }
-                    roomTotals[v] = roomTotalV;
-                    sumRoomTotals += roomTotalV;
-                }
+                const customRateSubmit = parseFloat(customBasePriceInput) || 0;
+                const hasCustomSubmit = customPriceEnabled && customBasePriceInput.trim() !== "" && !isNaN(customRateSubmit);
 
                 // Distribute guests, kids, pets, food counts
                 let guestsLeft = manualForm.guests;
@@ -1464,33 +1451,56 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     }
                 });
 
-                // Calculate base raw prices for each villa
+                // Calculate per-night room & extra-guest charges for each villa (matches calculatePrice preview)
+                const roomTotals: Record<string, number> = {};
+                const villaExtraAdultCharges: Record<string, number> = {};
+                const villaExtraKidsCharges: Record<string, number> = {};
                 const villaRawBases: Record<string, number> = {};
+
                 selectedAmbroseVillas.forEach((v, idx) => {
                     const guestsV = villaGuests[v];
-                    const rates = getUnitRates(manualForm.property, v, start.getDay(), start.getDay() === 0 || start.getDay() === 5 || start.getDay() === 6, start.getDay() === 6, start);
-                    const baseGuestsV = rates.baseGuests;
-                    const extraAdultPriceV = rates.extraAdultPrice;
-                    const kidsPriceV = rates.kidsPrice;
+                    const kidsV = villaKids[v];
+                    let roomTotalV = 0;
+                    let extraAdultChargeV = 0;
+                    let extraKidsChargeV = 0;
 
-                    const extraAdultsV = Math.max(0, guestsV - baseGuestsV);
-                    const freeKidsSlotsV = Math.max(0, baseGuestsV - guestsV);
-                    const extraKidsV = Math.max(0, villaKids[v] - freeKidsSlotsV);
+                    for (let i = 0; i < nights; i++) {
+                        const currentDate = new Date(start);
+                        currentDate.setDate(start.getDate() + i);
+                        const day = currentDate.getDay();
+                        const isWeekend = day === 0 || day === 5 || day === 6;
+                        const isSaturday = day === 6;
+                        const rates = getUnitRates(manualForm.property, v, day, isWeekend, isSaturday, currentDate);
 
-                    const extraAdultChargeV = extraAdultsV * extraAdultPriceV * nights;
-                    const extraKidsChargeV = extraKidsV * kidsPriceV * nights;
+                        roomTotalV += hasCustomSubmit ? customRateSubmit : rates.basePrice;
+
+                        const extraAdultsN = Math.max(0, guestsV - rates.baseGuests);
+                        const freeKidsSlotsN = Math.max(0, rates.baseGuests - guestsV);
+                        const extraKidsN = Math.max(0, kidsV - freeKidsSlotsN);
+
+                        extraAdultChargeV += extraAdultsN * rates.extraAdultPrice;
+                        extraKidsChargeV += extraKidsN * rates.kidsPrice;
+                    }
+
+                    roomTotals[v] = roomTotalV;
+                    villaExtraAdultCharges[v] = extraAdultChargeV;
+                    villaExtraKidsCharges[v] = extraKidsChargeV;
+
                     const decorChargeV = (idx === 0 && manualDecoration) ? DECORATION_PRICE : 0;
+                    const mudBathChargeV = (idx === 0 && manualMudBath) ? manualMudBathPrice : 0;
 
-                    let vSpecialDiscount = 0;
-                    // Saturday base rate already includes 4 guests at Rs 12,000 — no discount needed
-
-                    villaRawBases[v] = roomTotals[v] + extraAdultChargeV + extraKidsChargeV + decorChargeV - vSpecialDiscount;
+                    villaRawBases[v] = roomTotalV + extraAdultChargeV + extraKidsChargeV + decorChargeV + mudBathChargeV;
                 });
 
                 const totalRawBase = Object.values(villaRawBases).reduce((s, val) => s + val, 0);
+                const preDiscountTotal = Math.round(totalRawBase) + Math.round(Math.round(totalRawBase) * 0.05);
 
-                const couponAmt = manualAppliedCoupon ? (manualAppliedCoupon.discountType === "percentage" ? Math.round(totalRawBase * manualAppliedCoupon.discountValue / 100) : manualAppliedCoupon.discountValue) : 0;
-                const totalDiscount = couponAmt + Math.round(manualDiscountAmount / 1.05);
+                const couponAmt = manualAppliedCoupon
+                    ? (manualAppliedCoupon.discountType === "percentage"
+                        ? Math.round(preDiscountTotal * manualAppliedCoupon.discountValue / 100)
+                        : Number(manualAppliedCoupon.discountValue))
+                    : 0;
+                const totalDiscount = couponAmt + manualDiscountAmount;
 
                 let discountLeft = totalDiscount;
                 const villaDiscounts: Record<string, number> = {};
@@ -1498,21 +1508,25 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     if (idx === numVillas - 1) {
                         villaDiscounts[v] = Math.max(0, discountLeft);
                     } else {
-                        const d = Math.round(totalDiscount / numVillas);
+                        const weight = totalRawBase > 0 ? (villaRawBases[v] / totalRawBase) : (1 / numVillas);
+                        const d = Math.round(totalDiscount * weight);
                         villaDiscounts[v] = d;
                         discountLeft -= d;
                     }
                 });
 
-                // Base, GST, and totals for each villa
+                // Base, GST, and totals for each villa (matches calculatePrice preview)
                 const villaBasePrices: Record<string, number> = {};
                 const villaGsts: Record<string, number> = {};
                 const villaTotals: Record<string, number> = {};
 
                 selectedAmbroseVillas.forEach(v => {
-                    villaBasePrices[v] = Math.max(0, villaRawBases[v] - villaDiscounts[v]);
-                    villaGsts[v] = Math.round(villaBasePrices[v] * 0.05);
-                    villaTotals[v] = villaBasePrices[v] + villaGsts[v] + villaPets[v] * 600;
+                    const vBaseBeforeCoupon = Math.round(villaRawBases[v]);
+                    const vPreDiscount = vBaseBeforeCoupon + Math.round(vBaseBeforeCoupon * 0.05);
+                    const vAfterDiscount = Math.max(0, vPreDiscount - villaDiscounts[v]);
+                    villaBasePrices[v] = Math.round(vAfterDiscount / 1.05);
+                    villaGsts[v] = vAfterDiscount - villaBasePrices[v];
+                    villaTotals[v] = Math.round((villaBasePrices[v] + villaGsts[v] + villaPets[v] * 600) / 10) * 10;
                 });
 
                 const grandCombinedTotal = Object.values(villaTotals).reduce((s, val) => s + val, 0);
@@ -1562,12 +1576,8 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                     }
 
                     const basePrice = villaBasePrices[v];
-                    const payloadRates = getUnitRates(manualForm.property, v, start.getDay(), start.getDay() === 0 || start.getDay() === 5 || start.getDay() === 6, start.getDay() === 6, start);
-                    const extraAdultsV = Math.max(0, villaGuests[v] - payloadRates.baseGuests);
-                    const freeKidsSlotsV = Math.max(0, payloadRates.baseGuests - villaGuests[v]);
-                    const extraKidsV = Math.max(0, villaKids[v] - freeKidsSlotsV);
-                    const extraAdultCharge = extraAdultsV * payloadRates.extraAdultPrice * nights;
-                    const extraKidsCharge = extraKidsV * payloadRates.kidsPrice * nights;
+                    const extraAdultCharge = villaExtraAdultCharges[v];
+                    const extraKidsCharge = villaExtraKidsCharges[v];
 
                     await api.post("/bookings/staycation", {
                         ...commonPayload,
