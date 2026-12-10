@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "../../lib/api";
 import { initiateRazorpayPayment } from "../../lib/razorpay";
+import { saveBookingSuccessData } from "@/lib/bookingSuccess";
 import {
     CalendarDays, Users, User, Phone, Mail, Home, UtensilsCrossed,
     PartyPopper, PawPrint, IndianRupee, Loader2, Check, AlertTriangle,
@@ -1185,7 +1186,7 @@ function CustomerQuoteInner() {
                 razorpayOrderId: paymentResult.razorpay_order_id,
             };
 
-            await fetch("/api/bookings/staycation", {
+            const createdBooking = await fetch("/api/bookings/staycation", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -1201,7 +1202,59 @@ function CustomerQuoteInner() {
                 return r.json();
             });
 
-            router.push("/dashboard?source=staycation&status=success");
+            const quoteAddonLabels = addons.map((a: any) =>
+                a.foodType
+                    ? `Food Preference: ${a.foodType}${a.count ? ` (${a.count})` : ""}`
+                    : (a.label || a.name)
+            );
+            const totalDiscountVal =
+                (hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal) +
+                (pricing.specialDiscount || 0);
+
+            saveBookingSuccessData("staycation", {
+                bookingRefs: createdBooking?.bookingRef ? [createdBooking.bookingRef] : [],
+                propertyName,
+                checkInDate: ciStr,
+                checkOutDate: coStr,
+                nights: pricing.nights,
+                stayType,
+                mealPlanLabel: stayType === "one_day"
+                    ? (mealPlan === "without_food" ? "Stay Only (No Meal)" : "With Veg Lunch")
+                    : undefined,
+                guestsSummary: `${adults} Adult${adults === 1 ? "" : "s"}${kids > 0 ? `, ${kids} Kid${kids === 1 ? "" : "s"}` : ""}${pets > 0 ? `, ${pets} Pet${pets === 1 ? "" : "s"}` : ""}`,
+                customerName,
+                customerPhone: cleanPhone,
+                customerEmail: email || undefined,
+                items: [
+                    {
+                        propertyName,
+                        unitCount: totalCottages,
+                        numAdults: adults,
+                        numKids: kids,
+                        numPets: pets,
+                        bookingRef: createdBooking?.bookingRef,
+                        stayType,
+                        totalAmount: pricing.totalAmount,
+                    },
+                ],
+                baseAmount: pricing.roomTotal,
+                extraCharges: stayType === "one_day" ? 0 : (pricing.extraAdultCharge + pricing.extraKidsCharge),
+                petCharges: pricing.petCharge || 0,
+                addonsTotal: (pricing.decorationCharge || 0) + (pricing.mudBathCharge || 0),
+                gstAmount: pricing.gst,
+                discountAmount: totalDiscountVal,
+                couponCode: couponData?.code || undefined,
+                totalAmount: pricing.totalAmount,
+                paidNow: pricing.advanceAmount,
+                payAtVenue: pricing.balanceAmount,
+                securityDeposit: depositForBooking,
+                paymentId: paymentResult.razorpay_payment_id,
+                addons: quoteAddonLabels,
+                quoteId,
+                createdAt: new Date().toISOString(),
+            });
+
+            router.push("/staycation/booking-success");
         } catch (err: any) {
             if (err?.message?.includes("409")) {
                 setDateConflict(true);

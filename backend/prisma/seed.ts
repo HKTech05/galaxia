@@ -152,8 +152,8 @@ async function main() {
 
     if (amstel) {
         const amstelSubs = [
-            { slug: "standard-cottage", name: "Standard Cottage", theme: "Amsterdam-Inspired", maxPersons: 4, displayOrder: 1 },
-            { slug: "family-cottage", name: "Family Cottage", theme: "Amsterdam-Inspired (Larger)", maxPersons: 4, displayOrder: 2 },
+            { slug: "standard-cottage", name: "Standard Cottage", theme: "Amsterdam-Inspired", maxPersons: 4, unitCount: 14, displayOrder: 1 },
+            { slug: "family-cottage", name: "Family Cottage", theme: "Amsterdam-Inspired (Larger)", maxPersons: 4, unitCount: 1, displayOrder: 2 },
         ];
         for (const s of amstelSubs) {
             await prisma.subProperty.upsert({

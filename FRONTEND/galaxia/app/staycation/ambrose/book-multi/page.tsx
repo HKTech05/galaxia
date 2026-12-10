@@ -7,6 +7,7 @@ import { properties } from "../../../data/properties";
 import AvailabilityCalendar from "../../../components/AvailabilityCalendar";
 import DateSelectionBar from "../../../components/DateSelectionBar";
 import { api } from "../../../../lib/api";
+import { saveBookingSuccessData, StaycationSuccessItem } from "@/lib/bookingSuccess";
 import { initiateRazorpayPayment } from "../../../../lib/razorpay";
 import PhoneAuthModal from "../../../components/PhoneAuthModal";
 import { useBookedDates } from "../../../hooks/useBookedDates";
@@ -1665,6 +1666,8 @@ export default function BookMultiPage() {
                 : totalAmstelVillas <= 10 ? 5000
                 : 10000;
             let amstelDepositAssigned = false;
+            const createdRefs: string[] = [];
+            const createdItems: StaycationSuccessItem[] = [];
 
             for (let cartIdx = 0; cartIdx < cart.length; cartIdx++) {
                 const item = cart[cartIdx];
@@ -1757,6 +1760,22 @@ export default function BookMultiPage() {
                         ...(isFirstItem && appliedCoupon ? { couponCode: appliedCoupon.code, discountAmount: discountAmount } : {}),
                     });
 
+                    if (booking?.bookingRef) createdRefs.push(booking.bookingRef);
+                    createdItems.push({
+                        propertyName: isAmstel ? "Amstel Nest" : "Amara Farms",
+                        subPropertyName: item.villaName,
+                        unitCount: units,
+                        numAdults: guests.adults,
+                        numKids: guests.kids,
+                        numPets: petsPerVilla[item.villaId] || 0,
+                        bookingRef: booking?.bookingRef,
+                        stayType,
+                        mealPlanLabel: stayType === "one_day"
+                            ? (getOneDayItemMealPlan(item) === "with_lunch" ? "With Veg Lunch" : "Stay Only (No Meal)")
+                            : undefined,
+                        totalAmount: totalTotal,
+                    });
+
                     if (idFile && booking?.id) {
                         try {
                             const fd = new FormData();
@@ -1841,6 +1860,22 @@ export default function BookMultiPage() {
                             ...(isFirstBooking && appliedCoupon ? { couponCode: appliedCoupon.code, discountAmount: discountAmount } : {}),
                         });
 
+                        if (booking?.bookingRef) createdRefs.push(booking.bookingRef);
+                        createdItems.push({
+                            propertyName: "Ambrose",
+                            subPropertyName: item.villaName,
+                            unitCount: 1,
+                            numAdults: guests.adults,
+                            numKids: guests.kids,
+                            numPets: petsPerVilla[item.villaId] || 0,
+                            bookingRef: booking?.bookingRef,
+                            stayType,
+                            mealPlanLabel: stayType === "one_day"
+                                ? (getOneDayItemMealPlan(item) === "with_lunch" ? "With Veg Lunch" : "Stay Only (No Meal)")
+                                : undefined,
+                            totalAmount: perUnitTotal,
+                        });
+
                         if (idFile && booking?.id) {
                             try {
                                 const fd = new FormData();
@@ -1864,7 +1899,41 @@ export default function BookMultiPage() {
             }
             setHoldSessionIds([]);
 
-            window.location.href = "/dashboard?source=staycation&status=success";
+            const totalAdultsAll = createdItems.reduce((s, it) => s + it.numAdults, 0);
+            const totalKidsAll = createdItems.reduce((s, it) => s + it.numKids, 0);
+            const totalPetsAll = createdItems.reduce((s, it) => s + it.numPets, 0);
+            const multiAddons: string[] = [];
+            if (celebrationAddon) multiAddons.push("Celebration Add-on");
+            if (mudBathAddon) multiAddons.push(`Mud Bath (${mudBathPersons} ${mudBathPersons === 1 ? "person" : "people"})`);
+            if (foodType) multiAddons.push(`Food Preference: ${foodType}`);
+
+            saveBookingSuccessData("staycation", {
+                bookingRefs: createdRefs,
+                propertyName: Array.from(new Set(createdItems.map((i) => i.propertyName))).join(" & ") || "Galaxia Staycation",
+                checkInDate: ciYmd,
+                checkOutDate: coYmd,
+                nights: stayType === "one_day" ? 1 : nights,
+                stayType,
+                guestsSummary: `${totalAdultsAll} Adult${totalAdultsAll === 1 ? "" : "s"}${totalKidsAll > 0 ? `, ${totalKidsAll} Kid${totalKidsAll === 1 ? "" : "s"}` : ""}${totalPetsAll > 0 ? `, ${totalPetsAll} Pet${totalPetsAll === 1 ? "" : "s"}` : ""}`,
+                customerName,
+                customerPhone: cleanPhone,
+                customerEmail: formData.email || undefined,
+                items: createdItems,
+                baseAmount: grandSubtotal,
+                addonsTotal: addonTotal,
+                gstAmount: gst,
+                discountAmount: (discountAmount || 0) + (specialDiscount || 0),
+                couponCode: appliedCoupon?.code || undefined,
+                totalAmount: grandTotal,
+                paidNow: payNow,
+                payAtVenue,
+                securityDeposit: totalSecurityDeposit,
+                paymentId: paymentResult?.razorpay_payment_id,
+                addons: multiAddons,
+                createdAt: new Date().toISOString(),
+            });
+
+            router.push("/staycation/booking-success");
         } catch (err: any) {
             setBookingError(err?.message || "Booking failed. Please try again.");
         } finally {

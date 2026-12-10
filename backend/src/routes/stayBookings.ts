@@ -88,7 +88,7 @@ export async function checkAvailability(
             propertyId,
             blockedDate: { gte: checkIn, lt: checkOut },
         },
-        select: { blockedDate: true, subPropertyId: true },
+        select: { blockedDate: true, subPropertyId: true, numUnits: true },
     });
 
     let assignedSubPropertyId: number | null = subPropertyId;
@@ -119,7 +119,7 @@ export async function checkAvailability(
                 const dayBlocksForSub = blockedInRange.filter((bl: any) => {
                     const blDate = bl.blockedDate.toISOString().split('T')[0];
                     return blDate === dateStr && (bl.subPropertyId === assignedSubPropertyId || bl.subPropertyId === null);
-                }).length;
+                }).reduce((sum: number, bl: any) => sum + (bl.numUnits || 1), 0);
 
                 const newCottages = numCottages || 1;
                 if (dayBookingsForSub + dayBlocksForSub + newCottages > targetCapacity) {
@@ -150,7 +150,7 @@ export async function checkAvailability(
                     const dayBlocks = blockedInRange.filter((bl: any) => {
                         const blDate = bl.blockedDate.toISOString().split('T')[0];
                         return blDate === dateStr && (bl.subPropertyId === sp.id || bl.subPropertyId === null);
-                    }).length;
+                    }).reduce((sum: number, bl: any) => sum + (bl.numUnits || 1), 0);
 
                     if (dayBookings + dayBlocks + (numCottages || 1) > spCapacity) {
                         spFreeAllDays = false;

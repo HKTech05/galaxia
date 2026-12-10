@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { CelebrationPackage, ScreenData } from "../../../data/celebrations";
 import ImageSlideshow from "../../../components/ImageSlideshow";
+import { DdCancellationPolicyCard } from "../../../components/DdPolicyModal";
 
 interface ScreenDetailClientProps {
     pkg: CelebrationPackage;
@@ -111,6 +112,11 @@ export default function ScreenDetailClient({ pkg, screen }: ScreenDetailClientPr
                             )}
                         </div>
                     </div>
+            </section>
+
+            {/* Booking & Cancellation Policy */}
+            <section className="max-w-3xl mx-auto px-4 sm:px-6 pb-10">
+                <DdCancellationPolicyCard includePaymentAndRules />
             </section>
 
             {/* Book Now CTA */}

@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CelebrationPackage, ScreenData, timeSlots, formatPrice } from "../../../../data/celebrations";
 import { api } from "../../../../../lib/api";
+import { saveBookingSuccessData } from "@/lib/bookingSuccess";
 import { initiateRazorpayPayment } from "../../../../../lib/razorpay";
 import { Ticket } from "lucide-react";
 import PhoneAuthModal from "../../../../components/PhoneAuthModal";
+import { DdCancellationPolicyCard, DdPolicyModal } from "../../../../components/DdPolicyModal";
 
 interface CelebrationBookingClientProps {
     pkg: CelebrationPackage;
@@ -42,6 +44,7 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [bookingError, setBookingError] = useState("");
     const [holdSessionId, setHoldSessionId] = useState<string | null>(null);
+    const [policyModalTitle, setPolicyModalTitle] = useState<string | null>(null);
 
     // Compulsory booking attribution
     const DD_BOOKING_SOURCE_OPTIONS = [
@@ -654,8 +657,39 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
                 setHoldSessionId(null);
             }
 
-            // Success — redirect to dashboard with success indicator
-            router.push("/dashboard?source=celebration&status=success");
+            const ddAddonLabels: string[] = [];
+            if (addBalloons) ddAddonLabels.push("Balloon Decoration");
+            if (addLedBanner) ddAddonLabels.push(`LED Banner (${ledBannerType})`);
+            if (addCake) ddAddonLabels.push("Celebration Cake");
+
+            saveBookingSuccessData("dd", {
+                bookingRef: result?.bookingRef || result?.booking?.bookingRef || "",
+                screenName: screen.name,
+                packageName: pkg.name,
+                bookingDate: bookingPayload.bookingDate,
+                timeSlot: formattedTime || `${startHour}:00 (${durationHours} hr)`,
+                durationHours,
+                numGuests: guestCount,
+                customerName,
+                customerPhone: phone,
+                customerEmail: email || undefined,
+                occasion: bookingPayload.occasion || undefined,
+                cakeMessage: bookingPayload.cakeMessage || undefined,
+                addons: ddAddonLabels,
+                basePrice,
+                extraPersonCharge,
+                addonsTotal: addOnsTotal,
+                discountAmount: couponDiscount || undefined,
+                couponCode: appliedCoupon?.code || undefined,
+                totalAmount: total,
+                paidNow: payNow,
+                payAtVenue,
+                paymentId: paymentResult?.razorpay_payment_id,
+                createdAt: new Date().toISOString(),
+            });
+
+            // Success — redirect to Digital Diaries booking confirmation page
+            router.push("/celebration/booking-success");
         } catch (err: any) {
             if (err?.message?.includes("409") || err?.message?.includes("overlap")) {
                 setBookingError("This time slot is no longer available. Please choose a different slot.");
@@ -666,7 +700,7 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
         } finally {
             setIsSubmitting(false);
         }
-    }, [dbScreenId, dbPackageId, selectedDate, selectedSlots, firstName, lastName, phone, email, guestCount, basePrice, extraPersonCharge, total, payNow, addBalloons, addLedBanner, ledBannerType, addCake, cakeMessage, specialRequests, pkg.id, router, appliedCoupon, couponDiscount, bookedVia]);
+    }, [dbScreenId, dbPackageId, selectedDate, selectedSlots, firstName, lastName, phone, email, guestCount, basePrice, extraPersonCharge, addOnsTotal, total, payNow, payAtVenue, formattedTime, screen.name, pkg.id, pkg.name, addBalloons, addLedBanner, ledBannerType, addCake, cakeMessage, specialRequests, router, appliedCoupon, couponDiscount, bookedVia]);
 
     return (
         <>
@@ -1393,7 +1427,29 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
 
                                 <label className="flex items-start gap-2 cursor-pointer">
                                     <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 accent-rose-dark" />
-                                    <span className="font-inter text-xs text-cel-text-secondary">I have read and agree to the <a href="#" className="text-rose-medium underline">Privacy Policy</a> and <a href="#" className="text-rose-medium underline">Terms & Conditions</a>.</span>
+                                    <span className="font-inter text-xs text-cel-text-secondary">
+                                        I have read and agree to the{" "}
+                                        <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-rose-medium underline hover:text-rose-light">
+                                            Privacy Policy
+                                        </Link>
+                                        ,{" "}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPolicyModalTitle("Terms & Conditions"); }}
+                                            className="text-rose-medium underline hover:text-rose-light cursor-pointer"
+                                        >
+                                            Terms &amp; Conditions
+                                        </button>
+                                        , and{" "}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPolicyModalTitle("Booking Cancellation & Transfer Policy"); }}
+                                            className="text-rose-medium underline hover:text-rose-light cursor-pointer"
+                                        >
+                                            Booking Cancellation Policy
+                                        </button>
+                                        .
+                                    </span>
                                 </label>
 
                                 <div className="flex gap-3 pt-2">
@@ -1411,31 +1467,34 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
                             </div>
                         </div>
 
-                        {/* Sidebar — Your Booking */}
-                        <div className="rounded-xl border border-cel-border bg-cel-card p-5 sm:p-6 h-fit sticky top-20">
-                            <h3 className="font-cinzel text-sm font-semibold text-cel-text uppercase tracking-wider mb-4">Your Booking</h3>
-                            <div className="space-y-3 text-sm font-inter">
-                                <div className="flex justify-between"><span className="text-cel-text-secondary">Screen</span><span className="text-cel-text">{screen.name} (Digital Diaries)</span></div>
-                                <div className="flex justify-between"><span className="text-cel-text-secondary">Package</span><span className="text-cel-text">{pkg.name}</span></div>
-                                <div className="flex justify-between"><span className="text-cel-text-secondary">Date</span><span className="text-cel-text">{selectedDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></div>
-                                <div className="flex justify-between"><span className="text-cel-text-secondary">Duration</span><span className="text-cel-text">{totalHours}h</span></div>
-                                <div className="flex justify-between"><span className="text-cel-text-secondary">Guests</span><span className="text-cel-text">{guestCount}</span></div>
-                                {balloonsCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">🎈 Balloons</span><span className="text-cel-text">{formatPrice(balloonsCharge)}</span></div>}
-                                {ledBannerCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">💡 LED Banner</span><span className="text-cel-text">{formatPrice(ledBannerCharge)}</span></div>}
-                                {cakeCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">🎂 Cake</span><span className="text-cel-text">{formatPrice(cakeCharge)}</span></div>}
-                                <div className="pt-3 border-t border-cel-border flex justify-between">
-                                    <span className="text-cel-text font-semibold">Total</span>
-                                    <span className="text-rose-medium font-cinzel font-bold">{formatPrice(total)}</span>
-                                </div>
-                                <div className="flex justify-between text-xs mt-1">
-                                    <span className="text-cel-text-secondary">Pay Now (50%)</span>
-                                    <span className="text-cel-text">{formatPrice(payNow)}</span>
-                                </div>
-                                <div className="flex justify-between text-xs">
-                                    <span className="text-cel-text-secondary">Due at Venue (50%) - Pay in Cash Only</span>
-                                    <span className="text-cel-text">{formatPrice(payAtVenue)}</span>
+                        {/* Sidebar — Your Booking + Cancellation Policy */}
+                        <div className="space-y-4 h-fit lg:sticky lg:top-20">
+                            <div className="rounded-xl border border-cel-border bg-cel-card p-5 sm:p-6">
+                                <h3 className="font-cinzel text-sm font-semibold text-cel-text uppercase tracking-wider mb-4">Your Booking</h3>
+                                <div className="space-y-3 text-sm font-inter">
+                                    <div className="flex justify-between"><span className="text-cel-text-secondary">Screen</span><span className="text-cel-text">{screen.name} (Digital Diaries)</span></div>
+                                    <div className="flex justify-between"><span className="text-cel-text-secondary">Package</span><span className="text-cel-text">{pkg.name}</span></div>
+                                    <div className="flex justify-between"><span className="text-cel-text-secondary">Date</span><span className="text-cel-text">{selectedDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></div>
+                                    <div className="flex justify-between"><span className="text-cel-text-secondary">Duration</span><span className="text-cel-text">{totalHours}h</span></div>
+                                    <div className="flex justify-between"><span className="text-cel-text-secondary">Guests</span><span className="text-cel-text">{guestCount}</span></div>
+                                    {balloonsCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">🎈 Balloons</span><span className="text-cel-text">{formatPrice(balloonsCharge)}</span></div>}
+                                    {ledBannerCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">💡 LED Banner</span><span className="text-cel-text">{formatPrice(ledBannerCharge)}</span></div>}
+                                    {cakeCharge > 0 && <div className="flex justify-between"><span className="text-cel-text-secondary">🎂 Cake</span><span className="text-cel-text">{formatPrice(cakeCharge)}</span></div>}
+                                    <div className="pt-3 border-t border-cel-border flex justify-between">
+                                        <span className="text-cel-text font-semibold">Total</span>
+                                        <span className="text-rose-medium font-cinzel font-bold">{formatPrice(total)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-xs mt-1">
+                                        <span className="text-cel-text-secondary">Pay Now (50%)</span>
+                                        <span className="text-cel-text">{formatPrice(payNow)}</span>
+                                    </div>
+                                    <div className="flex justify-between text-xs">
+                                        <span className="text-cel-text-secondary">Due at Venue (50%) - Pay in Cash Only</span>
+                                        <span className="text-cel-text">{formatPrice(payAtVenue)}</span>
+                                    </div>
                                 </div>
                             </div>
+                            <DdCancellationPolicyCard compact includePaymentAndRules />
                         </div>
                     </div>
                 )}
@@ -1488,6 +1547,10 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
                                     <div className="flex justify-between mt-2"><span className="text-cel-text-secondary">Pay Now (50%)</span><span className="text-cel-text font-semibold">{formatPrice(payNow)}</span></div>
                                     <div className="flex justify-between"><span className="text-cel-text-secondary">Due at Venue (50%) - Pay in Cash Only</span><span className="text-cel-text">{formatPrice(payAtVenue)}</span></div>
                                 </div>
+                            </div>
+
+                            <div className="mb-6">
+                                <DdCancellationPolicyCard compact includePaymentAndRules />
                             </div>
 
                             {/* Compulsory Booking Source Attribution Card */}
@@ -1550,6 +1613,12 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
                 )}
             </div>
         </div>
+
+        <DdPolicyModal
+            isOpen={Boolean(policyModalTitle)}
+            onClose={() => setPolicyModalTitle(null)}
+            title={policyModalTitle || "Booking Cancellation & Transfer Policy"}
+        />
 
         {/* Phone Auth Modal */}
         {showPhoneAuth && (

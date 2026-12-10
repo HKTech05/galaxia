@@ -1,6 +1,11 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
+import { DdPolicyModal } from "./DdPolicyModal";
 
 export default function CelebrationFooter() {
+    const [policyModalTitle, setPolicyModalTitle] = useState<string | null>(null);
     return (
         <footer className="bg-cel-bg border-t border-cel-border">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
@@ -65,12 +70,30 @@ export default function CelebrationFooter() {
 
                 <div className="mt-10 pt-6 border-t border-cel-border flex flex-col sm:flex-row items-center justify-between gap-3">
                     <p className="font-inter text-xs text-cel-text-muted">© 2026 Galaxia. All rights reserved.</p>
-                    <div className="flex items-center gap-4">
-                        <Link href="#" className="font-inter text-xs text-cel-text-muted hover:text-rose-light transition-colors">Privacy Policy</Link>
-                        <Link href="#" className="font-inter text-xs text-cel-text-muted hover:text-rose-light transition-colors">Terms of Service</Link>
+                    <div className="flex flex-wrap items-center gap-4">
+                        <button
+                            type="button"
+                            onClick={() => setPolicyModalTitle("Booking Cancellation & Transfer Policy")}
+                            className="font-inter text-xs text-cel-text-muted hover:text-rose-light transition-colors cursor-pointer"
+                        >
+                            Booking Cancellation Policy
+                        </button>
+                        <Link href="/privacy-policy" className="font-inter text-xs text-cel-text-muted hover:text-rose-light transition-colors">Privacy Policy</Link>
+                        <button
+                            type="button"
+                            onClick={() => setPolicyModalTitle("Terms & Conditions")}
+                            className="font-inter text-xs text-cel-text-muted hover:text-rose-light transition-colors cursor-pointer"
+                        >
+                            Terms of Service
+                        </button>
                     </div>
                 </div>
             </div>
+            <DdPolicyModal
+                isOpen={Boolean(policyModalTitle)}
+                onClose={() => setPolicyModalTitle(null)}
+                title={policyModalTitle || "Booking Cancellation & Transfer Policy"}
+            />
         </footer>
     );
 }

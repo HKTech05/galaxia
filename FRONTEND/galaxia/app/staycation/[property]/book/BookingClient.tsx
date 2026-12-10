@@ -8,6 +8,7 @@ import { PropertyData } from "../../../data/properties";
 import AvailabilityCalendar from "../../../components/AvailabilityCalendar";
 import DateSelectionBar from "../../../components/DateSelectionBar";
 import { api } from "../../../../lib/api";
+import { saveBookingSuccessData } from "@/lib/bookingSuccess";
 import { initiateRazorpayPayment } from "../../../../lib/razorpay";
 import PhoneAuthModal from "../../../components/PhoneAuthModal";
 import { useBookedDates } from "../../../hooks/useBookedDates";
@@ -1510,7 +1511,60 @@ export default function BookingClient({ property }: BookingClientProps) {
                 setHoldSessionId(null);
             }
 
-            router.push("/dashboard?source=staycation&status=success");
+            const addonLabels = bookingAddons.map((a: any) =>
+                a.foodType ? `${a.name}: ${a.foodType}` : (a.label || a.name)
+            );
+            const isMealToggleable = supportsDayMealPlanToggle(property.id, selectedRoom?.id || null);
+            const mealPlanLabel = stayType === 'one_day'
+                ? (isMealToggleable
+                    ? (dayMealPlan === 'with_lunch' ? 'With Veg Lunch' : 'Stay Only (No Meal)')
+                    : (isBamboosaRoom ? 'Stay Only (No Meal)' : undefined))
+                : undefined;
+
+            saveBookingSuccessData("staycation", {
+                bookingRefs: firstResult?.bookingRef ? [firstResult.bookingRef] : [],
+                propertyName: property.name,
+                subPropertyName: selectedRoom?.name,
+                checkInDate: payloadCheckInDate || "",
+                checkOutDate: payloadCheckOutDate || "",
+                nights: stayType === 'one_day' ? 1 : nights,
+                stayType,
+                mealPlanLabel,
+                guestsSummary: `${adults} Adult${adults === 1 ? "" : "s"}${kids > 0 ? `, ${kids} Kid${kids === 1 ? "" : "s"}` : ""}${pets > 0 ? `, ${pets} Pet${pets === 1 ? "" : "s"}` : ""}`,
+                customerName,
+                customerPhone: cleanPhone,
+                customerEmail: formData.email || undefined,
+                items: [
+                    {
+                        propertyName: property.name,
+                        subPropertyName: selectedRoom?.name,
+                        unitCount,
+                        numAdults: adults,
+                        numKids: kids,
+                        numPets: pets,
+                        bookingRef: firstResult?.bookingRef,
+                        stayType,
+                        mealPlanLabel,
+                        totalAmount,
+                    },
+                ],
+                baseAmount: effectiveRoomPrice,
+                extraCharges: stayType === 'one_day' ? 0 : effectiveExtraCharges,
+                petCharges,
+                addonsTotal: addonTotal,
+                gstAmount: taxesAndFees,
+                discountAmount: (discountAmount || 0) + (activeSpecialDiscount || 0),
+                couponCode: appliedCoupon?.code || undefined,
+                totalAmount,
+                paidNow: payNow,
+                payAtVenue,
+                securityDeposit: bookingPayload.securityDeposit,
+                paymentId: paymentResult?.razorpay_payment_id,
+                addons: addonLabels,
+                createdAt: new Date().toISOString(),
+            });
+
+            router.push("/staycation/booking-success");
         } catch (err: any) {
             if (err?.message?.includes("409")) {
                 setBookingError("This property is already booked for your dates. Please choose different dates.");
@@ -1826,8 +1880,8 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                 initialCheckIn={checkInDate}
                                                 initialCheckOut={checkOutDate}
                                                 isDisabled={isMaintenance}
-                                                totalUnits={isAmaraFarms ? 2 : undefined}
-                                                requestedUnits={isAmaraFarms ? unitCount : 1}
+                                                totalUnits={isAmaraFarms ? 2 : ((property.id === 'amstel-nest/standard-cottage' || (property.id === 'amstel-nest' && selectedRoom?.id === 'standard-cottage')) ? 14 : undefined)}
+                                                requestedUnits={(isAmaraFarms || property.id === 'amstel-nest/standard-cottage' || (property.id === 'amstel-nest' && selectedRoom?.id === 'standard-cottage')) ? unitCount : 1}
                                                 oneDayMode={stayType === 'one_day'}
                                                 disableSaturdays={stayType === 'one_day'}
                                                 unavailableDates={stayType === 'one_day' ? oneDayPrimeDatesSet : undefined}
