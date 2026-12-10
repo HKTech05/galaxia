@@ -14,7 +14,7 @@ async function main() {
             subtitle: "Farmhouse Retreat — Couple & Family Rooms",
             foodDetails: "Both Veg and Non-Veg food are available via à la carte (all stay rates are without food; 3 hrs advance order required).",
             foodType: "Veg & Non-Veg (Ala carte)",
-            menuFileUrl: "https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf",
+            menuFileUrl: "https://galaxiaresorts.com/menus/amara-farms-menu.pdf",
             description: "Spacious farmhouse retreat at Anand Wadi, Karjat featuring Couple Rooms & Family Rooms, common swimming pool, cricket pitch, badminton & volleyball courts, swings, sound system, rain dance, inverter power backup, and Veg & Non-Veg à la carte dining.",
         },
         create: {
@@ -31,7 +31,7 @@ async function main() {
             foodIncluded: false,
             foodDetails: "Both Veg and Non-Veg food are available via à la carte (all stay rates are without food; 3 hrs advance order required).",
             foodType: "Veg & Non-Veg (Ala carte)",
-            menuFileUrl: "https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf",
+            menuFileUrl: "https://galaxiaresorts.com/menus/amara-farms-menu.pdf",
             location: "Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra",
             description: "Spacious farmhouse retreat at Anand Wadi, Karjat featuring Couple Rooms & Family Rooms, common swimming pool, cricket pitch, badminton & volleyball courts, swings, sound system, rain dance, inverter power backup, and Veg & Non-Veg à la carte dining.",
             displayOrder: 7,

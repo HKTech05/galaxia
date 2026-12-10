@@ -871,7 +871,7 @@ export const properties: Record<string, PropertyData> = {
             included: false,
             details: "Both Veg and Non-Veg food are available via à la carte (Indian & Chinese cuisine). All stay rates are without food. Orders must be placed at least 3 hours before; once placed, orders cannot be cancelled.",
             type: "Veg & Non-Veg (Ala carte)",
-            menuFile: "https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf",
+            menuFile: "/menus/amara-farms-menu.pdf",
         },
         amenities: [
             { icon: "swim", name: "Common Pool" },
