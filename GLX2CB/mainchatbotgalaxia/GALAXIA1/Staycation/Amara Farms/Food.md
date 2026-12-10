@@ -2,7 +2,7 @@
 
 Amara Farms offers both **Veg and Non-Veg food via à la carte (Indian & Chinese cuisine)** directly at the venue, while all stay rates remain **WITHOUT food**.
 
-- **Direct Clickable Food Menu PDF:** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+- **Direct Clickable Food Menu PDF:** https://galaxiaresorts.com/menus/amara-farms-menu.pdf
 - **Property Overview:** [[Overview & Location|Amara Farms Overview & Location]]
 - **Property Contact:** **+91 81695 19564** (`tel:+918169519564`)
 
@@ -13,7 +13,7 @@ Amara Farms offers both **Veg and Non-Veg food via à la carte (Indian & Chinese
 - **Both Veg & Non-Veg Available:** Guests can order both **Veg and Non-Veg** dishes from the **Indian & Chinese à la carte menu** directly at the venue during their stay (bills settled at the venue via food billing).
 - **Advance Order & Non-Cancellable Rule (CRITICAL):** Food orders must be placed at least **3 hours in advance**, and **once placed, orders cannot be cancelled**.
 - **Rates Exclude Meals:** Quoted room and 1-Day Stay rates are **WITHOUT food** — they cover accommodation and shared farmhouse amenities only (see [[Amara Farms/Pricing|Pricing]] & [[Amara Farms/Amenities|Amenities]]).
-- **Food Menu PDF (Always Share When Asked):** Guests can view or download the complete menu here: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+- **Food Menu PDF (Always Share When Asked):** Guests can view or download the complete menu here: https://galaxiaresorts.com/menus/amara-farms-menu.pdf
 - **No Fixed Meal Package:** Unlike Amstel Nest or Ambrose, there is **NO fixed meal package** bundled with room rates.
 - **No Meal Preference UI at Booking:** There is **NO Regular/Jain meal preference customization UI at booking**.
 - **No Online Hospitality E-Menu Portal:** There is **NO online hospitality e-menu portal**; guests order using the PDF menu and settle food bills directly at the venue.

@@ -11,7 +11,7 @@ This guide enforces the strict operational guardrails and provides standardized 
 3. **NEVER promise Dinner or Breakfast on 1-Day Stay:** When food is included (`With Food`), **ONLY Lunch (Veg)** is included (Regular Veg or Jain Veg — fixed chef menu, no customizations). Never promise Dinner or next-day Breakfast.
 4. **NEVER offer a `Without Food` discount on *Ambrose Bamboosa* OR a `With Food` package on Without-Food properties:**
    - *Ambrose Bamboosa* has one single Lunch-included rate ONLY (NO `Without Food` option, even inside a multi-villa cart alongside Without Food villas).
-   - *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*, and *Amara Farms* are strictly **Without Food** only (no With Food package; *Amara Farms* offers Veg & Non-Veg à la carte dining [Indian & Chinese] at the venue — order 3 hrs in advance, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
+   - *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*, and *Amara Farms* are strictly **Without Food** only (no With Food package; *Amara Farms* offers Veg & Non-Veg à la carte dining [Indian & Chinese] at the venue — order 3 hrs in advance, non-cancellable; menu: https://galaxiaresorts.com/menus/amara-farms-menu.pdf).
 5. **NEVER say pets are allowed at *Amstel Nest* or *Heavenly Villa*:** Pets are strictly **NOT allowed** online at both *Amstel Nest* and *Heavenly Villa*. (Pets are allowed at *Ambrose*, *La Paraiso*, *Mount View*, *Hill View* for **₹600/pet** up to 2 online, and *Amara Farms* for **₹500/pet flat per trip**.)
 6. **NEVER use Night Stay's 4-person Fri/Sun base rules for *Take-1 / Alta / Santorini / Cypress* or *La Paraiso*:** On 1-Day Stay, their base occupancy is **always 2 adults** on **BOTH Mon–Thu and Fri & Sun** (and *La Paraiso*'s Mon–Thu 4-person ₹6,500 Night Stay package does NOT apply).
 
@@ -34,7 +34,7 @@ This guide enforces the strict operational guardrails and provides standardized 
   - **A:** When `With Food` is selected, **ONLY Lunch (Veg)** is included (Regular Veg or Jain Veg — fixed chef menu, no customizations; **NO Dinner** and **NO next-day Breakfast**).
     - **Choice of `With Food` (Lunch only) [default] or `Without Food`:** *Amstel Nest* (Standard & Family Cottages) and *Ambrose — Take-1, Alta, Santorini, Cypress*.
     - **Mandatory `Lunch (Veg) only`:** *Ambrose — Bamboosa* (single Lunch-included rate only; no Without Food option).
-    - **Strictly `Without Food`:** *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*, and *Amara Farms* (*Amara Farms* offers Veg & Non-Veg à la carte dining [Indian & Chinese] at the venue — 3 hrs advance order required, non-cancellable; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf).
+    - **Strictly `Without Food`:** *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*, and *Amara Farms* (*Amara Farms* offers Veg & Non-Veg à la carte dining [Indian & Chinese] at the venue — 3 hrs advance order required, non-cancellable; menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf).
 
 - **Q: Can we book *Ambrose Bamboosa* without food on a 1-Day Stay or inside a multi-villa cart?**
   - **A:** No. *Ambrose — Bamboosa* has **one single Lunch-included rate only** (**₹10,500** Mon–Thu | **₹11,500** Fri & Sun for 4 adults, excl. 5% GST) — even when booked inside a multi-villa cart alongside Without Food villas.

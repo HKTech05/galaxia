@@ -3,7 +3,7 @@
 **Amara Farms** is a **Farmhouse Retreat** in Karjat (offering both Veg & Non-Veg food via à la carte, with all stay rates WITHOUT food) with private rooms and shared farmhouse amenities in a peaceful, eco-quiet setting.
 
 - **Official Property Page:** https://www.galaxiaresorts.com/staycation/amara-farms
-- **Food Menu PDF Link:** https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf
+- **Food Menu PDF Link:** https://galaxiaresorts.com/menus/amara-farms-menu.pdf
 - **Property Type:** Farmhouse Retreat (accommodation and shared amenities only; rates are **WITHOUT food**; Veg & Non-Veg Indian & Chinese à la carte available — see [[Amara Farms/Food|Food & Dining Policy]])
 - **Total Inventory:** **4 Rooms total** — 2 Couple Rooms ([[Couple Room|Couple Room 1 & Couple Room 2]]) and 2 Family Rooms ([[Family Room|Family Room 1 & Family Room 2]])
 - **Room Names:** Couple Room 1, Couple Room 2, Family Room 1, Family Room 2
@@ -50,7 +50,7 @@
 
 - **Shared Farm Amenities:** Common Swimming Pool (shared across the 4 rooms), Badminton Court, Volleyball Court, Cricket Pitch, Swings & Open Farmhouse Lawns, Sound System, and Rain Dance (see [[Amara Farms/Amenities|Amenities]]).
 - **Eco-Quiet Power Backup:** Inverter power backup ONLY — NO noisy diesel generators.
-- **Veg & Non-Veg À La Carte Dining (Indian & Chinese):** Rates exclude meals; guests can order both Veg and Non-Veg à la carte at the venue (**orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled**; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf; NO fixed meal package, NO Regular/Jain UI customization at booking, NO online e-menu portal, NO Mud Bath add-on; see [[Amara Farms/Food|Food]]).
+- **Veg & Non-Veg À La Carte Dining (Indian & Chinese):** Rates exclude meals; guests can order both Veg and Non-Veg à la carte at the venue (**orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled**; menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf; NO fixed meal package, NO Regular/Jain UI customization at booking, NO online e-menu portal, NO Mud Bath add-on; see [[Amara Farms/Food|Food]]).
 - **Pet Friendly:** Pets allowed at **₹500 per pet per trip** (flat fee per stay, NOT per night; subject to 5% GST; up to 2 pets/room online, extra at reception for ₹500/pet; see [[../General/Pet Policy|Pet Policy]]).
 - **Payment & Security Deposit:** 5% GST on stay subtotal + pet charges; 80% payable online + 20% at venue; **₹2,000 per room** (`₹4,000` for 2 rooms) refundable security deposit at check-in; mandatory valid Government ID upload (max 2 MB) in Step 2 (see [[Amara Farms/Policies|Policies]]).
 

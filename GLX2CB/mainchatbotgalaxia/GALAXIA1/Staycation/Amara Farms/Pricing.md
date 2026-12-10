@@ -65,7 +65,7 @@ Amara Farms uses a transparent **pure per-person pricing model** that is **ident
 - **Pet Policy & Fee:** **Allowed** — **₹500 per pet per trip** (flat fee per stay, **NOT per night**; subject to **5% GST** as part of subtotal). Up to **2 pets/room** online; extra pets at reception for **₹500/pet**. See [[../General/Pet Policy|General Pet Policy]].
 - **Optional Celebration Add-on:** **₹2,000** flat (Cake, balloons, banner; select Birthday/Anniversary & enter cake message).
 - **No Mud Bath Add-on:** Available only at Ambrose / Amstel Nest (not offered at Amara Farms).
-- **No Meal Package / Customization:** Rates are without food; Veg & Non-Veg à la carte (Indian & Chinese) ordered at venue at least 3 hours in advance (non-cancellable once placed; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf; no fixed meal package, no Regular/Jain UI customization at booking, no online e-menu portal).
+- **No Meal Package / Customization:** Rates are without food; Veg & Non-Veg à la carte (Indian & Chinese) ordered at venue at least 3 hours in advance (non-cancellable once placed; menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf; no fixed meal package, no Regular/Jain UI customization at booking, no online e-menu portal).
 - **GST & Final Rounding:**
   - **5% GST** applies on **stay subtotal + pet charges**.
   - Celebration add-on is **₹2,000 flat**.
@@ -89,7 +89,7 @@ Amara Farms uses a transparent **pure per-person pricing model** that is **ident
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 
-- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **Without Food** *(Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable once placed; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf)*. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
+- **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). **Without Food** *(Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable once placed; menu: https://galaxiaresorts.com/menus/amara-farms-menu.pdf)*. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000/room**; Pets **₹500/pet flat per trip**.
 - **Per-Person Adult Rate (same as 1-night):** **₹1,200/adult** (Mon–Thu) | **₹1,800/adult** (Fri & Sun)
   - **Couple Room (min 2 adults billed, max 3 adults / 4 total):** **₹2,400** Mon–Thu | **₹3,600** Fri & Sun
   - **Family Room (min 4 adults billed, max 6 adults / 7 total):** **₹4,800** Mon–Thu | **₹7,200** Fri & Sun

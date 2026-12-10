@@ -13,7 +13,7 @@ This document outlines all booking, check-in, pet, deposit, ID, tax, and cancell
 - **Check-in Time:** **1:00 PM**
 - **Check-out Time:** **10:00 AM**
 - **Minimum Stay:** **1 night**
-- **Food & À La Carte Dining (Veg & Non-Veg):** Stay rates exclude meals (**WITHOUT food**); both **Veg and Non-Veg food** (Indian & Chinese cuisine) are available via **à la carte** ordered & settled at the venue. **Orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled.** Food Menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf (see [[Amara Farms/Food|Food & Dining Policy]]).
+- **Food & À La Carte Dining (Veg & Non-Veg):** Stay rates exclude meals (**WITHOUT food**); both **Veg and Non-Veg food** (Indian & Chinese cuisine) are available via **à la carte** ordered & settled at the venue. **Orders must be placed at least 3 hours in advance; once placed, orders cannot be cancelled.** Food Menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf (see [[Amara Farms/Food|Food & Dining Policy]]).
 - **Eco-Quiet Power Backup:** Inverter power backup ONLY — NO noisy diesel generators (see [[Amara Farms/Amenities|Amenities]]).
 
 ---

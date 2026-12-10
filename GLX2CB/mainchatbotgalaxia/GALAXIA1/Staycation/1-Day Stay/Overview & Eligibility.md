@@ -53,7 +53,7 @@ Recognize guest inquiries asking for a 1-Day Stay when they use any of these phr
   - [[../Heavenly Villa/Pricing|Heavenly Villa]]
   - [[../Mount View/Pricing|Mount View]]
   - [[../Hill View/Pricing|Hill View]]
-  - [[../Amara Farms/Pricing|Amara Farms]] (all rates without food; Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf — see [[../Amara Farms/Food|Amara Farms Food Policy]])
+  - [[../Amara Farms/Pricing|Amara Farms]] (all rates without food; Veg & Non-Veg à la carte dining [Indian & Chinese] available at venue — order 3 hrs in advance, non-cancellable; menu: https://galaxiaresorts.com/menus/amara-farms-menu.pdf — see [[../Amara Farms/Food|Amara Farms Food Policy]])
 
 *(See [[Pricing & Meal Rules|Complete 1-Day Stay Pricing Chart & Meal Rules]] for exact tariffs and meal inclusions.)*
 

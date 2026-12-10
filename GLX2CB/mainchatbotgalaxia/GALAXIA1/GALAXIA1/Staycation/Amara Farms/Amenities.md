@@ -44,7 +44,7 @@ Guests staying in any of the 4 rooms (**Couple Room 1**, **Couple Room 2**, **Fa
 
 - **Celebration Add-on:** **₹2,000** flat (Cake, balloons, banner; select Birthday/Anniversary & enter cake message during booking).
 - **NO Mud Bath Add-on:** Mud Bath is **NOT available** at Amara Farms (available only at Ambrose / Amstel Nest).
-- **Accommodation Only (No Meals Included):** Rates include accommodation and amenities only; both **Veg and Non-Veg à la carte dining (Indian & Chinese)** are available at the venue (**3 hours advance order required; non-cancellable once placed**; menu PDF: https://galaxia-uploads.s3.ap-south-1.amazonaws.com/website-images/amara-farms/menu/Amara_Farms_Menu.pdf — see [[Amara Farms/Food|Food & Dining Policy]]).
+- **Accommodation Only (No Meals Included):** Rates include accommodation and amenities only; both **Veg and Non-Veg à la carte dining (Indian & Chinese)** are available at the venue (**3 hours advance order required; non-cancellable once placed**; menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf — see [[Amara Farms/Food|Food & Dining Policy]]).
 
 ---
 
