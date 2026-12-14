@@ -5,16 +5,19 @@ class EmbeddingService {
   constructor() {
     this.extractor = null;
     this.initializingLocal = false;
+    this.localOnnxUnavailable = false;
   }
 
   async getEmbedding(text) {
-    const provider = configManager.get("EMBEDDING_PROVIDER").toLowerCase();
+    const provider = (configManager.get("EMBEDDING_PROVIDER") || "none").toLowerCase();
     const apiKey = configManager.get("EMBEDDING_API_KEY") || configManager.get("API_KEY");
     const baseURL = configManager.get("EMBEDDING_BASE_URL") || configManager.get("BASE_URL");
     const model = configManager.get("EMBEDDING_MODEL_NAME");
 
     try {
-      if (provider === "openai") {
+      if (provider === "none" || provider === "mock" || provider === "js") {
+        return this.generateMockEmbedding(text, 384);
+      } else if (provider === "openai") {
         return await this.getOpenAIEmbedding(text, apiKey, baseURL, model || "text-embedding-3-small");
       } else if (provider === "gemini") {
         return await this.getGeminiEmbedding(text, apiKey, baseURL, model || "text-embedding-004");
@@ -58,6 +61,9 @@ class EmbeddingService {
   }
 
   async getLocalEmbedding(text) {
+    if (this.localOnnxUnavailable) {
+      return this.generateMockEmbedding(text, 384);
+    }
     try {
       if (!this.extractor && !this.initializingLocal) {
         this.initializingLocal = true;
@@ -74,8 +80,9 @@ class EmbeddingService {
       }
     } catch (err) {
       this.initializingLocal = false;
-      // If package is not installed or error occurs, fallback to pure JS vectorizer
-      console.warn("[EmbeddingService] Local ONNX extractor failed, using pure JS vectorizer fallback:", err.message);
+      this.localOnnxUnavailable = true;
+      // Log once per process when @xenova/transformers is absent so stderr does not spam per message
+      console.warn("[EmbeddingService] Local ONNX extractor unavailable, using pure JS vectorizer fallback:", err.message);
     }
     return this.generateMockEmbedding(text, 384);
   }

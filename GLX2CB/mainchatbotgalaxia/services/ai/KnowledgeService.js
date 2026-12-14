@@ -121,6 +121,22 @@ class KnowledgeService {
 
     try {
       vectorStore = VectorStoreFactory.getStore();
+      if (!vectorStore) {
+        if (force) {
+          this.indexData = {};
+          this.saveIndex();
+        }
+        return {
+          indexedFiles: files.length,
+          deletedFiles: 0,
+          totalFiles: files.length,
+          totalFilesScanned: files.length,
+          vectorStoreStatus: "local (BM25 active)",
+          localSearchActive: true,
+          files: files.map(f => path.relative(this.vaultPath, f).replace(/\\/g, "/")),
+          message: `Local BM25 search active across all ${files.length} vault files.`
+        };
+      }
       dimension = embeddingService.getDimension();
 
       // Initialize Vector DB structures
@@ -237,14 +253,18 @@ class KnowledgeService {
    * Search knowledge base for query context.
    */
   async searchContext(query, limit = 4, allowedCategories = []) {
-    const vectorStore = VectorStoreFactory.getStore();
     let matches = [];
 
     try {
-      // Generate query vector
-      const vector = await embeddingService.getEmbedding(query);
-      // Search similarity
-      matches = await vectorStore.search(vector, limit, allowedCategories);
+      const vectorStore = VectorStoreFactory.getStore();
+      if (!vectorStore) {
+        matches = this.localKeywordSearch(query, limit, allowedCategories);
+      } else {
+        // Generate query vector
+        const vector = await embeddingService.getEmbedding(query);
+        // Search similarity
+        matches = await vectorStore.search(vector, limit, allowedCategories);
+      }
     } catch (vectorStoreErr) {
       console.warn("[KnowledgeService] Vector store query failed, falling back to local file keyword search:", vectorStoreErr.message);
       matches = this.localKeywordSearch(query, limit, allowedCategories);

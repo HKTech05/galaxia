@@ -14,7 +14,7 @@ const DEFAULT_CONFIG = {
   EMBEDDING_BASE_URL: "",
   EMBEDDING_MODEL_NAME: "all-MiniLM-L6-v2",
   
-  VECTOR_PROVIDER: "qdrant", // qdrant, pgvector, opensearch
+  VECTOR_PROVIDER: "local", // local, qdrant, pgvector, opensearch
   QDRANT_URL: "http://localhost:6333",
   QDRANT_API_KEY: "",
   OPENSEARCH_URL: "http://localhost:9200",

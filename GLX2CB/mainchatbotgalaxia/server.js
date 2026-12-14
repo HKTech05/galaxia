@@ -10,11 +10,15 @@ const createInstagramRouter = require("./routes/instagram");
 const adminRoute = require("./routes/admin");
 const { getResponse, getMainMenu } = require("./services/menuEngine");
 const { sendChatResponse } = require("./utils/whatsapp");
+const { createMessageDeduplicator } = require("./utils/messageDedup");
 const db = require("./services/db");
 const chatbotService = require("./services/ai/ChatbotService");
 const axios = require("axios");
 const fs = require("fs");
 const admin = require("firebase-admin");
+
+// Synchronous pre-await deduplicator for WhatsApp message IDs (blocks Meta/Vercel retry duplicates)
+const isDuplicateWaMessage = createMessageDeduplicator({ ttlMs: 10 * 60 * 1000, maxEntries: 10000 });
 
 const app = express();
 const server = http.createServer(app);
@@ -335,6 +339,156 @@ app.get("/webhook", (req, res) => {
 /* =========================
    INCOMING WHATSAPP MESSAGE
 ========================= */
+async function processWhatsAppMessage(message, phoneId, userText) {
+  const from = message.from; // e.g. "919876543210"
+
+  // Route by phone_number_id: Amstel Nest WA, Ambrose WA, or Digital Diaries WA
+  const AMSTEL_NEST_PHONE_ID = process.env.WHATSAPP_AMSTELNEST_PHONE_ID || "1265812873275552";
+  const AMBROSE_PHONE_ID = process.env.WHATSAPP_AMBROSE_PHONE_ID || "1413924248459417";
+  const isAmstelNest = phoneId === AMSTEL_NEST_PHONE_ID;
+  const isStaycationWA = phoneId === AMBROSE_PHONE_ID;
+  const botType = isAmstelNest ? "amstel_nest" : isStaycationWA ? "staycation" : "celebration";
+  const sessionId = isAmstelNest ? `wa_an_${from}` : isStaycationWA ? `wa_stc_${from}` : `wa_${from}`;
+
+  console.log(`[WhatsApp] Message from ${from}: "${userText}"`);
+
+  // 1. Get or create session
+  let session = await db.getOrCreateSession(sessionId, from, phoneId, botType, "whatsapp");
+
+  const isAiBot = botType === "celebration" || botType === "digital_diaries" || botType === "amstel_nest" || botType === "staycation";
+
+  // 2. Save user message to DB (only for non-AI menu bots, since ChatbotService handles AI bot saves)
+  let savedUserMsg = null;
+  if (!isAiBot) {
+    savedUserMsg = await db.saveMessage(sessionId, "user", userText, false);
+  }
+
+  // Emit user message to ALL connected clients (mobile app + web dashboard)
+  // This fires for ALL bot types so the mobile app can cache the customer's text for notifications
+  io.emit("new_message", {
+    sessionId,
+    message: savedUserMsg || { role: "user", message: userText, session_id: sessionId, created_at: new Date().toISOString() },
+    session: await db.getSession(sessionId),
+  });
+
+  // Push notification to mobile app (works even when app is completely closed)
+  const pushSession = await db.getSession(sessionId);
+  const pushName = pushSession?.display_name || pushSession?.customer_phone || from;
+  trackUnreadMessage(sessionId, userText);
+  sendPushNotifications(pushName, userText, sessionId, phoneId);
+
+  // 4. Check if human mode is active — re-read from DB to avoid stale state
+  session = await db.getSession(sessionId) || session;
+  if (session.is_human_active) {
+    console.log(`[WhatsApp] Human mode active for ${sessionId} — skipping bot reply.`);
+    // For AI bots, save user message so admin sees it (ChatbotService won't run)
+    if (isAiBot) {
+      savedUserMsg = await db.saveMessage(sessionId, "user", userText, false);
+    }
+    return;
+  }
+
+  // 5. Generate bot reply
+  let replyText = "";
+  let responseObj = null;
+
+  if (isAiBot) {
+    // AI Chatbot V2 — route to correct bot type
+    const WA_TO_AI_BOT_TYPE = {
+      "amstel_nest": "amstel_nest",
+      "staycation": "staycation",
+      "celebration": "digital_diaries",
+      "digital_diaries": "digital_diaries",
+    };
+    const aiBotType = WA_TO_AI_BOT_TYPE[botType] || "digital_diaries";
+    console.log(`[WhatsApp] Routing to AI Chatbot V2 (${aiBotType}) for ${from}`);
+
+    const aiResult = await chatbotService.processMessage(
+      sessionId,
+      userText,
+      from,
+      phoneId,
+      aiBotType,
+      "whatsapp"
+    );
+    // If human mode was caught inside ChatbotService, don't send a reply
+    if (aiResult.humanModeSkipped) {
+      console.log(`[WhatsApp] Human mode caught by ChatbotService for ${sessionId} — no reply sent.`);
+      io.emit("session_updated", await db.getSession(sessionId));
+      return;
+    }
+    replyText = aiResult.reply || "";
+    responseObj = { message: replyText, options: [] };
+  } else {
+    // Staycation Menu Bot (Unswitched)
+    const choice = userText.toLowerCase();
+    const isGreeting = ["hi", "hello", "hey", "start", "menu"].includes(choice);
+    responseObj = isGreeting
+      ? getMainMenu(botType)
+      : getResponse(choice, sessionId, botType);
+
+    replyText = responseObj.message || "";
+    if (responseObj.link) {
+      replyText += `\n\n🔗 ${responseObj.link}`;
+    }
+    if (responseObj.options && responseObj.options.length > 0) {
+      replyText +=
+        "\n\n" +
+        responseObj.options
+          .map((opt, i) => `${i + 1}. ${opt.label}`)
+          .join("\n");
+    }
+  }
+
+  // Check for Human mode template trigger
+  if (userText.toLowerCase() === "human" || replyText.includes("shifted to Human mode")) {
+    console.log(`[WhatsApp] User ${from} requested/triggered human support — enabling human mode.`);
+    await db.setHumanMode(sessionId, true);
+    const updatedSession = await db.getSession(sessionId);
+    io.emit("session_updated", updatedSession);
+  }
+
+  // Check for Collaboration template trigger (Enables Human Mode & adds 'collab' tag)
+  if (userText.toLowerCase() === "collab" || replyText.includes("interest in collaborating with us")) {
+    console.log(`[WhatsApp] User ${from} requested/triggered collab — enabling human mode & tagging session.`);
+    await db.setHumanMode(sessionId, true);
+    const currentSession = await db.getSession(sessionId);
+    const currentTags = currentSession?.tags || [];
+    if (!currentTags.includes("collab")) {
+      const newTags = [...currentTags, "collab"];
+      await db.updateTags(sessionId, newTags);
+    }
+    const updatedSession = await db.getSession(sessionId);
+    io.emit("session_updated", updatedSession);
+  }
+
+  // 6. Save bot reply to DB (only for non-AI menu bots)
+  if (!isAiBot) {
+    const savedBotMsg = await db.saveMessage(sessionId, "assistant", replyText, false);
+    io.emit("new_message", {
+      sessionId,
+      message: savedBotMsg,
+      session: await db.getSession(sessionId),
+    });
+  } else {
+    // Emit update so dashboard refreshes for AI bot reply
+    io.emit("session_updated", await db.getSession(sessionId));
+  }
+
+  // 8. Send via WhatsApp API (only if live)
+  if (WHATSAPP_LIVE) {
+    console.log(`[WhatsApp] Sending reply to ${from} via Meta API...`);
+    try {
+      await sendChatResponse(from, responseObj || { message: replyText, options: [] }, botType, phoneId);
+      console.log(`[WhatsApp] ✅ Reply sent successfully to ${from}`);
+    } catch (sendErr) {
+      console.error(`[WhatsApp] ❌ Failed to send reply to ${from}:`, sendErr.response?.status, sendErr.response?.data || sendErr.message);
+    }
+  } else {
+    console.log(`[WhatsApp] WHATSAPP_LIVE=false — skipping Meta API send.`);
+  }
+}
+
 app.post("/webhook", async (req, res) => {
   try {
     console.log("[WEBHOOK DEBUG] body:", JSON.stringify(req.body).substring(0, 500));
@@ -349,183 +503,60 @@ app.post("/webhook", async (req, res) => {
       return app.handle(req, res);
     }
 
-    const changes = entry?.changes?.[0];
-    const message = changes?.value?.messages?.[0];
-
     // Always acknowledge receipt to Meta
     res.sendStatus(200);
 
-    if (!message) return;
+    // Collect and deduplicate all actionable WhatsApp messages synchronously before any await
+    const pendingMessages = [];
+    const entries = Array.isArray(req.body?.entry) ? req.body.entry : [];
+    for (const waEntry of entries) {
+      const changesList = Array.isArray(waEntry?.changes) ? waEntry.changes : [];
+      for (const changes of changesList) {
+        const messages = Array.isArray(changes?.value?.messages) ? changes.value.messages : [];
+        const phoneId = changes?.value?.metadata?.phone_number_id || "1117204771469353";
 
-    const phoneId = changes?.value?.metadata?.phone_number_id || "1117204771469353";
-    if (phoneId === "1015208551685641") {
-      console.log(`[WhatsApp] Message received on Galaxia OTP bot (${phoneId}) — skipping logging and auto-reply.`);
-      return;
-    }
+        if (phoneId === "1015208551685641") {
+          if (messages.length > 0) {
+            console.log(`[WhatsApp] Message received on Galaxia OTP bot (${phoneId}) — skipping logging and auto-reply.`);
+          }
+          continue;
+        }
 
-    const from = message.from; // e.g. "919876543210"
+        for (const message of messages) {
+          if (!message) continue;
 
-    // Route by phone_number_id: Amstel Nest WA, Ambrose WA, or Digital Diaries WA
-    const AMSTEL_NEST_PHONE_ID = process.env.WHATSAPP_AMSTELNEST_PHONE_ID || "1265812873275552";
-    const AMBROSE_PHONE_ID = process.env.WHATSAPP_AMBROSE_PHONE_ID || "1413924248459417";
-    const isAmstelNest = phoneId === AMSTEL_NEST_PHONE_ID;
-    const isStaycationWA = phoneId === AMBROSE_PHONE_ID;
-    const botType = isAmstelNest ? "amstel_nest" : isStaycationWA ? "staycation" : "celebration";
-    const sessionId = isAmstelNest ? `wa_an_${from}` : isStaycationWA ? `wa_stc_${from}` : `wa_${from}`;
+          let userText = "";
+          if (message.type === "text") {
+            userText = message.text?.body?.trim() || "";
+          } else if (message.type === "interactive") {
+            if (message.interactive.type === "button_reply") {
+              userText = message.interactive.button_reply.id;
+            } else if (message.interactive.type === "list_reply") {
+              userText = message.interactive.list_reply.id;
+            }
+          } else {
+            continue; // Unhandled message type
+          }
 
-    let userText = "";
+          if (!userText) continue;
 
-    // Extract user text from message
-    if (message.type === "text") {
-      userText = message.text?.body?.trim() || "";
-    } else if (message.type === "interactive") {
-      if (message.interactive.type === "button_reply") {
-        userText = message.interactive.button_reply.id;
-      } else if (message.interactive.type === "list_reply") {
-        userText = message.interactive.list_reply.id;
-      }
-    } else {
-      return; // Unhandled message type
-    }
+          // Synchronous pre-await deduplication on wamid (prevents Meta/Vercel retry duplicates)
+          if (isDuplicateWaMessage(message.id)) {
+            console.log(`[WhatsApp Dedup] Skipping duplicate wamid ${message.id} from ${message.from}`);
+            continue;
+          }
 
-    if (!userText) return;
-
-    console.log(`[WhatsApp] Message from ${from}: "${userText}"`);
-
-    // 1. Get or create session
-    let session = await db.getOrCreateSession(sessionId, from, phoneId, botType, "whatsapp");
-
-    const isAiBot = botType === "celebration" || botType === "digital_diaries" || botType === "amstel_nest" || botType === "staycation";
-
-    // 2. Save user message to DB (only for non-AI menu bots, since ChatbotService handles AI bot saves)
-    let savedUserMsg = null;
-    if (!isAiBot) {
-      savedUserMsg = await db.saveMessage(sessionId, "user", userText, false);
-    }
-
-    // Emit user message to ALL connected clients (mobile app + web dashboard)
-    // This fires for ALL bot types so the mobile app can cache the customer's text for notifications
-    io.emit("new_message", {
-      sessionId,
-      message: savedUserMsg || { role: "user", message: userText, session_id: sessionId, created_at: new Date().toISOString() },
-      session: await db.getSession(sessionId),
-    });
-
-    // Push notification to mobile app (works even when app is completely closed)
-    const pushSession = await db.getSession(sessionId);
-    const pushName = pushSession?.display_name || pushSession?.customer_phone || from;
-    trackUnreadMessage(sessionId, userText);
-    sendPushNotifications(pushName, userText, sessionId, phoneId);
-
-    // 4. Check if human mode is active — re-read from DB to avoid stale state
-    session = await db.getSession(sessionId) || session;
-    if (session.is_human_active) {
-      console.log(`[WhatsApp] Human mode active for ${sessionId} — skipping bot reply.`);
-      // For AI bots, save user message so admin sees it (ChatbotService won't run)
-      if (isAiBot) {
-        savedUserMsg = await db.saveMessage(sessionId, "user", userText, false);
-      }
-      return;
-    }
-
-    // 5. Generate bot reply
-    let replyText = "";
-    let responseObj = null;
-
-    if (isAiBot) {
-      // AI Chatbot V2 — route to correct bot type
-      const WA_TO_AI_BOT_TYPE = {
-        "amstel_nest": "amstel_nest",
-        "staycation": "staycation",
-        "celebration": "digital_diaries",
-        "digital_diaries": "digital_diaries",
-      };
-      const aiBotType = WA_TO_AI_BOT_TYPE[botType] || "digital_diaries";
-      console.log(`[WhatsApp] Routing to AI Chatbot V2 (${aiBotType}) for ${from}`);
-
-      const aiResult = await chatbotService.processMessage(
-        sessionId,
-        userText,
-        from,
-        phoneId,
-        aiBotType,
-        "whatsapp"
-      );
-      // If human mode was caught inside ChatbotService, don't send a reply
-      if (aiResult.humanModeSkipped) {
-        console.log(`[WhatsApp] Human mode caught by ChatbotService for ${sessionId} — no reply sent.`);
-        io.emit("session_updated", await db.getSession(sessionId));
-        return;
-      }
-      replyText = aiResult.reply || "";
-      responseObj = { message: replyText, options: [] };
-    } else {
-      // Staycation Menu Bot (Unswitched)
-      const choice = userText.toLowerCase();
-      const isGreeting = ["hi", "hello", "hey", "start", "menu"].includes(choice);
-      responseObj = isGreeting
-        ? getMainMenu(botType)
-        : getResponse(choice, sessionId, botType);
-
-      replyText = responseObj.message || "";
-      if (responseObj.link) {
-        replyText += `\n\n🔗 ${responseObj.link}`;
-      }
-      if (responseObj.options && responseObj.options.length > 0) {
-        replyText +=
-          "\n\n" +
-          responseObj.options
-            .map((opt, i) => `${i + 1}. ${opt.label}`)
-            .join("\n");
+          pendingMessages.push({ message, phoneId, userText });
+        }
       }
     }
 
-    // Check for Human mode template trigger
-    if (userText.toLowerCase() === "human" || replyText.includes("shifted to Human mode")) {
-      console.log(`[WhatsApp] User ${from} requested/triggered human support — enabling human mode.`);
-      await db.setHumanMode(sessionId, true);
-      const updatedSession = await db.getSession(sessionId);
-      io.emit("session_updated", updatedSession);
-    }
-
-    // Check for Collaboration template trigger (Enables Human Mode & adds 'collab' tag)
-    if (userText.toLowerCase() === "collab" || replyText.includes("interest in collaborating with us")) {
-      console.log(`[WhatsApp] User ${from} requested/triggered collab — enabling human mode & tagging session.`);
-      await db.setHumanMode(sessionId, true);
-      const currentSession = await db.getSession(sessionId);
-      const currentTags = currentSession?.tags || [];
-      if (!currentTags.includes("collab")) {
-        const newTags = [...currentTags, "collab"];
-        await db.updateTags(sessionId, newTags);
-      }
-      const updatedSession = await db.getSession(sessionId);
-      io.emit("session_updated", updatedSession);
-    }
-
-    // 6. Save bot reply to DB (only for non-AI menu bots)
-    if (!isAiBot) {
-      const savedBotMsg = await db.saveMessage(sessionId, "assistant", replyText, false);
-      io.emit("new_message", {
-        sessionId,
-        message: savedBotMsg,
-        session: await db.getSession(sessionId),
-      });
-    } else {
-      // Emit update so dashboard refreshes for AI bot reply
-      io.emit("session_updated", await db.getSession(sessionId));
-    }
-
-    // 8. Send via WhatsApp API (only if live)
-    if (WHATSAPP_LIVE) {
-      console.log(`[WhatsApp] Sending reply to ${from} via Meta API...`);
+    for (const item of pendingMessages) {
       try {
-        await sendChatResponse(from, responseObj || { message: replyText, options: [] }, botType, phoneId);
-        console.log(`[WhatsApp] ✅ Reply sent successfully to ${from}`);
-      } catch (sendErr) {
-        console.error(`[WhatsApp] ❌ Failed to send reply to ${from}:`, sendErr.response?.status, sendErr.response?.data || sendErr.message);
+        await processWhatsAppMessage(item.message, item.phoneId, item.userText);
+      } catch (msgErr) {
+        console.error("WhatsApp message processing error:", msgErr.message, msgErr.stack);
       }
-    } else {
-      console.log(`[WhatsApp] WHATSAPP_LIVE=false — skipping Meta API send.`);
     }
   } catch (err) {
     console.error("WhatsApp webhook error:", err.message, err.stack);

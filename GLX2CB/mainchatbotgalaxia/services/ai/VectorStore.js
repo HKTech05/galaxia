@@ -408,8 +408,10 @@ class OpenSearchVectorStore extends VectorStore {
 
 class VectorStoreFactory {
   static getStore() {
-    const provider = configManager.get("VECTOR_PROVIDER").toLowerCase();
-    if (provider === "qdrant") {
+    const provider = (configManager.get("VECTOR_PROVIDER") || "local").toLowerCase();
+    if (provider === "local" || provider === "none" || provider === "bm25") {
+      return null;
+    } else if (provider === "qdrant") {
       return new QdrantVectorStore();
     } else if (provider === "pgvector") {
       return new PgVectorStore();

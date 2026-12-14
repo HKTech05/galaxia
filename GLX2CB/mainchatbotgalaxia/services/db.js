@@ -52,17 +52,26 @@ async function getOrCreateSession(sessionId, customerPhone, phoneNumberId, botTy
     return row;
   }
 
-  // Create new
+  // Create new (concurrency-safe against dual webhooks / simultaneous first messages)
   const displayName = formatPhone(rawPhone).slice(0, 200);
   const result = await pool.query(
     `INSERT INTO chat_sessions
        (session_id, customer_phone, display_name, phone_number_id, bot_type, platform)
      VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (session_id) DO NOTHING
      RETURNING *`,
     [safeSessionId, safeCustomerPhone, displayName, safePhoneNumberId, safeBotType, safePlatform]
   );
 
-  return result.rows[0];
+  if (result.rows.length > 0) {
+    return result.rows[0];
+  }
+
+  const refetched = await pool.query(
+    `SELECT * FROM chat_sessions WHERE session_id = $1`,
+    [safeSessionId]
+  );
+  return refetched.rows[0];
 }
 
 /**

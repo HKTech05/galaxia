@@ -36,6 +36,7 @@ migrate_core_data.js
 test_mumbai_rds.js
 **/*firebase*.json
 **/push_tokens.json
+**/file_indices.json
 apiKey*
 /config.json
 
