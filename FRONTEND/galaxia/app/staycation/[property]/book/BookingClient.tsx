@@ -835,7 +835,7 @@ export default function BookingClient({ property }: BookingClientProps) {
             const minPerRoom = isAmaraFamily ? 4 : 2;
             const dayAdultRate = ovDet
                 ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minPerRoom) / minPerRoom))
-                : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
+                : (dateStr === '2026-12-31' ? 2500 : (isWe ? amaraRates.weAdult : amaraRates.wdAdult));
             const dayKidRate = ovDet?.kidsPrice > 0 ? ovDet.kidsPrice : amaraRates.kidRate;
             if (i === 0) firstNightAdultRate = dayAdultRate;
             adultTotal += billableAdults * dayAdultRate;
@@ -1953,7 +1953,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                                                                 const isWe = dw === 0 || dw === 5 || dw === 6;
                                                                 const ovDet = amaraRates.ovDetails?.[dateStr];
                                                                 const minR = isAmaraFamily ? 4 : 2;
-                                                                const dAdult = ovDet ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minR) / minR)) : (isWe ? amaraRates.weAdult : amaraRates.wdAdult);
+                                                                const dAdult = ovDet ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? amaraRates.weAdult : amaraRates.wdAdult) * minR) / minR)) : (dateStr === '2026-12-31' ? 2500 : (isWe ? amaraRates.weAdult : amaraRates.wdAdult));
                                                                 perNight.push({ day: `${DAY_NAMES[dw]} (${bAdults} × ₹${dAdult.toLocaleString('en-IN')}${adults < amaraMinGuests ? ` · min ${amaraMinGuests} base` : ''})`, price: bAdults * dAdult });
                                                             } else {
                                                                 const p = roomOverrides[dateStr] ? roomOverrides[dateStr] : (dw === 6 ? saP : (dw === 0 || dw === 5) ? weP : wdP);

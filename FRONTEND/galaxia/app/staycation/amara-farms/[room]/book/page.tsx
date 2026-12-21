@@ -29,6 +29,7 @@ export default async function AmaraFarmsRoomBookingPage(props: { params: Promise
             ...data.parent.pricing,
             weekday: data.room.pricing?.weekday || data.parent.pricing.weekday,
             weekend: data.room.pricing?.weekend || data.parent.pricing.weekend,
+            dateOverrides: (data.room.pricing as any)?.dateOverrides || data.parent.pricing.dateOverrides,
         },
         subProperties: undefined,
     };

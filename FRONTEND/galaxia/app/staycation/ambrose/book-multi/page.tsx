@@ -422,11 +422,11 @@ export default function BookMultiPage() {
 
                         if (ambData.subPropertyPricing && ambData.subProperties) {
                             const ambOverridesMap: Record<string, Record<string, number>> = {
-                                "take-1": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000 },
-                                "alta": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000 },
-                                "santorini": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000 },
-                                "bamboosa": { "2026-08-14": 12500, "2026-08-15": 14000, "2026-10-02": 12500, "2026-10-03": 14000 },
-                                "cypress": { "2026-08-14": 7500, "2026-08-15": 7500, "2026-10-02": 7500, "2026-10-03": 7500 },
+                                "take-1": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000, "2026-12-31": 20000 },
+                                "alta": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000, "2026-12-31": 20000 },
+                                "santorini": { "2026-08-14": 7500, "2026-08-15": 9500, "2026-10-02": 7500, "2026-10-03": 13000, "2026-12-31": 20000 },
+                                "bamboosa": { "2026-08-14": 12500, "2026-08-15": 14000, "2026-10-02": 12500, "2026-10-03": 14000, "2026-12-31": 26000 },
+                                "cypress": { "2026-08-14": 7500, "2026-08-15": 7500, "2026-10-02": 7500, "2026-10-03": 7500, "2026-12-31": 13000 },
                             };
                             for (const sp of ambData.subProperties) {
                                 const spPricing = ambData.subPropertyPricing[sp.id];
@@ -464,7 +464,7 @@ export default function BookMultiPage() {
                         const anParentWd = anData.pricing?.weekday?.price || "4950";
                         const anParentWe = anData.pricing?.weekend?.price || "5950";
                         const anParentSa = anData.pricing?.saturday?.price || "6950";
-                        const anParentOverrides = anData.pricing?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 };
+                        const anParentOverrides = anData.pricing?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 10000 };
                         const anParentPersons = anData.pricing?.weekday?.personsLabel || "2 persons with meals";
 
                         if (anData.subPropertyPricing && anData.subProperties) {
@@ -481,7 +481,7 @@ export default function BookMultiPage() {
                                     weekday: (hasSubPricing && spPricing.weekday?.price) || (isFam ? "9000" : anParentWd),
                                     weekend: (hasSubPricing && spPricing.weekend?.price) || (isFam ? "10000" : anParentWe),
                                     saturday: (hasSubPricing && spPricing.saturday?.price) || (isFam ? "12000" : anParentSa),
-                                    dateOverrides: (hasSubPricing && spPricing.dateOverrides && Object.keys(spPricing.dateOverrides).length > 0) ? spPricing.dateOverrides : (isFam ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000 } : anParentOverrides),
+                                    dateOverrides: (hasSubPricing && spPricing.dateOverrides && Object.keys(spPricing.dateOverrides).length > 0) ? spPricing.dateOverrides : (isFam ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 20000 } : anParentOverrides),
                                     dateOverrideDetails: (hasSubPricing && spPricing.dateOverrideDetails && Object.keys(spPricing.dateOverrideDetails).length > 0) ? spPricing.dateOverrideDetails : undefined,
                                     personsLabel: (hasSubPricing && spPricing.weekday?.personsLabel) || anParentPersons,
                                     extraAdultRate: spPricing?.weekday?.extraAdult ?? spPricing?.weekend?.extraAdult ?? anData.pricing?.weekday?.extraAdult ?? 2000,
@@ -514,7 +514,7 @@ export default function BookMultiPage() {
                                     weekday: spPricing?.weekday?.price || (isFam ? "4800" : "2400"),
                                     weekend: spPricing?.weekend?.price || (isFam ? "7200" : "3600"),
                                     saturday: spPricing?.weekend?.price || (isFam ? "7200" : "3600"),
-                                    dateOverrides: spPricing?.dateOverrides || amaraData.pricing?.dateOverrides || {},
+                                    dateOverrides: (spPricing?.dateOverrides && Object.keys(spPricing.dateOverrides).length > 0) ? spPricing.dateOverrides : (amaraData.pricing?.dateOverrides && Object.keys(amaraData.pricing.dateOverrides).length > 0 ? amaraData.pricing.dateOverrides : { "2026-12-31": isFam ? 10000 : 5000 }),
                                     dateOverrideDetails: spPricing?.dateOverrideDetails || amaraData.pricing?.dateOverrideDetails || undefined,
                                     personsLabel: spPricing?.weekday?.personsLabel || (isFam ? "min 4 guests" : "min 2 guests"),
                                     extraAdultRate: spPricing?.weekday?.extraAdult ?? amWdAdult,
@@ -967,7 +967,7 @@ export default function BookMultiPage() {
                 const ovDet = item.dateOverrideDetails?.[dateStr];
                 const dAdult = ovDet
                     ? (ovDet.extraAdult > 0 ? ovDet.extraAdult : Math.round((ovDet.price || (isWe ? weAdult : wdAdult) * minMult) / minMult))
-                    : (isWe ? weAdult : wdAdult);
+                    : (dateStr === "2026-12-31" ? 2500 : (isWe ? weAdult : wdAdult));
                 adultTotal += billableAdults * dAdult;
             }
             return adultTotal;
@@ -2116,7 +2116,7 @@ export default function BookMultiPage() {
                                 weekdayPrice={hasAmstelOnly ? (amstelItems[0]?.weekdayPrice || "4,950") : hasAmaraOnly ? (amaraItems[0]?.weekdayPrice || "2,400") : (ambroseItems[0]?.weekdayPrice || ambrose.pricing.weekday.price)}
                                 weekendPrice={hasAmstelOnly ? (amstelItems[0]?.weekendPrice || "5,950") : hasAmaraOnly ? (amaraItems[0]?.weekendPrice || "3,600") : (ambroseItems[0]?.weekendPrice || ambrose.pricing.weekend.price)}
                                 saturdayPrice={hasAmstelOnly ? (amstelItems[0]?.saturdayPrice || "6,950") : hasAmaraOnly ? (amaraItems[0]?.weekendPrice || "3,600") : (ambroseItems[0]?.saturdayPrice || (ambrose.pricing as any).saturday?.price)}
-                                dateOverrides={stayType === "one_day" ? undefined : (hasAmstelOnly ? (amstelItems[0]?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950 }) : hasAmaraOnly ? (amaraItems[0]?.dateOverrides || {}) : (ambroseItems[0]?.dateOverrides || ambrose.pricing.dateOverrides || {}))}
+                                dateOverrides={stayType === "one_day" ? undefined : (hasAmstelOnly ? (amstelItems[0]?.dateOverrides || { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 10000 }) : hasAmaraOnly ? (amaraItems[0]?.dateOverrides || { "2026-12-31": amaraItems[0]?.villaId === "amarafamily" ? 10000 : 5000 }) : (ambroseItems[0]?.dateOverrides || ambrose.pricing.dateOverrides || {}))}
                                 hidePrice={stayType === "one_day" ? true : hasMixedPrices}
                                 oneDayMode={stayType === "one_day"}
                                 disableSaturdays={stayType === "one_day"}

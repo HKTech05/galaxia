@@ -289,19 +289,19 @@ function getFallbackNightRates(spec: ResolvedUnitSpec, dateStr: string, day: num
         basePrice = ov[dateStr] ?? (isWe ? 3000 : 2000);
         extraAdultPrice = 600; kidsPrice = 400; baseGuests = 2;
     } else if (spec.propertyName === "Mount View") {
-        const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 10000 };
+        const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 8000 };
         basePrice = ov[dateStr] ?? (isWe ? 4000 : 3000);
         extraAdultPrice = dateStr === "2026-12-31" ? 3000 : 800;
         kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
         baseGuests = 2;
     } else if (spec.propertyName === "Heavenly Villa") {
-        const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 12000 };
+        const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 9000 };
         basePrice = ov[dateStr] ?? (isWe ? 4950 : 3950);
         extraAdultPrice = dateStr === "2026-12-31" ? 3000 : 800;
         kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
         baseGuests = 2;
     } else if (spec.propertyName === "La Paraiso") {
-        const ov: Record<string, number> = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 20000 };
+        const ov: Record<string, number> = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 17000 };
         basePrice = ov[dateStr] ?? (isWe ? 7500 : 4950);
         extraAdultPrice = dateStr === "2026-12-31" ? 4000 : 1200;
         kidsPrice = dateStr === "2026-12-31" ? 2000 : 800;
@@ -309,11 +309,11 @@ function getFallbackNightRates(spec: ResolvedUnitSpec, dateStr: string, day: num
     } else if (spec.propertyName === "Amstel Nest") {
         const isFamily = (spec.villaName || "").toLowerCase().includes("family");
         if (isFamily) {
-            const ov: Record<string, number> = { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 24000 };
+            const ov: Record<string, number> = { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 20000 };
             basePrice = ov[dateStr] ?? (isSat ? 12000 : isFriSun ? 10000 : 9000);
             baseGuests = 4;
         } else {
-            const ov: Record<string, number> = { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 12000 };
+            const ov: Record<string, number> = { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 10000 };
             basePrice = ov[dateStr] ?? (isSat ? 6950 : isFriSun ? 5950 : 4950);
             baseGuests = 2;
         }
@@ -323,7 +323,7 @@ function getFallbackNightRates(spec: ResolvedUnitSpec, dateStr: string, day: num
         const vn = (spec.villaName || "").toUpperCase();
         if (vn.includes("BAMBOOSA")) {
             const isNov = dateStr >= "2026-11-08" && dateStr <= "2026-11-13";
-            basePrice = dateStr === "2026-12-31" ? 30000 : isNov ? 13000 : (isSat ? 13000 : isFriSun ? 11500 : 10500);
+            basePrice = dateStr === "2026-12-31" ? 26000 : isNov ? 13000 : (isSat ? 13000 : isFriSun ? 11500 : 10500);
             baseGuests = 4;
         } else if (vn.includes("CYPRESS")) {
             const isNov = dateStr >= "2026-11-08" && dateStr <= "2026-11-13";
@@ -331,7 +331,7 @@ function getFallbackNightRates(spec: ResolvedUnitSpec, dateStr: string, day: num
             baseGuests = 2;
         } else {
             const isNov = dateStr >= "2026-11-08" && dateStr <= "2026-11-13";
-            basePrice = dateStr === "2026-12-31" ? 24000 : isNov ? 12500 : (isSat ? 12500 : isFriSun ? 10500 : 5500);
+            basePrice = dateStr === "2026-12-31" ? 20000 : isNov ? 12500 : (isSat ? 12500 : isFriSun ? 10500 : 5500);
             baseGuests = (dateStr === "2026-12-31" || isNov || isWe) ? 4 : 2;
         }
         extraAdultPrice = dateStr === "2026-12-31" ? 5000 : 2000;
@@ -723,13 +723,16 @@ function calculateQuotePrice(
             const isWe = day === 0 || day === 5 || day === 6;
             const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-            let adultRate = isWe ? 1800 : 1200;
+            let adultRate = dateStr === "2026-12-31" ? 2500 : (isWe ? 1800 : 1200);
             let kidRate = 800;
 
             const ov = isOneDay ? undefined : lp?.dateOverrides?.[dateStr];
             if (ov) {
                 adultRate = ov.extraAdult > 0 ? ov.extraAdult : Math.round((ov.price || adultRate * minMult) / minMult);
                 if (ov.kidsCharge >= 0) kidRate = ov.kidsCharge;
+            } else if (dateStr === "2026-12-31") {
+                adultRate = 2500;
+                if (lp && lp.kidsCharge >= 0) kidRate = lp.kidsCharge;
             } else if (lp) {
                 if (isWe) {
                     adultRate = lp.weekendExtraAdult > 0

@@ -378,24 +378,25 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             baseGuests = isSaturday ? (lp.saturdayBaseGuests || lp.weekendBaseGuests || lp.baseGuests) : (day === 0 || day === 5) ? (lp.weekendBaseGuests || lp.baseGuests) : lp.baseGuests;
         } else {
             // Priority 3: Hardcoded fallback (safety net — only if API fails)
+            const isDec31 = dateStr === "2026-12-31";
             if (propName.includes("Hill View")) { basePrice = isWeekend ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-            else if (propName.includes("Mount View")) { basePrice = isWeekend ? 4000 : 3000; extraAdultPrice = 800; kidsPrice = 500; }
-            else if (propName.includes("Heavenly")) { basePrice = isWeekend ? 4950 : 3950; extraAdultPrice = 800; kidsPrice = 500; }
-            else if (propName.includes("La Paraiso")) { basePrice = isWeekend ? 7500 : 4950; extraAdultPrice = 1200; kidsPrice = 800; baseGuests = isWeekend ? 4 : 2; }
+            else if (propName.includes("Mount View")) { basePrice = isDec31 ? 8000 : (isWeekend ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (propName.includes("Heavenly")) { basePrice = isDec31 ? 9000 : (isWeekend ? 4950 : 3950); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (propName.includes("La Paraiso")) { basePrice = isDec31 ? 17000 : (isWeekend ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWeekend) ? 4 : 2; }
             else if (propName.includes("Amstel")) {
                 if (villaName === "Family Cottage") {
-                    basePrice = isSaturday ? 12000 : (day === 0 || day === 5) ? 10000 : 9000;
-                    extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 4;
+                    basePrice = isDec31 ? 20000 : (isSaturday ? 12000 : (day === 0 || day === 5) ? 10000 : 9000);
+                    extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 4;
                 } else {
-                    basePrice = isSaturday ? 6950 : (day === 0 || day === 5) ? 5950 : 4950;
-                    extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 2;
+                    basePrice = isDec31 ? 10000 : (isSaturday ? 6950 : (day === 0 || day === 5) ? 5950 : 4950);
+                    extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 2;
                 }
             }
             else if (propName.includes("Ambrose")) {
                 const vn = (villaName || "").toUpperCase();
-                if (vn.includes("BAMBOOSA")) { basePrice = isSaturday ? 13000 : isWeekend ? 11500 : 10500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 4; }
-                else if (vn.includes("CYPRESS")) { basePrice = isWeekend ? 6500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = 2; }
-                else { basePrice = isSaturday ? 12500 : (day === 0 || day === 5) ? 10500 : 5500; extraAdultPrice = 2000; kidsPrice = 1000; baseGuests = isSaturday ? 4 : 2; }
+                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 26000 : (isSaturday ? 13000 : isWeekend ? 11500 : 10500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 4; }
+                else if (vn.includes("CYPRESS")) { basePrice = isDec31 ? 13000 : (isWeekend ? 6500 : 5500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 2; }
+                else { basePrice = isDec31 ? 20000 : (isSaturday ? 12500 : (day === 0 || day === 5) ? 10500 : 5500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = (isDec31 || isSaturday) ? 4 : 2; }
             }
         }
 
@@ -489,7 +490,7 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                 const isWeekend = day === 0 || day === 5 || day === 6;
                 const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
                 const ov = lp?.dateOverrides?.[dateStr];
-                const adultRate = ov?.extraAdult ?? (isWeekend ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200));
+                const adultRate = ov?.extraAdult ?? (dateStr === "2026-12-31" ? 2500 : (isWeekend ? (lp?.weekendExtraAdult || 1800) : (lp?.extraAdult || 1200)));
                 const kidRate = ov?.kidsCharge ?? lp?.kidsCharge ?? 800;
                 roomTotal += hasCustomRate
                     ? customRate * totalRooms
@@ -1022,6 +1023,9 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                         famExtraAdultCharge = famExtraAdults * famOneDayRates.extraAdultPrice;
                         famExtraKidsCharge = famExtraKids * famOneDayRates.kidsPrice;
                     } else {
+                        stdKids = Math.round(manualForm.kids / 2);
+                        famKids = manualForm.kids - stdKids;
+
                         for (let i = 0; i < nights; i++) {
                             const currentDate = new Date(start);
                             currentDate.setDate(start.getDate() + i);
@@ -1029,30 +1033,22 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
                             const isWeekend = day === 0 || day === 5 || day === 6;
                             const isSaturday = day === 6;
 
-                            const dateStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
+                            const stdRates = getUnitRates(manualForm.property, "Standard Cottage", day, isWeekend, isSaturday, currentDate);
+                            const famRates = getUnitRates(manualForm.property, "Family Cottage", day, isWeekend, isSaturday, currentDate);
 
-                            const stdLP = livePricing["Amstel Nest/STANDARD COTTAGE"];
-                            let stdBase = hasCustomSubmit ? customRateSubmit : (stdLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (stdLP?.saturday || 6950) : (day === 0 || day === 5) ? (stdLP?.weekend || 5950) : (stdLP?.weekday || 4950)));
-                            stdRoomTotal += stdBase * amstelStandardCount;
+                            stdRoomTotal += (hasCustomSubmit ? customRateSubmit : stdRates.basePrice) * amstelStandardCount;
+                            famRoomTotal += hasCustomSubmit ? customRateSubmit : famRates.basePrice;
 
-                            const famLP = livePricing["Amstel Nest/FAMILY COTTAGE"];
-                            let famBase = hasCustomSubmit ? customRateSubmit : (famLP?.dateOverrides?.[dateStr]?.price ?? (isSaturday ? (famLP?.saturday || 12000) : (day === 0 || day === 5) ? (famLP?.weekend || 10000) : (famLP?.weekday || 9000)));
-                            famRoomTotal += famBase;
+                            const stdCapN = stdRates.baseGuests * amstelStandardCount;
+                            const famCapN = famRates.baseGuests;
+                            const stdFreeKidsSlots = Math.max(0, stdCapN - stdGuests);
+                            const famFreeKidsSlots = Math.max(0, famCapN - famGuests);
+
+                            stdExtraAdultCharge += Math.max(0, stdGuests - stdCapN) * stdRates.extraAdultPrice;
+                            stdExtraKidsCharge += Math.max(0, stdKids - stdFreeKidsSlots) * stdRates.kidsPrice;
+                            famExtraAdultCharge += Math.max(0, famGuests - famCapN) * famRates.extraAdultPrice;
+                            famExtraKidsCharge += Math.max(0, famKids - famFreeKidsSlots) * famRates.kidsPrice;
                         }
-
-                        stdKids = Math.round(manualForm.kids / 2);
-                        famKids = manualForm.kids - stdKids;
-
-                        const stdFreeKidsSlots = Math.max(0, stdCap - stdGuests);
-                        const stdExtraKids = Math.max(0, stdKids - stdFreeKidsSlots);
-
-                        const famFreeKidsSlots = Math.max(0, famCap - famGuests);
-                        const famExtraKids = Math.max(0, famKids - famFreeKidsSlots);
-
-                        stdExtraAdultCharge = stdExtraAdults * 2000 * nights;
-                        stdExtraKidsCharge = stdExtraKids * 1000 * nights;
-                        famExtraAdultCharge = famExtraAdults * 2000 * nights;
-                        famExtraKidsCharge = famExtraKids * 1000 * nights;
                     }
 
                     const stdPets = Math.round(manualForm.pets / 2);

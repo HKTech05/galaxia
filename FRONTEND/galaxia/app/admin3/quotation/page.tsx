@@ -621,20 +621,21 @@ export default function QuotationPage() {
                 };
             }
             let basePrice = 0, extraAdultPrice = 1000, kidsPrice = 500, baseGuests = 2;
+            const isDec31 = dateStr === "2026-12-31";
             if (spec.propertyName === "Hill View") { basePrice = isWe ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-            else if (spec.propertyName === "Mount View") { basePrice = isWe ? 4000 : 3000; extraAdultPrice = 800; kidsPrice = 500; }
-            else if (spec.propertyName === "Heavenly Villa") { basePrice = isWe ? 4950 : 3950; extraAdultPrice = 800; kidsPrice = 500; }
-            else if (spec.propertyName === "La Paraiso") { basePrice = isWe ? 7500 : 4950; extraAdultPrice = 1200; kidsPrice = 800; baseGuests = isWe ? 4 : 2; }
+            else if (spec.propertyName === "Mount View") { basePrice = isDec31 ? 8000 : (isWe ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (spec.propertyName === "Heavenly Villa") { basePrice = isDec31 ? 9000 : (isWe ? 4950 : 3950); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (spec.propertyName === "La Paraiso") { basePrice = isDec31 ? 17000 : (isWe ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWe) ? 4 : 2; }
             else if (spec.propertyName === "Amstel Nest") {
-                if ((spec.villaName || "").toLowerCase().includes("family")) { basePrice = isSat ? 12000 : isFriSun ? 10000 : 9000; baseGuests = 4; }
-                else { basePrice = isSat ? 6950 : isFriSun ? 5950 : 4950; baseGuests = 2; }
-                extraAdultPrice = 2000; kidsPrice = 1000;
+                if ((spec.villaName || "").toLowerCase().includes("family")) { basePrice = isDec31 ? 20000 : (isSat ? 12000 : isFriSun ? 10000 : 9000); baseGuests = 4; }
+                else { basePrice = isDec31 ? 10000 : (isSat ? 6950 : isFriSun ? 5950 : 4950); baseGuests = 2; }
+                extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000;
             } else if (spec.propertyName === "Ambrose") {
                 const vn = (spec.villaName || "").toUpperCase();
-                if (vn.includes("BAMBOOSA")) { basePrice = isSat ? 13000 : isFriSun ? 11500 : 10500; baseGuests = 4; }
-                else if (vn.includes("CYPRESS")) { basePrice = isWe ? 6500 : 5500; baseGuests = 2; }
-                else { basePrice = isSat ? 12500 : isFriSun ? 10500 : 5500; baseGuests = isWe ? 4 : 2; }
-                extraAdultPrice = 2000; kidsPrice = 1000;
+                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 26000 : (isSat ? 13000 : isFriSun ? 11500 : 10500); baseGuests = 4; }
+                else if (vn.includes("CYPRESS")) { basePrice = isDec31 ? 13000 : (isWe ? 6500 : 5500); baseGuests = 2; }
+                else { basePrice = isDec31 ? 20000 : (isSat ? 12500 : isFriSun ? 10500 : 5500); baseGuests = (isDec31 || isWe) ? 4 : 2; }
+                extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000;
             }
             return { basePrice, extraAdultPrice, kidsPrice, baseGuests };
         };
@@ -759,12 +760,15 @@ export default function QuotationPage() {
                 const day = d.getDay();
                 const isWe = day === 0 || day === 5 || day === 6;
                 const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                let adultRate = isWe ? 1800 : 1200;
+                let adultRate = dateStr === "2026-12-31" ? 2500 : (isWe ? 1800 : 1200);
                 let kidRate = 800;
                 const ov = isOneDay ? undefined : lp?.dateOverrides?.[dateStr];
                 if (ov) {
                     adultRate = ov.extraAdult > 0 ? ov.extraAdult : Math.round((ov.price || adultRate * minMult) / minMult);
                     if (ov.kidsCharge >= 0) kidRate = ov.kidsCharge;
+                } else if (dateStr === "2026-12-31") {
+                    adultRate = 2500;
+                    if (lp && lp.kidsCharge >= 0) kidRate = lp.kidsCharge;
                 } else if (lp) {
                     adultRate = isWe ? (lp.weekendExtraAdult > 0 ? lp.weekendExtraAdult : (lp.weekend > 0 ? Math.round(lp.weekend / minMult) : 1800)) : (lp.extraAdult > 0 ? lp.extraAdult : 1200);
                     if (lp.kidsCharge >= 0) kidRate = lp.kidsCharge;

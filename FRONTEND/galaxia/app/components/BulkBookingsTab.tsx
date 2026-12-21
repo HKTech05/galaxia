@@ -55,7 +55,7 @@ export default function BulkBookingsTab() {
     });
 
     // Live pricing from DB for Amstel Nest sub-properties
-    const [liveAmstelPricing, setLiveAmstelPricing] = useState<Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; kidsCharge: number; baseGuests: number }>>({});
+    const [liveAmstelPricing, setLiveAmstelPricing] = useState<Record<string, { weekday: number; weekend: number; saturday: number; extraAdult: number; kidsCharge: number; baseGuests: number; dateOverrides?: Record<string, number>; dateOverrideDetails?: Record<string, { price: number; extraAdult: number; kidsPrice: number; personsLabel: string | null }> }>>({});
 
     // Fetch sub-properties and bookings
     useEffect(() => {
@@ -72,6 +72,8 @@ export default function BulkBookingsTab() {
                     const avail = await api.get("/properties/amstel-nest/availability");
                     if (avail.subPropertyPricing && avail.subProperties) {
                         const pm: typeof liveAmstelPricing = {};
+                        const parentOverrides = avail.pricing?.dateOverrides || {};
+                        const parentOverrideDetails = avail.pricing?.dateOverrideDetails || {};
                         // Parent-level
                         if (avail.pricing) {
                             const wd = avail.pricing.weekday; const we = avail.pricing.weekend; const sa = avail.pricing.saturday;
@@ -79,6 +81,8 @@ export default function BulkBookingsTab() {
                                 weekday: wd ? parseInt(wd.price) : 4950, weekend: we ? parseInt(we.price) : 5950,
                                 saturday: sa ? parseInt(sa.price) : (we ? parseInt(we.price) : 6950),
                                 extraAdult: wd?.extraAdult || 2000, kidsCharge: 1000, baseGuests: 2,
+                                dateOverrides: parentOverrides,
+                                dateOverrideDetails: parentOverrideDetails,
                             };
                         }
                         for (const sp of avail.subProperties) {
@@ -93,8 +97,10 @@ export default function BulkBookingsTab() {
                                 pm[key] = {
                                     weekday: spWd ? parseInt(spWd.price) : fallbackWd, weekend: spWe ? parseInt(spWe.price) : fallbackWe,
                                     saturday: spSa ? parseInt(spSa.price) : fallbackSa,
-                                    extraAdult: spWd?.extraAdult || 2000, kidsCharge: 1000,
-                                    baseGuests: spWd?.personsLabel ? parseInt(spWd.personsLabel) || fallbackGuests : fallbackGuests,
+                                    extraAdult: spWd?.extraAdult || 2000, kidsCharge: spWd?.kidsPrice ?? 1000,
+                                    baseGuests: spWd?.personsLabel ? (parseInt(spWd.personsLabel.replace(/[^0-9]/g, "")) || fallbackGuests) : fallbackGuests,
+                                    dateOverrides: (spP.dateOverrides && Object.keys(spP.dateOverrides).length > 0) ? spP.dateOverrides : parentOverrides,
+                                    dateOverrideDetails: (spP.dateOverrideDetails && Object.keys(spP.dateOverrideDetails).length > 0) ? spP.dateOverrideDetails : parentOverrideDetails,
                                 };
                             }
                         }
@@ -220,12 +226,19 @@ export default function BulkBookingsTab() {
             const cottageType = bulkForm.cottageType || "standard";
             const lp = liveAmstelPricing[cottageType] || liveAmstelPricing["standard"];
             const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const ovDet = lp?.dateOverrideDetails?.[dateStr];
+            const dbOverridePrice = lp?.dateOverrides?.[dateStr];
             const is14Aug = dateStr.endsWith("08-14");
             const is15Aug = dateStr.endsWith("08-15");
             const is2Oct = dateStr.endsWith("10-02");
             const is3Oct = dateStr.endsWith("10-03");
+            const is31Dec = dateStr === "2026-12-31";
             let basePrice: number;
-            if (is14Aug) {
+            if (dbOverridePrice) {
+                basePrice = dbOverridePrice;
+            } else if (is31Dec) {
+                basePrice = cottageType === "family" ? 20000 : 10000;
+            } else if (is14Aug) {
                 basePrice = cottageType === "family" ? 11000 : 7950;
             } else if (is15Aug) {
                 basePrice = cottageType === "family" ? 13500 : 8500;
@@ -240,10 +253,13 @@ export default function BulkBookingsTab() {
                     ? (isSaturday ? 12000 : (day === 0 || day === 5) ? 10000 : 9000)
                     : (isSaturday ? 6950 : (day === 0 || day === 5) ? 5950 : 4950);
             }
-            const baseGuestsPerUnit = lp?.baseGuests || (cottageType === "family" ? 4 : 2);
+            const defaultGuests = cottageType === "family" ? 4 : 2;
+            const baseGuestsPerUnit = ovDet?.personsLabel
+                ? (parseInt(String(ovDet.personsLabel).replace(/[^0-9]/g, "")) || lp?.baseGuests || defaultGuests)
+                : (lp?.baseGuests || defaultGuests);
             const extraAdults = Math.max(0, adults - baseGuestsPerUnit * (bulkForm.numCottages || 1));
-            const extraAdultRate = lp?.extraAdult || 2000;
-            const kidsRate = lp?.kidsCharge || 1000;
+            const extraAdultRate = ovDet?.extraAdult ?? (is31Dec ? 5000 : (lp?.extraAdult || 2000));
+            const kidsRate = ovDet?.kidsPrice ?? (is31Dec ? 3000 : (lp?.kidsCharge || 1000));
             total += basePrice * (bulkForm.numCottages || 1) + extraAdults * extraAdultRate + kids * kidsRate;
         }
         const gst = Math.round(total * 0.05);
