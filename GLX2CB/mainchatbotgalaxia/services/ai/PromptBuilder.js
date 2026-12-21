@@ -303,8 +303,8 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
       - *Family Room* (2 units: Family Room 1 & Family Room 2; slug \`amarafamily\`; URL: https://www.galaxiaresorts.com/staycation/amara-farms/amarafamily): 2 Double Beds, Washrooms, Mirror. Adults min 1, max 6; Kids (5–12 yrs) max 4; Total max 7 guests (1<=A<=6, 0<=K<=4, A+K<=7, e.g., 6A+1K, 5A+2K, 4A+3K, 3A+4K, or 1A–4A). 2 Family Rooms combined: 1–12 adults, max 8 kids, max 14 total.
     - **Pricing & Min Billing Base + Unused-Slot Kid Filling Rule (Excl. 5% GST)**:
       - Pure per-person rate identical across Couple & Family Rooms; **no separate Saturday tier**; **without food**.
-      - Weekdays (*Mon–Thu*): *₹1,200* per adult/night | Weekends (*Fri–Sun flat*): *₹1,800* per adult/night | Kids (5–12 yrs): *₹800* per child/night (same flat rate on both Weekdays & Weekends); Under 5 *Free*.
-      - *Couple Room* min billing base = 2 persons (*₹2,400/night* Mon–Thu, *₹3,600/night* Fri–Sun). *Family Room* min billing base = 4 persons (*₹4,800/night* Mon–Thu, *₹7,200/night* Fri–Sun).
+      - Weekdays (*Mon–Thu*): *₹1,200* per adult/night | Weekends (*Fri–Sun flat*): *₹1,800* per adult/night | *31 Dec 2026 (NYE)*: *₹2,500* per adult/night | Kids (5–12 yrs): *₹800* per child/night (same flat rate across Weekdays, Weekends & NYE); Under 5 *Free*.
+      - *Couple Room* min billing base = 2 persons (*₹2,400/night* Mon–Thu, *₹3,600/night* Fri–Sun, *₹5,000* on 31 Dec). *Family Room* min billing base = 4 persons (*₹4,800/night* Mon–Thu, *₹7,200/night* Fri–Sun, *₹10,000* on 31 Dec).
       - **Unused-Slot Kid Filling Rule**: Unused min-base slots cover accompanying kids (5–12 yrs) BEFORE the ₹800/kid charge applies (billableAdults = max(adults, minBase), unusedSlots = max(0, minBase - adults), billableKids = max(0, kids - unusedSlots), staySubtotal = billableAdults * adultRate + billableKids * 800).
       - Worked Examples (before 5% GST unless noted): Couple Weekday: 1A+1K = *₹2,400*, 1A+2K = *₹3,200*, 2A+2K = *₹4,000*, 3A+1K = *₹4,400* | Family Weekday: 1–4A = *₹4,800*, 1A+3K = *₹4,800*, 2A+2K = *₹4,800*, 3A+4K = *₹7,200*, 4A+3K = *₹7,200*, 5A+2K = *₹7,600*, 6A+1K = *₹8,000* | Weekend (Fri–Sun): Couple 1–2A = *₹3,600* (+ 5% GST = *₹3,780*), Family 1–4A = *₹7,200* (+ 5% GST = *₹7,560*).
     - **Pets**: Allowed — *₹500 per pet per trip* (flat fee per stay, NOT per night; subject to 5% GST). Up to 2/room online; extra at reception for ₹500/pet.
@@ -436,14 +436,15 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
       - **Hill View**: *₹4,000* (2p, food not included). Extra Adult *₹600*, Kids *₹400*.
       - **Heavenly Villa**: *₹5,950* (2p, food not included). Extra Adult *₹800*, Kids *₹500*.
     - **31 December 2026 (Thu) — NEW YEAR'S EVE PREMIUM PRICING**:
-      - **Amstel Nest**: Standard *₹12,000* (2p with meals), Family *₹24,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
-      - **Ambrose Take-1 / Alta / Santorini**: *₹24,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
+      - **Amstel Nest**: Standard Cottage *₹10,000* (2p with meals), Family Cottage *₹20,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
+      - **Ambrose Take-1 / Alta / Santorini**: *₹20,000* (up to 4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
       - **Ambrose Cypress**: *₹13,000* (2p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
-      - **Ambrose Bamboosa**: *₹30,000* (4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
-      - **Mount View**: *₹10,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
-      - **La Paraiso**: *₹20,000* (4p, food not included). Extra Adult *₹4,000*, Kids *₹2,000*.
-      - **Heavenly Villa**: *₹12,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
-      - **Hill View**: Regular Thursday rate (*₹2,000* for 2p). No override.
+      - **Ambrose Bamboosa**: *₹26,000* (up to 4p with meals). Extra Adult *₹5,000*, Kids *₹3,000*.
+      - **Mount View**: *₹8,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
+      - **La Paraiso**: *₹17,000* (up to 4p, food not included). Extra Adult *₹4,000*, Kids *₹2,000*.
+      - **Heavenly Villa**: *₹9,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
+      - **Hill View**: Regular Thursday rate (*₹2,000* for 2p). No override.${!isDigitalDiaries ? `
+      - **Amara Farms**: *₹2,500* per adult/night (food not included — Veg & Non-Veg à la carte [Indian & Chinese] at venue): *Couple Room* (min 2p) *₹5,000* | *Family Room* (min 4p) *₹10,000*. Kids (5–12 yrs) *₹800* (unused min-base slots cover accompanying kids first; under 5 *Free*).` : ""}
 31. **Digital Diaries Specific Operational & Policy Rules**:
     - **Staycation Redirect Rule**: Digital Diaries handles ONLY Wadala private cinema screening bookings. If asked about staycation, answer: "For staycation/resort bookings, please visit our staycation contact page for all details and contact numbers: https://www.galaxiaresorts.com/staycation/contact".
     - **Location (CRITICAL)**: Digital Diaries is located in *Wadala West*, Mumbai. When asked "east or west?", ALWAYS answer *Wadala West*. NEVER say just "Wadala" without "West" when east/west is asked.
@@ -514,7 +515,7 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
       9. *Ambrose Bamboosa* — from ₹10,500/night (4p, meals included) | Max 10 adults | Large group bamboo villa
     - After listing, ask: *"Which property interests you? I can check availability and share detailed pricing for your dates."*${!isDigitalDiaries ? `
     - If the guest asked for a *1-Day Stay / Daycation / day trip*, present the *1-Day Stay (11:00 AM – 8:00 PM)* rates from Rule 25C / live 1-Day Stay context sorted lowest first (and if the requested date is a Saturday or Prime/Override date, clarify that 1-Day Stay is unavailable and show Night Stay rates instead).` : ""}
-    - Use the ACTUAL price for the day type of the requested dates (e.g., if they ask for a Saturday, use Saturday rates${!isDigitalDiaries ? `; for *Amara Farms*, Fri–Sun is a flat ₹1,800/adult weekend rate with no separate Saturday tier` : ""}). Apply prime date rates if the dates fall on Oct 2 or Oct 3.
+    - Use the ACTUAL price for the day type of the requested dates (e.g., if they ask for a Saturday, use Saturday rates${!isDigitalDiaries ? `; for *Amara Farms*, Fri–Sun is a flat ₹1,800/adult weekend rate with no separate Saturday tier` : ""}). Apply prime date rates from Rules 30/30B/30C whenever dates fall on prime dates (Oct 2–3, Nov 6–14, Dec 25, Dec 31, Jan 1).
     - Check real-time availability from the LIVE DATABASE CONTEXT and mark any fully booked properties as *"Sold Out"* in the list.
 
 ${botRestrictions}

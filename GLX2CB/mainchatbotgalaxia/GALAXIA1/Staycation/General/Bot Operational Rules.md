@@ -300,6 +300,7 @@ This document outlines the strict business logic, booking protocols, occupancy r
    - Pure per-person rate identical across Couple & Family Rooms; **no separate Saturday tier**; **without food**.
    - **Weekdays (Mon–Thu)**: `₹1,200` per adult/night.
    - **Weekends (Fri–Sun flat)**: `₹1,800` per adult/night.
+   - **31 December 2026 (NYE)**: `₹2,500` per adult/night (*Couple Room* min 2p = `₹5,000`; *Family Room* min 4p = `₹10,000`; food excluded; Kids 5–12 yrs `₹800`, unused-slot rule applies).
    - **Kids (5–12 yrs)**: `₹800` per child/night (same flat rate on both Weekdays & Weekends). Under 5 free.
    - **Min Billing Base**: Couple Room min base = `2` persons (`₹2,400/night` Mon–Thu, `₹3,600/night` Fri–Sun); Family Room min base = `4` persons (`₹4,800/night` Mon–Thu, `₹7,200/night` Fri–Sun).
    - **Unused-Slot Kid Filling**: Unused min-base slots cover accompanying kids before the `₹800/kid` charge applies (e.g., Couple Weekday: `1A+1K = ₹2,400`, `1A+2K = ₹3,200`, `2A+2K = ₹4,000`, `3A+1K = ₹4,400`; Family Weekday: `1–4A = ₹4,800`, `1A+3K = ₹4,800`, `2A+2K = ₹4,800`, `3A+4K = ₹7,200`, `4A+3K = ₹7,200`, `5A+2K = ₹7,600`, `6A+1K = ₹8,000`; Weekend Couple `1–2A = ₹3,600 + 5% GST = ₹3,780`, Family `1–4A = ₹7,200 + 5% GST = ₹7,560`).
@@ -328,6 +329,19 @@ See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day 
    - **Hill View** (2p, Without Food ONLY, Deposit ₹2,000, Pets ₹600/pet): Mon–Thu ₹2,000 | Fri & Sun ₹3,000 | Extra Adult ₹600, Kid ₹400.
    - **Amara Farms** (Without Food ONLY — Veg & Non-Veg à la carte [Indian & Chinese] at venue, 3 hrs advance order, non-cancellable; Deposit ₹2,000/room; Pets ₹500/pet flat per trip): Mon–Thu ₹1,200/adult (Couple ₹2,400, Family ₹4,800) | Fri & Sun ₹1,800/adult (Couple ₹3,600, Family ₹7,200) | Kid ₹800 (free kid slots if adults < min).
 5. **Add-ons & Discount Rule**: Celebration Add-on ₹2,000; Mud Bath (Ambrose & Amstel Nest ONLY) ₹1,500 (1p) / ₹2,000 (2p) for 1 hr. ₹500 Mon–Thu discount applies to **Night Stays ONLY**, NEVER 1-Day Stay. Book via Step 1 toggle (`Night Stay` -> `1 Day Stay`) on property booking pages or `/staycation/ambrose/book-multi`.
+
+---
+
+## 6F. New Year's Eve (31 December 2026) Premium Pricing (Excl. 5% GST)
+- **Amstel Nest**: Standard Cottage **₹10,000** (2p with meals), Family Cottage **₹20,000** (4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+- **Ambrose Take-1 / Alta / Santorini**: **₹20,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+- **Ambrose Cypress**: **₹13,000** (2p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+- **Ambrose Bamboosa**: **₹26,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+- **La Paraiso**: **₹17,000** (up to 4p, food not included). Extra Adult **₹4,000**, Kids **₹2,000**.
+- **Heavenly Villa**: **₹9,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
+- **Mount View**: **₹8,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
+- **Hill View**: Regular Thursday rate (**₹2,000** for 2p). No override.
+- **Amara Farms**: **₹2,500** per adult/night (food not included — Veg & Non-Veg à la carte [Indian & Chinese] at venue): Couple Room (min 2p) **₹5,000** | Family Room (min 4p) **₹10,000** | Kids (5–12 yrs) **₹800** (unused min-base slots fill kids first).
 
 ---
 

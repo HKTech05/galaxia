@@ -185,6 +185,10 @@ Amstel Nest features 13 Standard Cottages and 1 Family Cottage with private indo
 - **14 Aug:** ₹7,950 (Standard) | ₹11,000 (Family)
 - **15 Aug:** ₹8,500 (Standard) | ₹13,500 (Family)
 
+### Christmas & New Year Pricing (Excl. 5% GST)
+- **25 Dec / 1 Jan:** Standard ₹6,950 (2p) | Family ₹11,000 (4p). Extra Adult ₹2,000, Kids ₹1,000.
+- **31 Dec (NYE):** Standard ₹10,000 (2p with meals) | Family ₹20,000 (4p with meals). Extra Adult ₹5,000, Kids ₹3,000.
+
 ### Extra Charges
 - **Extra Person:** ₹2,000 (Meals included)
 - **Child (5-12 yrs):** ₹1,000 (Meals included)
@@ -319,9 +323,10 @@ Mount View is a mountain apartment featuring a private 4-seater bathtub in the b
 - **Fri–Sun & Public Holidays:** ₹4,000 (or ₹4,950) for 2 persons
 - **Prime Dates:** ₹4,000 (or ₹5,950)
 - **Special Dates (30 Dec):** ₹5,450
-- **Special Dates (31 Dec):** ₹10,000
-- **Extra Adult:** ₹800 per person (₹2,500 on 31 Dec)
+- **Special Dates (31 Dec NYE):** ₹8,000 (2p; Extra Adult: ₹3,000, Kids: ₹1,500)
+- **Extra Adult:** ₹800 per person (₹3,000 on 31 Dec)
 - **Child (5-12 yrs):** ₹500 per child
+- **31 Dec (NYE):** ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet**.
@@ -379,6 +384,7 @@ Heavenly Villa is a private indoor swimming pool villa.
 - **Fri–Sun & Public Holidays:** ₹4,950 for 2 persons
 - **Extra Adult:** ₹800 per person
 - **Child (5-12 yrs):** ₹500 per child
+- **31 Dec (NYE):** ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets strictly **NOT allowed** online.
@@ -435,6 +441,7 @@ La Paraiso is a premium private pool villa.
   - ₹6,500 for 4 persons
 - **Fri & Sun & Public Holidays:** ₹7,500 (up to 4 persons)
 - **Saturday / Prime Dates:** ₹8,500 (up to 4 persons)
+- **31 Dec (NYE):** ₹17,000 (up to 4 persons). Extra Adult: ₹4,000, Kids: ₹2,000.
 - **Extra Person:** ₹1,200 per person
 - **Child (5-12 yrs):** ₹800 per child
 
@@ -508,6 +515,8 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
   - ₹10,500 (4 persons with meals)
 - **Saturday:** ₹12,000 (up to 4 persons with meals)
 - **Prime Dates:** ₹8,500 (standard theme) or ₹12,000
+- **31 Dec (NYE) — Take-1 / Alta / Santorini:** ₹20,000 (up to 4 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
+- **31 Dec (NYE) — Cypress:** ₹13,000 (2 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
 - **Extra Person:** ₹2,000
 - **Child (5-12 yrs):** ₹1,000
 
@@ -515,6 +524,7 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 - **Mon–Thu:** ₹10,500 (4 persons with meals)
 - **Fri & Sun:** ₹11,500 (4 persons with meals)
 - **Saturday:** ₹13,000 (4 persons with meals)
+- **31 Dec (NYE):** ₹26,000 (up to 4 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
 - **Extra Person:** ₹2,000
 - **Child (5-12 yrs):** ₹1,000
 
@@ -654,7 +664,8 @@ Pure per-person rate identical across [[Couple Room]] and [[Family Room]]; no se
 
 - **Weekdays (Mon, Tue, Wed, Thu):** ₹1,200 per adult per night
 - **Weekends (Fri, Sat, Sun):** ₹1,800 per adult per night
-- **Kids (Ages 5–12 yrs):** ₹800 per child per night (same flat rate on Weekdays & Weekends)
+- **31 Dec (NYE):** ₹2,500 per adult per night (Couple Room min 2p = ₹5,000; Family Room min 4p = ₹10,000; without food)
+- **Kids (Ages 5–12 yrs):** ₹800 per child per night (same flat rate across Weekdays, Weekends & NYE; unused min-base slots cover kids first)
 - **Children below 5 years:** Complimentary
 - **Minimum Billing & Slot-Filling Logic:**
   - Couple Room minimum billing base: 2 persons/room (₹2,400/night weekday + 5% GST = ₹2,520; ₹3,600/night weekend + 5% GST = ₹3,780)

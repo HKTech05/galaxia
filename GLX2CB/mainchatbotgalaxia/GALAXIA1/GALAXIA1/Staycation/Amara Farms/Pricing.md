@@ -10,11 +10,12 @@ Amara Farms uses a transparent **pure per-person pricing model** that is **ident
 
 ---
 
-## Per-Person Nightly Tariff (Excl. 5% GST)
+## Amara Farms Per-Person Nightly & NYE Tariff (Excl. 5% GST)
 
 - **Weekdays (Mon, Tue, Wed, Thu):** **₹1,200 per adult per night**
 - **Weekends (Fri, Sat, Sun):** **₹1,800 per adult per night** *(no separate Saturday tier)*
-- **Kids (Ages 5–12 yrs):** **₹800 per child per night** — same flat rate on both Weekdays & Weekends
+- **31 December 2026 (New Year's Eve Override):** **₹2,500 per adult per night** *(Couple Room min 2p = `₹5,000` + 5% GST = `₹5,250`; Family Room min 4p = `₹10,000` + 5% GST = `₹10,500`; rates remain without food)*
+- **Kids (Ages 5–12 yrs):** **₹800 per child per night** — same flat rate across Weekdays, Weekends & NYE (unused min-base slots cover accompanying kids first)
 - **Children below 5 years:** Complimentary
 
 ---

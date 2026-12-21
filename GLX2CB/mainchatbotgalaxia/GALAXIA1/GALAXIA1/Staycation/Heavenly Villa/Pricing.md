@@ -30,9 +30,9 @@ Kids age 5 to 12 yrs: -500/-
 Security deposit Rs 3000/- not included in stay prices, has to be paid during check-in and refunded on check-out.
 Once the booking is done, it's non-refundable and non-transferable in any condition.
 
-## Christmas & New Year Pricing (Excl. 5% GST)
+## Heavenly Villa — Christmas & New Year Pricing (Excl. 5% GST)
 - **25 December 2026**: ₹5,950 (2 persons). Extra Adult: ₹800, Kids: ₹500.
-- **31 December 2026 (NYE Premium)**: ₹12,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
+- **31 December 2026 (NYE Premium)**: ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
 - **1 January 2027**: ₹5,950 (2 persons). Extra Adult: ₹800, Kids: ₹500.
 
 Instagram: https://www.instagram.com/heavenly_villa01?igsh=dXJmc3B5NHNoeXBt&utm_source=qr

@@ -48,7 +48,8 @@ Amara Farms uses pure per-person nightly rates (identical for Couple and Family 
 
 - **Weekdays (Mon, Tue, Wed, Thu):** **₹1,200 per adult per night**
 - **Weekends (Fri, Sat, Sun):** **₹1,800 per adult per night**
-- **Kids (Ages 5–12 yrs):** **₹800 per child per night** (same flat rate on both Weekdays & Weekends)
+- **31 December 2026 (NYE Override):** **₹2,500 per adult per night** *(Min 4p base = `₹10,000` + 5% GST = `₹10,500`)*
+- **Kids (Ages 5–12 yrs):** **₹800 per child per night** (same flat rate across Weekdays, Weekends & NYE)
 - **Children below 5 years:** Complimentary
 
 ### Minimum Billing Base & Slot-Filling Examples (Family Room)

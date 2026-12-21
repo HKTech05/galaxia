@@ -32,9 +32,9 @@
 - **8-13 November 2026**: ₹13,000 for 4 Persons (with meals)
 - **14 November 2026**: ₹14,000 for 4 Persons (with meals)
 
-## Christmas & New Year Pricing (Excl. 5% GST)
+## Bamboosa — Christmas & New Year Pricing (Excl. 5% GST)
 - **25 December 2026**: ₹12,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
-- **31 December 2026 (NYE Premium)**: ₹30,000 for 4 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
+- **31 December 2026 (NYE Premium)**: ₹26,000 for up to 4 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: ₹12,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 - **Direct Clickable Food Menu Link**: https://galaxiaresorts.com/menus/ambrose-amstel-menu.jpeg
