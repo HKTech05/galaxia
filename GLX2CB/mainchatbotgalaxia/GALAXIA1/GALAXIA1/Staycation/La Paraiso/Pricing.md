@@ -43,6 +43,7 @@ Booking is non refundable / non transferable.
 - **25 December 2026**: ₹8,500 (Up to 4 persons). Extra Adult: ₹1,200, Kids: ₹800.
 - **31 December 2026 (NYE Premium)**: ₹17,000 (Up to 4 persons). Extra Adult: ₹4,000, Kids: ₹2,000.
 - **1 January 2027**: ₹8,500 (Up to 4 persons). Extra Adult: ₹1,200, Kids: ₹800.
+- **2 January 2027 (Sat)**: ₹8,500 (Up to 4 persons, food not included). Extra Adult: ₹1,200, Kids: ₹800.
 
 Instagram: https://instagram.com/la_paraiso001
 

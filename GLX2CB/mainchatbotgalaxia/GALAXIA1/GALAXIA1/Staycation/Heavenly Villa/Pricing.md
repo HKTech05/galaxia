@@ -34,6 +34,7 @@ Once the booking is done, it's non-refundable and non-transferable in any condit
 - **25 December 2026**: ₹5,950 (2 persons). Extra Adult: ₹800, Kids: ₹500.
 - **31 December 2026 (NYE Premium)**: ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
 - **1 January 2027**: ₹5,950 (2 persons). Extra Adult: ₹800, Kids: ₹500.
+- **2 January 2027 (Sat)**: ₹5,950 (2 persons, food not included). Extra Adult: ₹800, Kids: ₹500.
 
 Instagram: https://www.instagram.com/heavenly_villa01?igsh=dXJmc3B5NHNoeXBt&utm_source=qr
 Google Maps: https://maps.app.goo.gl/Ja5bygsXrSRDrcNDA?g_st=ipc

@@ -1,6 +1,6 @@
 const { pool } = require("../db");
 
-const STATIC_PRIME_MONTH_DAYS = new Set(["08-14", "08-15", "10-02", "10-03", "12-25", "12-31", "01-01"]);
+const STATIC_PRIME_MONTH_DAYS = new Set(["08-14", "08-15", "10-02", "10-03", "12-25", "12-31", "01-01", "01-02"]);
 const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 class DynamicDataService {

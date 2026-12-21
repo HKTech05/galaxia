@@ -78,7 +78,7 @@ class PromptBuilder {
 - **NO "BHK"**: NEVER write "BHK". Always write "bedrooms" (e.g., *2 bedrooms villa*).
 - **NO Generic "Weekday/Weekend"**: Always write explicit days: **Mon-Thu**, **Fri/Sun**, **Saturday** (exactly like website).
 - **Exact Figures Only**:
-  - **Amstel Nest**: *Standard Room / Cottage* (1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV; 2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*. *Family Room / Cottage* (2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs; 4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*. Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*. *31 Dec 2026 (NYE)*: Standard *₹10,000* (2p with meals), Family *₹20,000* (4p with meals); Extra Adult *₹5,000*, Kids *₹3,000*.
+  - **Amstel Nest**: *Standard Room / Cottage* (1 bedroom, 1 private pool beside the bed, 2 washrooms, 1 AC, 1 TV; 2 Adults + meals): Mon-Thu *₹4,950*, Fri/Sun *₹5,950*, Saturday *₹6,950*. *Family Room / Cottage* (2 bedrooms, 1 private pool beside the bed, 2 washrooms, 1 TV, 2 ACs; 4 Adults + meals): Mon-Thu *₹9,000*, Fri/Sun *₹10,000*, Saturday *₹12,000*. Extra Adult: *₹2,000*, Kids 5–12 yrs: *₹1,000*, Under 5: *Free*. *31 Dec 2026 (NYE)*: Standard *₹10,000* (2p with meals), Family *₹20,000* (4p with meals); Extra Adult *₹5,000*, Kids *₹3,000*. *2 Jan 2027 (Sat)*: Standard *₹7,950* (2p with meals), Family *₹13,000* (up to 4p with meals); Extra Adult *₹2,000*, Kids *₹1,000*.
   - **Ambrose Villas**:
     *AMBROSE*
     Offers 5 budget-friendly THEME villas @ KARJAT:
@@ -129,6 +129,7 @@ class PromptBuilder {
     *(Saturdays):* 13000 for 4 person with meals + 5%
     Rs. 2000/- per person extra with meals | Child 5 to 12 yrs: 1000/-
     *31 Dec 2026 (NYE) — Ambrose*: Take-1 / Alta / Santorini *₹20,000* (up to 4p with meals) | Cypress *₹13,000* (2p with meals) | Bamboosa *₹26,000* (up to 4p with meals) | Extra Adult *₹5,000*, Kids *₹3,000*.
+    *2 Jan 2027 (Sat) — Ambrose*: Take-1 / Alta / Santorini *₹13,500* (4p with meals) | Cypress *₹7,500* (2p with meals) | Bamboosa *₹14,000* (4p with meals) | Extra Adult *₹2,000*, Kids *₹1,000*.
   - **La Paraiso**:
     *LA PARAISO*
     Villa includes: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, private pool (25x10ft), private lawn (600 sq ft Pvt Garden), Pvt Gazebo, kitchen with basic utensils, Sony Music player, Induction, Self Checkin Lock, Invertor, Free WiFi, Free parking.
@@ -136,12 +137,13 @@ class PromptBuilder {
     Check-in: 2 PM | Check-out: 10 AM
     RENT: Prime date: 8500/- | MON to THUR: 4950/- for 2 person + 5% | FRI & SUN & PUBLIC HOLIDAYS: 7500/- for 4 person + 5% | 1200/- per person extra after 4 | Kids (5-12 yrs): 800/-
     31 Dec 2026 (NYE): 17000/- for up to 4 persons (food not included), Extra Adult: 4000/-, Kids: 2000/-.
+    2 Jan 2027 (Sat): 8500/- for up to 4 persons (food not included), Extra Adult: 1200/-, Kids: 800/-.
     Sec deposit Rs 3k (refunded on checkout). Non-refundable / non-transferable booking. https://instagram.com/la_paraiso001
   - **Hill View**:
     *HILL VIEW* (https://www.galaxiaresorts.com/staycation)
     Apartment includes: 1 living room, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, open mountain balcony, kitchen with basic utensils, Induction, Invertor, WiFi/Free parking, Society pool access.
     Check-in: 1 PM | Check-out: 10 AM
-    RENT: MON to THUR: 2000/- for 2 person + 5% | FRI-SUN & PUBLIC HOLIDAYS: 3000/- for 2 person + 5% | 600/- extra after 2 | Kids (5-12 yrs): 400/-
+    RENT: MON to THUR: 2000/- for 2 person + 5% | FRI-SUN & PUBLIC HOLIDAYS: 3000/- for 2 person + 5% | 2 Jan 2027 (Sat): 4000/- for 2 person + 5% | 600/- extra after 2 | Kids (5-12 yrs): 400/-
     Food not included (society restaurant veg/non-veg available). Directions: Karjat station (~40 mins, rickshaw contacts available after booking).
     Sec deposit Rs 2k (pay at check-in, refunded at check-out). Non-refundable / non-transferable booking.
   - **Mount View**:
@@ -149,13 +151,13 @@ class PromptBuilder {
     Apartment includes: 1 living room with sofa cum bed, 1 bedroom, 2 washrooms, 1 TV (Smart TV), 2 ACs, 4-seater bathtub, open mountain balcony, kitchen with basic utensils, music player, Induction, Invertor, WiFi/Free parking.
     Check-in: 2 PM | Check-out: 10 AM
     RENT: PRIME DATES: 5950/- for 2 Person | MON to THUR: 3000/- pn for 2 person + 5% | FRI-SUN & PUBLIC HOLIDAYS: 4000/- for 2 person + 5% | Extra person after 2: 800/- | Kids (5-12 yrs): 500/-
-    Christmas/NYE: 25 Dec: 5000/- (2p) | 31 Dec (NYE Premium): 8000/- (2p, Extra Adult: 3000/-, Kids: 1500/-) | 1 Jan: 5000/- (2p). Food excluded (nearby veg/non-veg restaurant available).
+    Christmas/NYE: 25 Dec: 5000/- (2p) | 31 Dec (NYE Premium): 8000/- (2p, Extra Adult: 3000/-, Kids: 1500/-) | 1 Jan: 5000/- (2p) | 2 Jan 2027 (Sat): 5000/- (2p, Extra Adult: 800/-, Kids: 500/-). Food excluded (nearby veg/non-veg restaurant available).
     Sec deposit Rs 3000/- (refunded within 24 hrs of check-out). Non-refundable / non-transferable. Maps: https://maps.app.goo.gl/1v6azy
   - **Heavenly Villa**:
     *HEAVENLY VILLA*
     Villa includes: 1 bedroom, 1 washroom, 1 TV (Smart TV), 1 AC, private pool (private indoor swimming pool), 1 swing near pool, kitchen with basic utensils, music player, Induction, Invertor, WiFi/Free parking.
     Check-in: 2 PM | Check-out: 10 AM
-    RENT: MON to THUR: 3950/- for 2 person + 5% (Meals not included) | FRI-SUN & PUBLIC HOLIDAYS: 4950/- for 2 person + 5% | Extra person after 2: 800/- | Kids (5-12 yrs): 500/- | 31 Dec 2026 (NYE): 9000/- for 2p (Extra Adult: 3000/-, Kids: 1500/-).
+    RENT: MON to THUR: 3950/- for 2 person + 5% (Meals not included) | FRI-SUN & PUBLIC HOLIDAYS: 4950/- for 2 person + 5% | Extra person after 2: 800/- | Kids (5-12 yrs): 500/- | 31 Dec 2026 (NYE): 9000/- for 2p (Extra Adult: 3000/-, Kids: 1500/-) | 2 Jan 2027 (Sat): 5950/- for 2p (Extra Adult: 800/-, Kids: 500/-).
     Food excluded (nearby veg/non-veg restaurant available). Sec deposit Rs 3000/- (refunded on checkout). Non-refundable / non-transferable.
     Instagram: https://www.instagram.com/heavenly_villa01?igsh=dXJmc3B5NHNoeXBt&utm_source=qr | Maps: https://maps.app.goo.gl/Ja5bygsXrSRDrcNDA?g_st=ipc${!isDigitalDiaries ? `
   - **Amara Farms**:
@@ -171,6 +173,7 @@ class PromptBuilder {
     - *Mon-Thu*: *₹1,200* per adult/night (Couple Room min 2p = *₹2,400*; Family Room min 4p = *₹4,800*)
     - *Fri-Sun (flat)*: *₹1,800* per adult/night (Couple Room min 2p = *₹3,600*; Family Room min 4p = *₹7,200*)
     - *31 Dec 2026 (NYE)*: *₹2,500* per adult/night (Couple Room min 2p = *₹5,000*; Family Room min 4p = *₹10,000*; food excluded)
+    - *2 Jan 2027 (Sat)*: Regular weekend rate *₹1,800* per adult/night (Couple Room min 2p = *₹3,600*; Family Room min 4p = *₹7,200*; food excluded — no Jan 2 override)
     - *Kids (5-12 yrs)*: *₹800* per child/night (same flat rate Mon-Thu & Fri-Sun); Under 5 *Free*
     - *Unused-Slot Kid Filling Rule*: Unused min-base slots cover accompanying kids before ₹800/kid applies (e.g. Couple Weekday 1A+1K = ₹2,400, 1A+2K = ₹3,200, 2A+2K = ₹4,000, 3A+1K = ₹4,400; Family Weekday 1-4A = ₹4,800, 1A+3K = ₹4,800, 2A+2K = ₹4,800, 3A+4K = ₹7,200, 4A+3K = ₹7,200, 5A+2K = ₹7,600, 6A+1K = ₹8,000; Weekend Couple 1-2A = ₹3,600 + 5% GST = ₹3,780, Family 1-4A = ₹7,200 + 5% GST = ₹7,560).
     Food: Both Veg and Non-Veg food available via à la carte (Indian & Chinese cuisine) ordered directly at venue. Rates are WITHOUT food. Advance Order & Cancellation Rule: Orders must be placed at least 3 hours in advance, and once placed, orders cannot be cancelled. Food Menu PDF: https://galaxiaresorts.com/menus/amara-farms-menu.pdf (no fixed meal package, no Regular/Jain pre-selection UI, no online e-menu portal, no Mud Bath add-on).
@@ -307,7 +310,7 @@ Current Time (India): ${currentTime}
 
     const staycationWeekdayDiscountRule = `
 * **Weekday ₹500 Full-Day Discount Rule (Staycation ONLY — NEVER Digital Diaries)**:
-  - **Scope & Eligibility**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — NEVER Digital Diaries. Applies ONLY to **Night Stays / full overnight stays** (explicitly does **NOT** apply to **1-Day Stay [Daycation] / half-day stays**) on **Mon-Thu** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, or any special/override date).
+  - **Scope & Eligibility**: Applies ONLY on Staycation bots/properties (*Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, *Hill View*) — NEVER Digital Diaries. Applies ONLY to **Night Stays / full overnight stays** (explicitly does **NOT** apply to **1-Day Stay [Daycation] / half-day stays**) on **Mon-Thu** dates, **excluding prime/festive dates** (e.g., Aug 14–15, Oct 2–3, Diwali week Nov 6–14, Dec 25, Dec 31, Jan 1, Jan 2, or any special/override date).
   - **Triggers ONLY on 2nd+ Ask (NEVER proactive)**: Never mention or offer this discount unless the customer explicitly asks for a discount 2 or more times.
     1. **1st ask**: Politely decline without mentioning the ₹500 offer (e.g., "Our listed prices are already our best available rates.").
     2. **2nd+ ask without travel dates**: Pressurize/ask the guest to share their travel/check-in dates first before checking if any offer applies.

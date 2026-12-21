@@ -188,6 +188,7 @@ Amstel Nest features 13 Standard Cottages and 1 Family Cottage with private indo
 ### Christmas & New Year Pricing (Excl. 5% GST)
 - **25 Dec / 1 Jan:** Standard ₹6,950 (2p) | Family ₹11,000 (4p). Extra Adult ₹2,000, Kids ₹1,000.
 - **31 Dec (NYE):** Standard ₹10,000 (2p with meals) | Family ₹20,000 (4p with meals). Extra Adult ₹5,000, Kids ₹3,000.
+- **2 Jan 2027 (Sat):** Standard ₹7,950 (2p with meals) | Family ₹13,000 (up to 4p with meals). Extra Adult ₹2,000, Kids ₹1,000.
 
 ### Extra Charges
 - **Extra Person:** ₹2,000 (Meals included)
@@ -265,6 +266,7 @@ Hill View is a budget-friendly Mountain View Apartment.
 - **Mon–Thu:** ₹2,000 (or ₹2,500) for 2 persons
 - **Fri–Sun & Public Holidays:** ₹3,000 (or ₹3,950) for 2 persons
 - **Prime Dates:** ₹3,000 (or ₹4,450)
+- **2 Jan 2027 (Sat):** ₹4,000 (2 persons, food not included). Extra Adult: ₹600, Kids: ₹400.
 - **Extra Adult:** ₹600 (or ₹800) per person
 - **Child (5-12 yrs):** ₹400 per child
 
@@ -324,9 +326,9 @@ Mount View is a mountain apartment featuring a private 4-seater bathtub in the b
 - **Prime Dates:** ₹4,000 (or ₹5,950)
 - **Special Dates (30 Dec):** ₹5,450
 - **Special Dates (31 Dec NYE):** ₹8,000 (2p; Extra Adult: ₹3,000, Kids: ₹1,500)
+- **2 Jan 2027 (Sat):** ₹5,000 (2p, food not included; Extra Adult: ₹800, Kids: ₹500)
 - **Extra Adult:** ₹800 per person (₹3,000 on 31 Dec)
-- **Child (5-12 yrs):** ₹500 per child
-- **31 Dec (NYE):** ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
+- **Child (5-12 yrs):** ₹500 per child (₹1,500 on 31 Dec)
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets **₹600/pet**.
@@ -385,6 +387,7 @@ Heavenly Villa is a private indoor swimming pool villa.
 - **Extra Adult:** ₹800 per person
 - **Child (5-12 yrs):** ₹500 per child
 - **31 Dec (NYE):** ₹9,000 (2 persons). Extra Adult: ₹3,000, Kids: ₹1,500.
+- **2 Jan 2027 (Sat):** ₹5,950 (2 persons, food not included). Extra Adult: ₹800, Kids: ₹500.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹3,000**; Pets strictly **NOT allowed** online.
@@ -442,6 +445,7 @@ La Paraiso is a premium private pool villa.
 - **Fri & Sun & Public Holidays:** ₹7,500 (up to 4 persons)
 - **Saturday / Prime Dates:** ₹8,500 (up to 4 persons)
 - **31 Dec (NYE):** ₹17,000 (up to 4 persons). Extra Adult: ₹4,000, Kids: ₹2,000.
+- **2 Jan 2027 (Sat):** ₹8,500 (up to 4 persons, food not included). Extra Adult: ₹1,200, Kids: ₹800.
 - **Extra Person:** ₹1,200 per person
 - **Child (5-12 yrs):** ₹800 per child
 
@@ -517,6 +521,8 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 - **Prime Dates:** ₹8,500 (standard theme) or ₹12,000
 - **31 Dec (NYE) — Take-1 / Alta / Santorini:** ₹20,000 (up to 4 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
 - **31 Dec (NYE) — Cypress:** ₹13,000 (2 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
+- **2 Jan 2027 (Sat) — Take-1 / Alta / Santorini:** ₹13,500 (4 persons with meals) | Extra Adult: ₹2,000, Kids: ₹1,000
+- **2 Jan 2027 (Sat) — Cypress:** ₹7,500 (2 persons with meals) | Extra Adult: ₹2,000, Kids: ₹1,000
 - **Extra Person:** ₹2,000
 - **Child (5-12 yrs):** ₹1,000
 
@@ -525,6 +531,7 @@ Meals (Breakfast, Lunch, Dinner - Veg Only) are included in all Ambrose bookings
 - **Fri & Sun:** ₹11,500 (4 persons with meals)
 - **Saturday:** ₹13,000 (4 persons with meals)
 - **31 Dec (NYE):** ₹26,000 (up to 4 persons with meals) | Extra Adult: ₹5,000, Kids: ₹3,000
+- **2 Jan 2027 (Sat):** ₹14,000 (4 persons with meals) | Extra Adult: ₹2,000, Kids: ₹1,000
 - **Extra Person:** ₹2,000
 - **Child (5-12 yrs):** ₹1,000
 
@@ -665,6 +672,7 @@ Pure per-person rate identical across [[Couple Room]] and [[Family Room]]; no se
 - **Weekdays (Mon, Tue, Wed, Thu):** ₹1,200 per adult per night
 - **Weekends (Fri, Sat, Sun):** ₹1,800 per adult per night
 - **31 Dec (NYE):** ₹2,500 per adult per night (Couple Room min 2p = ₹5,000; Family Room min 4p = ₹10,000; without food)
+- **2 Jan 2027 (Sat):** Regular weekend rate ₹1,800 per adult per night (Couple Room min 2p = ₹3,600; Family Room min 4p = ₹7,200; without food — no Jan 2 override)
 - **Kids (Ages 5–12 yrs):** ₹800 per child per night (same flat rate across Weekdays, Weekends & NYE; unused min-base slots cover kids first)
 - **Children below 5 years:** Complimentary
 - **Minimum Billing & Slot-Filling Logic:**

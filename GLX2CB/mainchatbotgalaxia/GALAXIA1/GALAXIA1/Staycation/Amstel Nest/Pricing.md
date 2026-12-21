@@ -18,6 +18,7 @@ Amstel Nest features 14 Standard Cottages and 1 Family Cottage with private indo
 - **25 December 2026**: Standard Cottage: ₹6,950 (2p with meals) | Family Cottage: ₹11,000 (4p with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 - **31 December 2026 (NYE Premium)**: Standard Cottage: ₹10,000 (2p with meals) | Family Cottage: ₹20,000 (4p with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: Standard Cottage: ₹6,950 (2p with meals) | Family Cottage: ₹11,000 (4p with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
+- **2 January 2027 (Sat)**: Standard Cottage: ₹7,950 (2p with meals) | Family Cottage: ₹13,000 (up to 4p with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**). Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Pets strictly **NOT allowed** online; Security Deposit **₹2,000**.

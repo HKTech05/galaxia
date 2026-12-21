@@ -55,10 +55,11 @@ Security deposit Rs 2k not included in stay prices, pay during check-in, refunde
 - **13 November 2026**: ₹4,000 (2 persons)
 - **14 November 2026**: ₹4,000 (2 persons)
 
-## Christmas & New Year Pricing (Excl. 5% GST)
+## Hill View — Christmas & New Year Pricing (Excl. 5% GST)
 - **25 December 2026**: ₹4,000 (2 persons). Extra Adult: ₹600, Kids: ₹400.
 - **31 December 2026**: Regular Thursday rate (₹2,000 for 2 persons). No special override.
 - **1 January 2027**: ₹4,000 (2 persons). Extra Adult: ₹600, Kids: ₹400.
+- **2 January 2027 (Sat)**: ₹4,000 (2 persons, food not included). Extra Adult: ₹600, Kids: ₹400.
 
 ## 1-Day Stay (11:00 AM – 8:00 PM) (Excl. 5% GST)
 - **Eligibility & Meals:** Same-day stay (**11:00 AM check-in to 8:00 PM check-out**), **Without Food only**. Strictly **NO Saturdays** and **NO Prime / Price-Overridden Dates**. Security Deposit **₹2,000**; Pets **₹600/pet**.

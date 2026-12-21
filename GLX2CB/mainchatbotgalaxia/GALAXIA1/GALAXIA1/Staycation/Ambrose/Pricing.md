@@ -55,16 +55,19 @@ Instagram Highlights: https://instagram.com/ambrose_villas?igshid=YmMyMTA2M2Y=
 - **25 December 2026**: ₹11,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 - **31 December 2026 (NYE Premium)**: ₹20,000 for up to 4 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: ₹11,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
+- **2 January 2027 (Sat)**: ₹13,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 **Cypress:**
 - **25 December 2026**: ₹7,500 for 2 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 - **31 December 2026 (NYE Premium)**: ₹13,000 for 2 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: ₹7,500 for 2 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
+- **2 January 2027 (Sat)**: ₹7,500 for 2 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 **Bamboosa:**
 - **25 December 2026**: ₹12,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 - **31 December 2026 (NYE Premium)**: ₹26,000 for up to 4 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: ₹12,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
+- **2 January 2027 (Sat)**: ₹14,000 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 ---
 

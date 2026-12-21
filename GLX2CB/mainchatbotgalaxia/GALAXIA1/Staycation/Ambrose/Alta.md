@@ -35,6 +35,7 @@
 - **25 December 2026**: ₹11,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 - **31 December 2026 (NYE Premium)**: ₹20,000 for up to 4 Persons (with meals). Extra Adult: ₹5,000, Kids: ₹3,000.
 - **1 January 2027**: ₹11,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
+- **2 January 2027 (Sat)**: ₹13,500 for 4 Persons (with meals). Extra Adult: ₹2,000, Kids: ₹1,000.
 
 - **Direct Clickable Food Menu Link**: https://galaxiaresorts.com/menus/ambrose-amstel-menu.jpeg
 - **Booking Link**: https://www.galaxiaresorts.com/staycation/ambrose/alta

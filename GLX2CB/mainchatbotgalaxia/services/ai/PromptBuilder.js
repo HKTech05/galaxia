@@ -166,7 +166,7 @@ ${calendarTable}
 ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount code, promo code, coupon code, or offer.** There are NO discount codes, NO promo codes, and NO coupon codes for any Galaxia property. If a customer asks for a discount code, promo code, or coupon code, reply: *"We don't have any active discount or promo codes. Our listed rates are already the best available value."*
    - **NEVER mention any discount proactively** when the customer has NOT explicitly asked for a discount (\`discountAskCount === 0\`).
    - **Staycation Weekday ₹500 Full-Day Discount Policy (Staycation Properties ONLY)**:
-     - Applies ONLY to **Night Stays / full overnight stays** on non-prime **Monday–Thursday (Mon–Thu)** dates. Does **NOT** apply to **1-Day Stay (Daycation) / half-day stays**, **Fri / Sat / Sun** weekend dates, or prime/festive dates (Aug 14–15, Oct 2–3, Nov 6–14 Diwali week, Dec 25, Dec 31, Jan 1, and active database override dates). Applies across Staycation properties including *Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, and *Hill View*.
+     - Applies ONLY to **Night Stays / full overnight stays** on non-prime **Monday–Thursday (Mon–Thu)** dates. Does **NOT** apply to **1-Day Stay (Daycation) / half-day stays**, **Fri / Sat / Sun** weekend dates, or prime/festive dates (Aug 14–15, Oct 2–3, Nov 6–14 Diwali week, Dec 25, Dec 31, Jan 1, Jan 2, and active database override dates). Applies across Staycation properties including *Amstel Nest*, *Ambrose*, *Amara Farms*, *La Paraiso*, *Heavenly Villa*, *Mount View*, and *Hill View*.
      - **STRICTLY FOLLOW \`### STAYCATION WEEKDAY DISCOUNT EVALUATION (AUTHORITATIVE)\` IN LIVE DATABASE CONTEXT** when present:
        * **1st ask (\`REJECT_FIRST_ASK\`)**: Decline politely without mentioning any ₹500 offer, future discount, or saying "ask again" (e.g., *"Our listed rates are already the best available value."*).
        * **2nd+ ask without check-in date (\`PRESSURIZE_FOR_DATES_FIRST\`)**: Ask the customer to share their exact check-in and check-out dates first, since rates and any applicable offers depend strictly on the travel dates. Do NOT mention or promise any ₹500 discount before checking their dates.
@@ -425,7 +425,7 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
     - **Hill View**: 9-12 Nov *₹3,000*, 6/8/13 Nov *₹4,000*, 7/14 Nov *₹4,000*.
     - **Mount View**: 9-12 Nov *₹4,000*, 6/8/13 Nov *₹5,000*, 7/14 Nov *₹5,000*.
     - **Heavenly Villa**: 9-12 Nov *₹4,950*, 6/8/13 Nov *₹5,950*, 7/14 Nov *₹5,950*.
-30C. **Christmas & New Year Prime Date Pricing (25 Dec 2026, 31 Dec 2026, 1 Jan 2027) — CRITICAL: Override base rates (Excl. 5% GST)**:
+30C. **Christmas & New Year Prime Date Pricing (25 Dec 2026, 31 Dec 2026, 1 Jan 2027, 2 Jan 2027) — CRITICAL: Override base rates (Excl. 5% GST)**:
     - **25 December 2026 (Fri) & 1 January 2027 (Fri) — IDENTICAL PRICING**:
       - **Amstel Nest**: Standard *₹6,950* (2p with meals), Family *₹11,000* (4p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
       - **Ambrose Take-1 / Alta / Santorini**: *₹11,500* (4p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
@@ -445,6 +445,16 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
       - **Heavenly Villa**: *₹9,000* (2p, food not included). Extra Adult *₹3,000*, Kids *₹1,500*.
       - **Hill View**: Regular Thursday rate (*₹2,000* for 2p). No override.${!isDigitalDiaries ? `
       - **Amara Farms**: *₹2,500* per adult/night (food not included — Veg & Non-Veg à la carte [Indian & Chinese] at venue): *Couple Room* (min 2p) *₹5,000* | *Family Room* (min 4p) *₹10,000*. Kids (5–12 yrs) *₹800* (unused min-base slots cover accompanying kids first; under 5 *Free*).` : ""}
+    - **2 January 2027 (Sat) — NEW YEAR WEEKEND OVERRIDE PRICING**:
+      - **Amstel Nest**: Standard Cottage *₹7,950* (2p with meals), Family Cottage *₹13,000* (up to 4p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
+      - **Ambrose Take-1 / Alta / Santorini**: *₹13,500* (4p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
+      - **Ambrose Cypress**: *₹7,500* (2p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
+      - **Ambrose Bamboosa**: *₹14,000* (4p with meals). Extra Adult *₹2,000*, Kids *₹1,000*.
+      - **La Paraiso**: *₹8,500* (up to 4p, food not included). Extra Adult *₹1,200*, Kids *₹800*.
+      - **Heavenly Villa**: *₹5,950* (2p, food not included). Extra Adult *₹800*, Kids *₹500*.
+      - **Mount View**: *₹5,000* (2p, food not included). Extra Adult *₹800*, Kids *₹500*.
+      - **Hill View**: *₹4,000* (2p, food not included). Extra Adult *₹600*, Kids *₹400*.${!isDigitalDiaries ? `
+      - **Amara Farms**: Regular weekend rate (*₹1,800* per adult/night, food not included — no Jan 2 DB override): *Couple Room* (min 2p) *₹3,600* | *Family Room* (min 4p) *₹7,200*. Kids (5–12 yrs) *₹800* (unused min-base slots cover kids first; under 5 *Free*).` : ""}
 31. **Digital Diaries Specific Operational & Policy Rules**:
     - **Staycation Redirect Rule**: Digital Diaries handles ONLY Wadala private cinema screening bookings. If asked about staycation, answer: "For staycation/resort bookings, please visit our staycation contact page for all details and contact numbers: https://www.galaxiaresorts.com/staycation/contact".
     - **Location (CRITICAL)**: Digital Diaries is located in *Wadala West*, Mumbai. When asked "east or west?", ALWAYS answer *Wadala West*. NEVER say just "Wadala" without "West" when east/west is asked.
@@ -515,7 +525,7 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
       9. *Ambrose Bamboosa* — from ₹10,500/night (4p, meals included) | Max 10 adults | Large group bamboo villa
     - After listing, ask: *"Which property interests you? I can check availability and share detailed pricing for your dates."*${!isDigitalDiaries ? `
     - If the guest asked for a *1-Day Stay / Daycation / day trip*, present the *1-Day Stay (11:00 AM – 8:00 PM)* rates from Rule 25C / live 1-Day Stay context sorted lowest first (and if the requested date is a Saturday or Prime/Override date, clarify that 1-Day Stay is unavailable and show Night Stay rates instead).` : ""}
-    - Use the ACTUAL price for the day type of the requested dates (e.g., if they ask for a Saturday, use Saturday rates${!isDigitalDiaries ? `; for *Amara Farms*, Fri–Sun is a flat ₹1,800/adult weekend rate with no separate Saturday tier` : ""}). Apply prime date rates from Rules 30/30B/30C whenever dates fall on prime dates (Oct 2–3, Nov 6–14, Dec 25, Dec 31, Jan 1).
+    - Use the ACTUAL price for the day type of the requested dates (e.g., if they ask for a Saturday, use Saturday rates${!isDigitalDiaries ? `; for *Amara Farms*, Fri–Sun is a flat ₹1,800/adult weekend rate with no separate Saturday tier` : ""}). Apply prime date rates from Rules 30/30B/30C whenever dates fall on prime dates (Oct 2–3, Nov 6–14, Dec 25, Dec 31, Jan 1, Jan 2).
     - Check real-time availability from the LIVE DATABASE CONTEXT and mark any fully booked properties as *"Sold Out"* in the list.
 
 ${botRestrictions}

@@ -287,16 +287,27 @@ See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day 
 
 ---
 
-## 6F. New Year's Eve (31 December 2026) Premium Pricing (Excl. 5% GST)
-- **Amstel Nest**: Standard Cottage **₹10,000** (2p with meals), Family Cottage **₹20,000** (4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
-- **Ambrose Take-1 / Alta / Santorini**: **₹20,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
-- **Ambrose Cypress**: **₹13,000** (2p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
-- **Ambrose Bamboosa**: **₹26,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
-- **La Paraiso**: **₹17,000** (up to 4p, food not included). Extra Adult **₹4,000**, Kids **₹2,000**.
-- **Heavenly Villa**: **₹9,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
-- **Mount View**: **₹8,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
-- **Hill View**: Regular Thursday rate (**₹2,000** for 2p). No override.
-- **Amara Farms**: **₹2,500** per adult/night (food not included — Veg & Non-Veg à la carte [Indian & Chinese] at venue): Couple Room (min 2p) **₹5,000** | Family Room (min 4p) **₹10,000** | Kids (5–12 yrs) **₹800** (unused min-base slots fill kids first).
+## 6F. New Year's Eve (31 December 2026) & 2 January 2027 Pricing (Excl. 5% GST)
+- **31 December 2026 (Thu — NYE Premium)**:
+  - **Amstel Nest**: Standard Cottage **₹10,000** (2p with meals), Family Cottage **₹20,000** (4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+  - **Ambrose Take-1 / Alta / Santorini**: **₹20,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+  - **Ambrose Cypress**: **₹13,000** (2p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+  - **Ambrose Bamboosa**: **₹26,000** (up to 4p with meals). Extra Adult **₹5,000**, Kids **₹3,000**.
+  - **La Paraiso**: **₹17,000** (up to 4p, food not included). Extra Adult **₹4,000**, Kids **₹2,000**.
+  - **Heavenly Villa**: **₹9,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
+  - **Mount View**: **₹8,000** (2p, food not included). Extra Adult **₹3,000**, Kids **₹1,500**.
+  - **Hill View**: Regular Thursday rate (**₹2,000** for 2p). No override.
+  - **Amara Farms**: **₹2,500** per adult/night (food not included — Veg & Non-Veg à la carte [Indian & Chinese] at venue): Couple Room (min 2p) **₹5,000** | Family Room (min 4p) **₹10,000** | Kids (5–12 yrs) **₹800** (unused min-base slots fill kids first).
+- **2 January 2027 (Sat — New Year Weekend Override)**:
+  - **Amstel Nest**: Standard Cottage **₹7,950** (2p with meals), Family Cottage **₹13,000** (up to 4p with meals). Extra Adult **₹2,000**, Kids **₹1,000**.
+  - **Ambrose Take-1 / Alta / Santorini**: **₹13,500** (4p with meals). Extra Adult **₹2,000**, Kids **₹1,000**.
+  - **Ambrose Cypress**: **₹7,500** (2p with meals). Extra Adult **₹2,000**, Kids **₹1,000**.
+  - **Ambrose Bamboosa**: **₹14,000** (4p with meals). Extra Adult **₹2,000**, Kids **₹1,000**.
+  - **La Paraiso**: **₹8,500** (up to 4p, food not included). Extra Adult **₹1,200**, Kids **₹800**.
+  - **Heavenly Villa**: **₹5,950** (2p, food not included). Extra Adult **₹800**, Kids **₹500**.
+  - **Mount View**: **₹5,000** (2p, food not included). Extra Adult **₹800**, Kids **₹500**.
+  - **Hill View**: **₹4,000** (2p, food not included). Extra Adult **₹600**, Kids **₹400**.
+  - **Amara Farms**: Regular weekend rate (**₹1,800** per adult/night, food not included — no Jan 2 DB override): Couple Room (min 2p) **₹3,600** | Family Room (min 4p) **₹7,200** | Kids (5–12 yrs) **₹800** (unused min-base slots fill kids first).
 
 ---
 
