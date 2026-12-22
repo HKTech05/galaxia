@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, ClipboardList, Clock, Sparkles, Coffee, RefreshCw, AlertCircle } from "lucide-react";
 import { api, getToken } from "../../lib/api";
-import { InventoryScope, MenuItem, getVillasForScope, getPropertyQuery } from "../../lib/hospitality";
+import { InventoryScope, MenuItem, getVillasForScope, getPropertyQuery, inferScopeFromVilla } from "../../lib/hospitality";
 
 const DEFAULT_MENU_ITEMS: MenuItem[] = [
     // Normal Items
@@ -47,7 +47,7 @@ export function EMenuContent({
     overrideVilla,
     disableTimers,
     isOwnerMode,
-    propertyScope = "ambrose",
+    propertyScope: explicitScope,
 }: {
     overrideVilla?: string;
     disableTimers?: boolean;
@@ -55,11 +55,16 @@ export function EMenuContent({
     propertyScope?: InventoryScope;
 }) {
     const searchParams = useSearchParams();
+    const rawVillaInput = overrideVilla || searchParams.get("villa") || "";
+    const paramProp = (searchParams.get("property") || "").toLowerCase();
+    const propertyScope: InventoryScope =
+        explicitScope ??
+        (paramProp === "amara" || paramProp === "amara-farms" || inferScopeFromVilla(rawVillaInput) === "amara"
+            ? "amara"
+            : "ambrose");
     const villasList = useMemo(() => getVillasForScope(propertyScope), [propertyScope]);
     const propertyQuery = getPropertyQuery(propertyScope);
-    
-    // Resolve initial villa from query param or overrideVilla prop
-    const rawVillaInput = overrideVilla || searchParams.get("villa") || "";
+    const skipCheckinGuard = !!isOwnerMode || propertyScope === "amara";
     
     // Match the villa using useMemo
     const match = useMemo(() => {
@@ -102,10 +107,13 @@ export function EMenuContent({
 
     // Active checked-in villas state
     const [activeVillas, setActiveVillas] = useState<string[]>([]);
-    const [loadingActiveVillas, setLoadingActiveVillas] = useState(!isOwnerMode);
+    const [loadingActiveVillas, setLoadingActiveVillas] = useState(!skipCheckinGuard);
 
     const fetchActiveVillas = async () => {
-        if (isOwnerMode) return;
+        if (skipCheckinGuard) {
+            setLoadingActiveVillas(false);
+            return;
+        }
         setLoadingActiveVillas(true);
         try {
             const res = await fetch(`/api/hospitality/active-villas${propertyQuery}`);
@@ -124,16 +132,16 @@ export function EMenuContent({
 
     useEffect(() => {
         fetchActiveVillas();
-    }, [isOwnerMode, propertyQuery]);
+    }, [skipCheckinGuard, propertyQuery]);
 
     const normalizeVilla = (str: string) => (str || "").toLowerCase().replace(/[\s-_]/g, "");
 
     const isVillaCheckedIn = useMemo(() => {
-        if (isOwnerMode) return true;
+        if (skipCheckinGuard) return true;
         if (!selectedVilla) return false;
         const normSelected = normalizeVilla(selectedVilla);
         return activeVillas.some(v => normalizeVilla(v) === normSelected);
-    }, [selectedVilla, activeVillas, isOwnerMode]);
+    }, [selectedVilla, activeVillas, skipCheckinGuard]);
 
     // Quantity selections: { itemId: quantity }
     const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -405,7 +413,7 @@ export function EMenuContent({
             return;
         }
 
-        if (!isVillaCheckedIn && !isOwnerMode) {
+        if (!isVillaCheckedIn && !skipCheckinGuard) {
             alert("Complete your check-in in order to view this page and place orders.");
             return;
         }

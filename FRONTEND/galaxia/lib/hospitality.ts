@@ -79,6 +79,14 @@ export function getVillasForScope(scope: InventoryScope = "ambrose"): VillaOptio
     return scope === "amara" ? AMARA_ROOMS : AMBROSE_AMSTEL_VILLAS;
 }
 
+export function inferScopeFromVilla(villa?: string | null): InventoryScope {
+    if (!villa) return "ambrose";
+    const normalized = villa.toLowerCase().replace(/-/g, " ").trim();
+    if (normalized === "amara" || normalized === "amara farms") return "amara";
+    if (AMARA_ROOMS.some((r) => r.value.toLowerCase() === normalized)) return "amara";
+    return "ambrose";
+}
+
 export function getPropertyQuery(scope: InventoryScope = "ambrose"): string {
     return scope === "amara" ? "?property=amara" : "";
 }

@@ -352,13 +352,14 @@ router.post("/requests", async (req, res) => {
         }
 
         // Find active checked-in booking for this villa within the target property scope
+        // (Amara public links are not linked to check-ins yet)
         let activeBooking: any = null;
-        if (!isOwnerMode) {
+        if (!isOwnerMode && scope !== "amara") {
             const activeBookings = await prisma.staycationBooking.findMany({
                 where: {
                     status: "checked_in",
                     property: {
-                        slug: scope === "amara" ? "amara-farms" : { in: ["ambrose", "amstel-nest"] }
+                        slug: { in: ["ambrose", "amstel-nest"] }
                     }
                 },
                 include: {
