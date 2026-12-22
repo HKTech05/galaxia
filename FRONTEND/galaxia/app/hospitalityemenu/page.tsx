@@ -3,17 +3,8 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, ClipboardList, Clock, Sparkles, Coffee, RefreshCw, AlertCircle } from "lucide-react";
-import { api } from "../../lib/api";
-
-interface MenuItem {
-    id: string;
-    name: string;
-    price: number;
-    category: "Normal" | "High Tea" | "Timepass" | "Add-ons";
-    stock?: number;
-    hidden?: boolean;
-    visible?: boolean;
-}
+import { api, getToken } from "../../lib/api";
+import { InventoryScope, MenuItem, getVillasForScope, getPropertyQuery } from "../../lib/hospitality";
 
 const DEFAULT_MENU_ITEMS: MenuItem[] = [
     // Normal Items
@@ -52,33 +43,20 @@ const DEFAULT_MENU_ITEMS: MenuItem[] = [
     { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Add-ons" }
 ];
 
-const VILLAS_LIST = [
-    // Ambrose
-    { name: "Ambrose — TAKE-1", value: "TAKE-1" },
-    { name: "Ambrose — ALTA", value: "ALTA" },
-    { name: "Ambrose — SANTORINI", value: "SANTORINI" },
-    { name: "Ambrose — BAMBOOSA", value: "BAMBOOSA" },
-    { name: "Ambrose — CYPRESS", value: "CYPRESS" },
-    // Amstel Nest
-    { name: "Amstel Nest — Cottage 1", value: "Cottage 1" },
-    { name: "Amstel Nest — Cottage 2", value: "Cottage 2" },
-    { name: "Amstel Nest — Cottage 3", value: "Cottage 3" },
-    { name: "Amstel Nest — Cottage 4", value: "Cottage 4" },
-    { name: "Amstel Nest — Cottage 5", value: "Cottage 5" },
-    { name: "Amstel Nest — Cottage 6", value: "Cottage 6" },
-    { name: "Amstel Nest — Cottage 7", value: "Cottage 7" },
-    { name: "Amstel Nest — Cottage 8", value: "Cottage 8" },
-    { name: "Amstel Nest — Cottage 9", value: "Cottage 9" },
-    { name: "Amstel Nest — Cottage 11", value: "Cottage 11" },
-    { name: "Amstel Nest — Cottage 12", value: "Cottage 12" },
-    { name: "Amstel Nest — Cottage 13", value: "Cottage 13" },
-    { name: "Amstel Nest — Cottage 14", value: "Cottage 14" },
-    { name: "Amstel Nest — Cottage 15", value: "Cottage 15" },
-    { name: "Amstel Nest — Family Cottage", value: "Family Cottage" },
-];
-
-export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { overrideVilla?: string; disableTimers?: boolean; isOwnerMode?: boolean }) {
+export function EMenuContent({
+    overrideVilla,
+    disableTimers,
+    isOwnerMode,
+    propertyScope = "ambrose",
+}: {
+    overrideVilla?: string;
+    disableTimers?: boolean;
+    isOwnerMode?: boolean;
+    propertyScope?: InventoryScope;
+}) {
     const searchParams = useSearchParams();
+    const villasList = useMemo(() => getVillasForScope(propertyScope), [propertyScope]);
+    const propertyQuery = getPropertyQuery(propertyScope);
     
     // Resolve initial villa from query param or overrideVilla prop
     const rawVillaInput = overrideVilla || searchParams.get("villa") || "";
@@ -87,31 +65,40 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
     const match = useMemo(() => {
         if (!rawVillaInput) return null;
         const slug = rawVillaInput.toLowerCase().replace(/-/g, " ");
-        return VILLAS_LIST.find(v => {
+        return villasList.find(v => {
             const normalizedVal = v.value.toLowerCase().replace(/-/g, " ");
             return normalizedVal === slug || v.value.toLowerCase() === rawVillaInput.toLowerCase();
         });
-    }, [rawVillaInput]);
+    }, [rawVillaInput, villasList]);
 
     const isLockedVilla = !!match;
     const initialVillaValue = match ? match.value : "";
 
     const [selectedVilla, setSelectedVilla] = useState(initialVillaValue);
     
-    // Dynamic menu state
-    const [menuItems, setMenuItems] = useState<MenuItem[]>(DEFAULT_MENU_ITEMS);
+    // Dynamic menu state (Amara starts blank until items are manually added)
+    const [menuItems, setMenuItems] = useState<MenuItem[]>(
+        propertyScope === "amara" ? [] : DEFAULT_MENU_ITEMS
+    );
+    const [loadingMenu, setLoadingMenu] = useState(propertyScope === "amara");
 
     useEffect(() => {
-        api.get<MenuItem[]>("/hospitality/menu")
+        let cancelled = false;
+        setLoadingMenu(true);
+        api.get<MenuItem[]>(`/hospitality/menu${propertyQuery}`)
             .then(data => {
-                if (Array.isArray(data)) {
+                if (!cancelled && Array.isArray(data)) {
                     setMenuItems(data);
                 }
             })
             .catch(err => {
                 console.error("Error fetching menu:", err);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingMenu(false);
             });
-    }, []);
+        return () => { cancelled = true; };
+    }, [propertyQuery]);
 
     // Active checked-in villas state
     const [activeVillas, setActiveVillas] = useState<string[]>([]);
@@ -121,7 +108,7 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
         if (isOwnerMode) return;
         setLoadingActiveVillas(true);
         try {
-            const res = await fetch("/api/hospitality/active-villas");
+            const res = await fetch(`/api/hospitality/active-villas${propertyQuery}`);
             if (res.ok) {
                 const data = await res.json();
                 if (Array.isArray(data.activeVillas)) {
@@ -137,7 +124,7 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
 
     useEffect(() => {
         fetchActiveVillas();
-    }, [isOwnerMode]);
+    }, [isOwnerMode, propertyQuery]);
 
     const normalizeVilla = (str: string) => (str || "").toLowerCase().replace(/[\s-_]/g, "");
 
@@ -430,6 +417,7 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
             const selectedItems = Object.entries(quantities).map(([itemId, qty]) => {
                 const item = menuItems.find(m => m.id === itemId);
                 return {
+                    id: item?.id || itemId,
                     name: item?.name || "",
                     quantity: qty,
                     price: isOwnerMode ? 0 : (item?.price || 0),
@@ -446,80 +434,34 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
             const timepassPayload = selectedItems.filter(i => i.category === "Timepass");
             const addOnsPayload = selectedItems.filter(i => i.category === "Add-ons");
 
-            // Post Housekeeping Normal request
-            if (housekeepingNormalPayload.length > 0) {
-                const res = await fetch("/api/hospitality/requests", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        villaName: selectedVilla,
-                        itemCategory: "Normal",
-                        items: housekeepingNormalPayload,
-                        isOwnerMode: !!isOwnerMode
-                    })
-                });
-                if (!res.ok) throw new Error("Failed to submit normal housekeeping requests");
-            }
+            const token = getToken();
+            const requestHeaders: Record<string, string> = { "Content-Type": "application/json" };
+            if (token) requestHeaders["Authorization"] = `Bearer ${token}`;
 
-            // Post Chef Normal request (Fresh Lime Water / Soda)
-            if (chefNormalPayload.length > 0) {
+            const postCategoryRequest = async (itemCategory: string, payload: typeof selectedItems, label: string) => {
+                if (payload.length === 0) return;
                 const res = await fetch("/api/hospitality/requests", {
                     method: "POST",
-                    headers: { "Content-Type": "application/json" },
+                    headers: requestHeaders,
                     body: JSON.stringify({
                         villaName: selectedVilla,
-                        itemCategory: "Normal",
-                        items: chefNormalPayload,
-                        isOwnerMode: !!isOwnerMode
+                        itemCategory,
+                        items: payload,
+                        isOwnerMode: !!isOwnerMode,
+                        ...(propertyScope === "amara" ? { property: "amara" } : {})
                     })
                 });
-                if (!res.ok) throw new Error("Failed to submit normal chef requests");
-            }
+                if (!res.ok) {
+                    const errBody = await res.json().catch(() => null);
+                    throw new Error(errBody?.error || `Failed to submit ${label} requests`);
+                }
+            };
 
-            // Post High Tea request
-            if (highTeaPayload.length > 0) {
-                const res = await fetch("/api/hospitality/requests", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        villaName: selectedVilla,
-                        itemCategory: "High Tea",
-                        items: highTeaPayload,
-                        isOwnerMode: !!isOwnerMode
-                    })
-                });
-                if (!res.ok) throw new Error("Failed to submit high tea requests");
-            }
-
-            // Post Timepass request
-            if (timepassPayload.length > 0) {
-                const res = await fetch("/api/hospitality/requests", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        villaName: selectedVilla,
-                        itemCategory: "Timepass",
-                        items: timepassPayload,
-                        isOwnerMode: !!isOwnerMode
-                    })
-                });
-                if (!res.ok) throw new Error("Failed to submit timepass requests");
-            }
-
-            // Post Add-ons request (Mud bath, Celebration decoration, etc.)
-            if (addOnsPayload.length > 0) {
-                const res = await fetch("/api/hospitality/requests", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        villaName: selectedVilla,
-                        itemCategory: "Add-ons",
-                        items: addOnsPayload,
-                        isOwnerMode: !!isOwnerMode
-                    })
-                });
-                if (!res.ok) throw new Error("Failed to submit Add-ons requests");
-            }
+            await postCategoryRequest("Normal", housekeepingNormalPayload, "normal housekeeping");
+            await postCategoryRequest("Normal", chefNormalPayload, "normal chef");
+            await postCategoryRequest("High Tea", highTeaPayload, "high tea");
+            await postCategoryRequest("Timepass", timepassPayload, "timepass");
+            await postCategoryRequest("Add-ons", addOnsPayload, "Add-ons");
 
             setSubmitSuccess(true);
             setQuantities({});
@@ -557,7 +499,9 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
                 <div className="relative z-10 space-y-2">
                     <div className="flex items-center gap-2">
                         <Coffee className="text-amber-200" size={24} />
-                        <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">Galaxia Resorts</span>
+                        <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
+                            {propertyScope === "amara" ? "Galaxia Resorts • Amara Farms" : "Galaxia Resorts"}
+                        </span>
                     </div>
                     <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">In-Villa Hospitality Menu</h1>
                     <p className="text-amber-100/80 text-xs sm:text-sm font-medium leading-relaxed">
@@ -568,10 +512,12 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
 
             {/* Villa Selector */}
             <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-3">
-                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block">Your Villa / Cottage</label>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-widest block">
+                    {propertyScope === "amara" ? "Your Room" : "Your Villa / Cottage"}
+                </label>
                 {isLockedVilla ? (
                     <div className="bg-amber-50/50 border border-amber-200/50 text-amber-950 font-bold rounded-xl px-4 py-3.5 text-sm text-center">
-                        <span>{VILLAS_LIST.find(v => v.value === selectedVilla)?.name || selectedVilla}</span>
+                        <span>{villasList.find(v => v.value === selectedVilla)?.name || selectedVilla}</span>
                     </div>
                 ) : (
                     <select
@@ -579,18 +525,20 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
                         onChange={(e) => setSelectedVilla(e.target.value)}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-800 focus:outline-none focus:border-amber-500 focus:bg-white transition-all"
                     >
-                        <option value="">Select your Villa / Cottage...</option>
-                        {VILLAS_LIST.map((villa) => (
+                        <option value="">{propertyScope === "amara" ? "Select your Room..." : "Select your Villa / Cottage..."}</option>
+                        {villasList.map((villa) => (
                             <option key={villa.value} value={villa.value}>{villa.name}</option>
                         ))}
                     </select>
                 )}
             </div>
 
-            {loadingActiveVillas ? (
+            {loadingActiveVillas || loadingMenu ? (
                 <div className="bg-white border border-slate-100 rounded-3xl p-12 text-center shadow-sm space-y-4">
                     <RefreshCw className="animate-spin text-amber-600 mx-auto" size={32} />
-                    <p className="text-sm font-bold text-slate-700">Checking room check-in status...</p>
+                    <p className="text-sm font-bold text-slate-700">
+                        {loadingActiveVillas ? "Checking room check-in status..." : "Loading menu items..."}
+                    </p>
                     <p className="text-xs text-slate-400">Verifying your active stay details</p>
                 </div>
             ) : !selectedVilla ? (
@@ -609,7 +557,7 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
                             Complete your checkin in order to view this page
                         </h2>
                         <p className="text-xs sm:text-sm font-medium text-slate-500 leading-relaxed">
-                            This in-villa dining menu is operational only for guests currently checked in to <span className="font-bold text-amber-900">{VILLAS_LIST.find(v => v.value === selectedVilla)?.name || selectedVilla}</span>.
+                            This in-villa dining menu is operational only for guests currently checked in to <span className="font-bold text-amber-900">{villasList.find(v => v.value === selectedVilla)?.name || selectedVilla}</span>.
                         </p>
                         <p className="text-xs text-slate-400">
                             If you have just arrived, please complete your check-in with our front desk reception to activate your menu and start ordering.
@@ -671,6 +619,9 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
                 )}
 
                 <div className="divide-y divide-slate-100">
+                    {normalItems.length === 0 && (
+                        <p className="py-6 text-center text-xs text-slate-400">No beverages or refreshments added yet.</p>
+                    )}
                     {normalItems.map(item => {
                         const isChecked = !!quantities[item.id];
                         const qty = quantities[item.id] || 0;
@@ -771,6 +722,9 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
                 )}
 
                 <div className="divide-y divide-slate-100">
+                    {highTeaItems.length === 0 && (
+                        <p className="py-6 text-center text-xs text-slate-400">No High Tea items added yet.</p>
+                    )}
                     {highTeaItems.map(item => {
                         const isChecked = !!quantities[item.id];
                         const qty = quantities[item.id] || 0;
@@ -930,7 +884,7 @@ export function EMenuContent({ overrideVilla, disableTimers, isOwnerMode }: { ov
             )}
 
             {/* Add-ons Section */}
-            {(addOnItems.length > 0 || isOwnerMode) && (
+            {addOnItems.length > 0 && (
                 <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm space-y-4 relative overflow-hidden">
                     <div className="border-b border-slate-50 pb-3 flex items-center justify-between">
                         <div className="flex flex-col gap-0.5">

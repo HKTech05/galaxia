@@ -81,6 +81,8 @@ export default function ChefPortalPage() {
     const [adminUsername, setAdminUsername] = useState<string>("");
     const isOwnerOrDev = userRole === "owner" || userRole === "developer";
     const isTestViewer = userRole === "test_viewer" || adminUsername === "test";
+    const isKittu = adminUsername.trim().toLowerCase() === "kittu";
+    const hasChefPortalAccess = userRole === "chef" || isOwnerOrDev || isTestViewer || isKittu;
     const [loadingIngredients, setLoadingIngredients] = useState(true);
     const [loadingLogs, setLoadingLogs] = useState(false);
     
@@ -298,6 +300,7 @@ export default function ChefPortalPage() {
                     adminUsername.toLowerCase() === "ranjit" ? "Ranjit" :
                     (adminUsername.toLowerCase() === "devi" || adminUsername.toLowerCase() === "devidas") ? "Devidas" :
                     adminUsername.toLowerCase() === "chef" ? "Chef" :
+                    adminUsername.trim().toLowerCase() === "kittu" ? "Kittu" :
                     (userName || adminUsername || "Chef");
 
                 await api.post("/hospitality/requests", {
@@ -314,6 +317,7 @@ export default function ChefPortalPage() {
             setFormComments({});
             fetchHighTeaRequests();
             fetchTimepassRequests();
+            fetchNormalRequests();
         } catch (err: any) {
             alert(err.message || "Failed to submit request.");
         } finally {
@@ -351,6 +355,7 @@ export default function ChefPortalPage() {
             await api.delete(`/hospitality/requests/${id}`);
             fetchHighTeaRequests();
             fetchTimepassRequests();
+            fetchNormalRequests();
             alert("Request deleted successfully.");
         } catch (err: any) {
             alert(err.message || "Failed to delete request.");
@@ -501,18 +506,18 @@ export default function ChefPortalPage() {
     }, []);
 
     useEffect(() => {
-        if (userRole === "chef" || userRole === "owner" || userRole === "developer" || isTestViewer) {
+        if (hasChefPortalAccess) {
             fetchMealCounter(counterDate);
         }
-    }, [userRole, counterDate, fetchMealCounter, isTestViewer]);
+    }, [hasChefPortalAccess, counterDate, fetchMealCounter]);
 
     useEffect(() => {
-        if (userRole === "chef" || userRole === "owner" || userRole === "developer" || isTestViewer) {
+        if (hasChefPortalAccess) {
             fetchHighTeaRequests();
             fetchTimepassRequests();
             fetchNormalRequests();
         }
-    }, [userRole, isTestViewer]);
+    }, [hasChefPortalAccess]);
 
     const combinedRequests = useMemo(() => {
         return [...highTeaRequests, ...timepassRequests, ...normalRequests];
@@ -965,7 +970,7 @@ export default function ChefPortalPage() {
             </div>
 
             {/* Meal Counters Section */}
-            {(userRole === "chef" || userRole === "owner" || userRole === "developer" || isTestViewer) && (
+            {hasChefPortalAccess && (
                 <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                         <div>
@@ -1052,8 +1057,8 @@ export default function ChefPortalPage() {
                 </div>
             )}
 
-            {/* High Tea, Timepass & Normal Requests Dashboard (only for chef/owner/dev/test_viewer) */}
-            {(userRole === "chef" || userRole === "owner" || userRole === "developer" || isTestViewer) && (
+            {/* High Tea, Timepass & Normal Requests Dashboard (only for chef/owner/dev/test_viewer/Kittu) */}
+            {hasChefPortalAccess && (
                 <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                         <div>

@@ -87,7 +87,19 @@ async function translateEnglishToMarathi(text: string): Promise<string> {
 //  Authenticated Routes
 // ───────────────────────────────────────────────────────────────
 router.use(authMiddleware);
-router.use(requireRole("chef", "owner", "developer", "test_viewer"));
+router.use((req: AuthRequest, res: Response, next) => {
+    if (!req.admin) {
+        res.status(401).json({ error: "Not authenticated" });
+        return;
+    }
+    const isAllowedRole = ["chef", "owner", "developer", "test_viewer"].includes(req.admin.role);
+    const isKittu = (req.admin.username || "").trim().toLowerCase() === "kittu";
+    if (!isAllowedRole && !isKittu) {
+        res.status(403).json({ error: "Insufficient permissions" });
+        return;
+    }
+    next();
+});
 
 // GET /api/chef/ingredients — List all ingredients
 router.get("/ingredients", async (req: AuthRequest, res) => {

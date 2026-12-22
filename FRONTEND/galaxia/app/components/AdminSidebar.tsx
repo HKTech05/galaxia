@@ -353,6 +353,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                             ) : adminRole === "housekeeping" ? (
                                 <>
                                     {renderNavItem({ name: "Housekeeping", href: "/admin3/housekeeping", icon: ClipboardList })}
+                                    {adminUsername.trim().toLowerCase() === "kittu" && renderNavItem({ name: "Chef", href: "/admin3/chef", icon: ChefHat })}
                                 </>
                             ) : adminRole === "chef" ? (
                                 <>
@@ -461,6 +462,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                                     {hasFullAccess && renderNavItem({ name: "Security", href: "/admin3/security", icon: ShieldCheck })}
                                     {hasFullAccess && renderNavItem({ name: "Chef", href: "/admin3/chef", icon: ChefHat })}
                                     {hasFullAccess && renderNavItem({ name: "Inventory Management", href: "/admin3/inventory", icon: Package })}
+                                    {hasFullAccess && renderNavItem({ name: "Amara Inventory", href: "/admin3/amara-inventory", icon: Package })}
                                     {hasFullAccess && renderNavItem({ name: "Food Bill History", href: "/admin3/food-bill-history", icon: UtensilsCrossed })}
                                     {hasFullAccess && renderNavItem({ name: "Housekeeping", href: "/admin3/housekeeping", icon: ClipboardList })}
 

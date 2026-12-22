@@ -16,6 +16,52 @@ const isProduction = process.env.NODE_ENV === "production" || fs.existsSync("/ho
 const MENU_FILE_PATH = isProduction
     ? "/home/ec2-user/menu_items.json"
     : path.join(__dirname, "../../../menu_items.json");
+const AMARA_MENU_FILE_PATH = isProduction
+    ? "/home/ec2-user/amara_menu_items.json"
+    : path.join(__dirname, "../../../amara_menu_items.json");
+
+export type InventoryScope = "ambrose" | "amara";
+
+const AMARA_UNIT_NAMES = new Set([
+    "couple room 1",
+    "couple room 2",
+    "family room 1",
+    "family room 2",
+    "couple room",
+    "family room",
+]);
+
+export function resolveInventoryScope(raw?: unknown): InventoryScope {
+    if (typeof raw === "string") {
+        const normalized = raw.trim().toLowerCase();
+        if (["amara", "amara-farms", "amara_farms", "amaara"].includes(normalized)) {
+            return "amara";
+        }
+    }
+    return "ambrose";
+}
+
+function getMenuFilePath(scope: InventoryScope = "ambrose"): string {
+    return scope === "amara" ? AMARA_MENU_FILE_PATH : MENU_FILE_PATH;
+}
+
+function isAmaraVillaName(villaName?: string | null): boolean {
+    const v = (villaName || "").trim().toLowerCase();
+    return AMARA_UNIT_NAMES.has(v) || v.includes("amara");
+}
+
+function isAmaraRequestRecord(reqRecord: {
+    villaName?: string | null;
+    booking?: { property?: { slug?: string | null } | null } | null;
+}): boolean {
+    const slug = reqRecord.booking?.property?.slug;
+    if (slug) return slug === "amara-farms";
+    return isAmaraVillaName(reqRecord.villaName);
+}
+
+function saveMenuItems(menuItems: any[], scope: InventoryScope = "ambrose"): void {
+    fs.writeFileSync(getMenuFilePath(scope), JSON.stringify(menuItems, null, 2), "utf8");
+}
 
 const DEFAULT_MENU_ITEMS = [
     { id: "water", name: "Water", price: 30, category: "Normal", stock: 90, tracked: true, costPrice: 10 },
@@ -77,11 +123,30 @@ const REQUIRED_ADDONS = [
     { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true }
 ];
 
-export function getMenuItems() {
+export function getMenuItems(scope: InventoryScope = "ambrose") {
+    const targetPath = getMenuFilePath(scope);
+
+    // Amara Farms keeps a completely separate inventory file, initialized blank ([])
+    // with zero default items or auto-appended add-ons.
+    if (scope === "amara") {
+        try {
+            if (fs.existsSync(targetPath)) {
+                const content = fs.readFileSync(targetPath, "utf8");
+                const parsed = JSON.parse(content);
+                return Array.isArray(parsed) ? parsed : [];
+            }
+            saveMenuItems([], "amara");
+            return [];
+        } catch (err) {
+            console.error("Error reading Amara menu file:", err);
+            return [];
+        }
+    }
+
     let items: any[] = [];
     try {
-        if (fs.existsSync(MENU_FILE_PATH)) {
-            const content = fs.readFileSync(MENU_FILE_PATH, "utf8");
+        if (fs.existsSync(targetPath)) {
+            const content = fs.readFileSync(targetPath, "utf8");
             items = JSON.parse(content);
         } else {
             // Check if local repo copy exists to copy it over
@@ -89,10 +154,10 @@ export function getMenuItems() {
             if (fs.existsSync(localRepoPath)) {
                 const content = fs.readFileSync(localRepoPath, "utf8");
                 items = JSON.parse(content);
-                fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(items, null, 2), "utf8");
+                saveMenuItems(items, "ambrose");
             } else {
                 items = JSON.parse(JSON.stringify(DEFAULT_MENU_ITEMS));
-                fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(items, null, 2), "utf8");
+                saveMenuItems(items, "ambrose");
             }
         }
     } catch (err) {
@@ -110,7 +175,7 @@ export function getMenuItems() {
     }
     if (addonsAdded) {
         try {
-            fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(items, null, 2), "utf8");
+            saveMenuItems(items, "ambrose");
         } catch (err) {
             console.error("Failed to auto-append required addons to menu file:", err);
         }
@@ -119,39 +184,45 @@ export function getMenuItems() {
     return items;
 }
 
-export function deductItemStock(itemId: string, quantity: number): number {
+export function deductItemStock(itemId: string, quantity: number, scope: InventoryScope = "ambrose"): number {
     try {
-        const menu = getMenuItems();
+        const menu = getMenuItems(scope);
         const menuItem = menu.find((m: any) => m.id === itemId || m.name.toLowerCase() === itemId.toLowerCase());
         if (menuItem && typeof menuItem.stock === "number") {
             menuItem.stock = Math.max(0, menuItem.stock - quantity);
-            fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(menu, null, 2), "utf8");
-            console.log(`[Inventory] Deducted ${quantity} of ${itemId}. Remaining stock: ${menuItem.stock}`);
+            saveMenuItems(menu, scope);
+            console.log(`[Inventory:${scope}] Deducted ${quantity} of ${itemId}. Remaining stock: ${menuItem.stock}`);
             return menuItem.stock;
         }
     } catch (err) {
-        console.error(`Failed to deduct inventory stock for ${itemId}:`, err);
+        console.error(`Failed to deduct inventory stock for ${itemId} (${scope}):`, err);
     }
     return -1;
 }
 
-// Public Route: GET /api/hospitality/menu — Fetch all menu items
+// Public Route: GET /api/hospitality/menu — Fetch all menu items (supports ?property=amara)
 router.get("/menu", (req, res) => {
     try {
-        const menu = getMenuItems();
+        const scope = resolveInventoryScope(req.query.property);
+        const menu = getMenuItems(scope);
         return res.json(menu);
     } catch (err) {
         return res.status(500).json({ error: "Failed to read menu items" });
     }
 });
 
-// Download Menu PDF route
+// Download Menu PDF route (supports ?property=amara)
 router.get("/menu/download-pdf", async (req, res) => {
     try {
-        const menuItems = getMenuItems().filter((item: any) => !item.hidden && item.visible !== false);
-        const pdfBuffer = await generateMenuPDF(menuItems);
+        const scope = resolveInventoryScope(req.query.property);
+        const menuItems = getMenuItems(scope).filter((item: any) => !item.hidden && item.visible !== false);
+        const pdfOptions = scope === "amara"
+            ? { propertyLabel: "Amara Farms", footerText: "Galaxia Resorts • Amara Farms Hospitality • www.galaxiaresorts.com" }
+            : undefined;
+        const pdfBuffer = await generateMenuPDF(menuItems, pdfOptions);
+        const filename = scope === "amara" ? "Galaxia_Amara_Farms_Menu.pdf" : "Galaxia_Resorts_Menu.pdf";
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", 'attachment; filename="Galaxia_Resorts_Menu.pdf"');
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(pdfBuffer);
     } catch (err: any) {
         console.error("Error generating menu PDF:", err);
@@ -159,13 +230,21 @@ router.get("/menu/download-pdf", async (req, res) => {
     }
 });
 
-// Download Stock PDF route
-router.get("/menu/download-stock-pdf", authMiddleware, async (req, res) => {
+// Download Stock PDF route (supports ?property=amara)
+router.get("/menu/download-stock-pdf", authMiddleware, async (req: AuthRequest, res) => {
     try {
-        const menuItems = getMenuItems();
-        const pdfBuffer = await generateStockPDF(menuItems);
+        const scope = resolveInventoryScope(req.query.property);
+        if (scope === "amara" && req.admin?.role !== "owner" && req.admin?.role !== "developer") {
+            return res.status(403).json({ error: "Insufficient permissions" });
+        }
+        const menuItems = getMenuItems(scope);
+        const pdfOptions = scope === "amara"
+            ? { propertyLabel: "Amara Farms", footerText: "Galaxia Resorts • Amara Farms Inventory Tracking System" }
+            : undefined;
+        const pdfBuffer = await generateStockPDF(menuItems, pdfOptions);
+        const filename = scope === "amara" ? "Galaxia_Amara_Farms_Stock.pdf" : "Galaxia_Resorts_Stock.pdf";
         res.setHeader("Content-Type", "application/pdf");
-        res.setHeader("Content-Disposition", 'attachment; filename="Galaxia_Resorts_Stock.pdf"');
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(pdfBuffer);
     } catch (err: any) {
         console.error("Error generating stock PDF:", err);
@@ -179,12 +258,16 @@ const isChefPreparedItem = (item: any) => {
     return name.includes("lime");
 };
 
-// 0. Public Route: GET /api/hospitality/active-villas — Return all currently checked-in villas/cottages
+// 0. Public Route: GET /api/hospitality/active-villas — Return currently checked-in units scoped by property
 router.get("/active-villas", async (req, res) => {
     try {
+        const scope = resolveInventoryScope(req.query.property);
         const checkedInBookings = await prisma.staycationBooking.findMany({
             where: {
-                status: "checked_in"
+                status: "checked_in",
+                property: {
+                    slug: scope === "amara" ? "amara-farms" : { in: ["ambrose", "amstel-nest"] }
+                }
             },
             select: {
                 id: true,
@@ -221,21 +304,28 @@ router.get("/active-villas", async (req, res) => {
 // 1. Public Route: POST /api/hospitality/requests — Submit request from a guest villa e-menu or staff
 router.post("/requests", async (req, res) => {
     try {
-        const { villaName, itemCategory, items, isOwnerMode, createdBy: bodyCreatedBy } = req.body;
+        const { villaName, itemCategory, items, isOwnerMode, createdBy: bodyCreatedBy, property: bodyProperty } = req.body;
 
         if (!villaName || !itemCategory || !items || !Array.isArray(items)) {
             return res.status(400).json({ error: "villaName, itemCategory, and items array are required" });
         }
 
+        const explicitProperty = bodyProperty ?? req.query.property;
+        const scope: InventoryScope = explicitProperty
+            ? resolveInventoryScope(explicitProperty)
+            : (isAmaraVillaName(villaName) ? "amara" : "ambrose");
+
         const now = new Date();
 
         // Determine creator/puncher identity
         let createdBy = "Direct";
+        let decodedRole = "";
         const authHeader = req.headers.authorization;
         if (authHeader && authHeader.startsWith("Bearer ")) {
             try {
                 const token = authHeader.split(" ")[1];
                 const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback-secret") as any;
+                decodedRole = decoded?.role || "";
                 if (decoded?.username) {
                     const u = decoded.username.toLowerCase();
                     if (u === "chef") createdBy = "Chef";
@@ -248,6 +338,10 @@ router.post("/requests", async (req, res) => {
             }
         }
 
+        if (scope === "amara" && isOwnerMode && decodedRole !== "owner" && decodedRole !== "developer") {
+            return res.status(403).json({ error: "Insufficient permissions for Amara owner mode order" });
+        }
+
         if (bodyCreatedBy && typeof bodyCreatedBy === "string" && bodyCreatedBy.trim()) {
             const raw = bodyCreatedBy.trim();
             const u = raw.toLowerCase();
@@ -257,9 +351,41 @@ router.post("/requests", async (req, res) => {
             else createdBy = raw;
         }
 
-        // Auto-decrement stock for each ordered item
+        // Find active checked-in booking for this villa within the target property scope
+        let activeBooking: any = null;
+        if (!isOwnerMode) {
+            const activeBookings = await prisma.staycationBooking.findMany({
+                where: {
+                    status: "checked_in",
+                    property: {
+                        slug: scope === "amara" ? "amara-farms" : { in: ["ambrose", "amstel-nest"] }
+                    }
+                },
+                include: {
+                    subProperty: true
+                }
+            });
+
+            activeBooking = activeBookings.find(booking => {
+                if (booking.assignedUnit) {
+                    const units = booking.assignedUnit.split(",").map(u => u.trim().toLowerCase());
+                    if (units.includes(villaName.toLowerCase())) return true;
+                }
+                if (booking.subProperty?.name.toLowerCase() === villaName.toLowerCase()) return true;
+                return false;
+            });
+
+            // Strict enforcement: Direct guest orders MUST have an active checked-in booking
+            if (createdBy === "Direct" && !activeBooking) {
+                return res.status(403).json({
+                    error: "This villa does not have an active check-in. Complete your check-in in order to view this page and place orders."
+                });
+            }
+        }
+
+        // Auto-decrement stock for each ordered item in the scoped inventory file
         try {
-            const menu = getMenuItems();
+            const menu = getMenuItems(scope);
             let menuChanged = false;
             
             for (const orderedItem of items) {
@@ -276,10 +402,10 @@ router.post("/requests", async (req, res) => {
             }
             
             if (menuChanged) {
-                fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(menu, null, 2), "utf8");
+                saveMenuItems(menu, scope);
             }
         } catch (stockErr) {
-            console.error("Failed to auto-decrement stock:", stockErr);
+            console.error(`Failed to auto-decrement stock (${scope}):`, stockErr);
         }
 
         // If this is an Owner Mode order, return early so no request record is created in DB and no WhatsApp messages are sent
@@ -288,32 +414,6 @@ router.post("/requests", async (req, res) => {
                 success: true,
                 isOwnerOrder: true,
                 message: "Owner order processed — stock updated without routing to staff."
-            });
-        }
-
-        // Find active checked-in booking for this villa
-        const activeBookings = await prisma.staycationBooking.findMany({
-            where: {
-                status: "checked_in"
-            },
-            include: {
-                subProperty: true
-            }
-        });
-
-        const activeBooking = activeBookings.find(booking => {
-            if (booking.assignedUnit) {
-                const units = booking.assignedUnit.split(",").map(u => u.trim().toLowerCase());
-                if (units.includes(villaName.toLowerCase())) return true;
-            }
-            if (booking.subProperty?.name.toLowerCase() === villaName.toLowerCase()) return true;
-            return false;
-        });
-
-        // Strict enforcement: Direct guest orders MUST have an active checked-in booking
-        if (!isOwnerMode && createdBy === "Direct" && !activeBooking) {
-            return res.status(403).json({
-                error: "This villa does not have an active check-in. Complete your check-in in order to view this page and place orders."
             });
         }
 
@@ -334,58 +434,60 @@ router.post("/requests", async (req, res) => {
             }
         });
 
-        // Send WhatsApp notification to hospitality staff & managers
-        try {
-            // Build items summary string joined by commas (Meta templates reject newlines)
-            const itemsSummary = items.map((i: any) => {
-                const commentText = i.comment && i.comment.trim() ? ` (${i.comment.trim().replace(/\s+/g, " ")})` : '';
-                return `${i.quantity}x ${i.name}${commentText}`;
-            }).join(", ");
-            // Calculate total
-            const total = items.reduce((sum: number, i: any) => sum + (i.price * i.quantity), 0);
-            // Format timestamp in IST
-            const orderTime = now.toLocaleString("en-IN", {
-                day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-                hour12: true, timeZone: "Asia/Kolkata"
-            });
+        // Send WhatsApp notification to hospitality staff & managers (Ambrose / Amstel Nest only)
+        if (scope !== "amara") {
+            try {
+                // Build items summary string joined by commas (Meta templates reject newlines)
+                const itemsSummary = items.map((i: any) => {
+                    const commentText = i.comment && i.comment.trim() ? ` (${i.comment.trim().replace(/\s+/g, " ")})` : '';
+                    return `${i.quantity}x ${i.name}${commentText}`;
+                }).join(", ");
+                // Calculate total
+                const total = items.reduce((sum: number, i: any) => sum + (i.price * i.quantity), 0);
+                // Format timestamp in IST
+                const orderTime = now.toLocaleString("en-IN", {
+                    day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+                    hour12: true, timeZone: "Asia/Kolkata"
+                });
 
-            const isAddOns = itemCategory === "Add-ons";
-            const isHighTea = itemCategory === "High Tea";
-            const isTimepass = itemCategory === "Timepass";
-            const hasChefItem = items.some((i: any) => isChefPreparedItem(i));
-            const isChefOrder = !isAddOns && (isHighTea || isTimepass || hasChefItem);
+                const isAddOns = itemCategory === "Add-ons";
+                const isHighTea = itemCategory === "High Tea";
+                const isTimepass = itemCategory === "Timepass";
+                const hasChefItem = items.some((i: any) => isChefPreparedItem(i));
+                const isChefOrder = !isAddOns && (isHighTea || isTimepass || hasChefItem);
 
-            const templateName = isChefOrder
-                ? "hospitality_hightea_order"
-                : "hospitality_housekeeping_order";
+                const templateName = isChefOrder
+                    ? "hospitality_hightea_order"
+                    : "hospitality_housekeeping_order";
 
-            // Manager 1 (Ranjit): 7355630009, Manager 2 (Devidas): 9923500208, Chef: 9867677811, Mangesh: 8446564227, Rishab: 9296410050
-            // Rishu: 7488785199 & Chottu: 7307829276 get High Tea and Normal only (not Timepass)
-            const basePhones = ["7355630009", "9923500208", "8446564227", "9296410050"];
-            const chefPhone = "9867677811";
-            const highTeaAndNormalOnly = ["7488785199", "7307829276"];
+                // Manager 1 (Ranjit): 7355630009, Manager 2 (Devidas): 9923500208, Chef: 9867677811, Mangesh: 8446564227, Rishab: 9296410050
+                // Rishu: 7488785199 & Chottu: 7307829276 get High Tea and Normal only (not Timepass)
+                const basePhones = ["7355630009", "9923500208", "8446564227", "9296410050"];
+                const chefPhone = "9867677811";
+                const highTeaAndNormalOnly = ["7488785199", "7307829276"];
 
-            const recipientPhones = isAddOns
-                ? ["7355630009", "9923500208"]
-                : isChefOrder
-                    ? [...basePhones, chefPhone, ...(isTimepass ? [] : highTeaAndNormalOnly)]
-                    : [...basePhones, ...highTeaAndNormalOnly];
+                const recipientPhones = isAddOns
+                    ? ["7355630009", "9923500208"]
+                    : isChefOrder
+                        ? [...basePhones, chefPhone, ...(isTimepass ? [] : highTeaAndNormalOnly)]
+                        : [...basePhones, ...highTeaAndNormalOnly];
 
-            for (const recipientPhone of recipientPhones) {
-                try {
-                    await sendWhatsAppTemplateMessage(
-                        "otp",
-                        recipientPhone,
-                        templateName,
-                        [villaName, itemsSummary, String(total), orderTime]
-                    );
-                } catch (sendErr: any) {
-                    console.error(`Hospitality WhatsApp failed for ${recipientPhone}:`, sendErr.message);
+                for (const recipientPhone of recipientPhones) {
+                    try {
+                        await sendWhatsAppTemplateMessage(
+                            "otp",
+                            recipientPhone,
+                            templateName,
+                            [villaName, itemsSummary, String(total), orderTime]
+                        );
+                    } catch (sendErr: any) {
+                        console.error(`Hospitality WhatsApp failed for ${recipientPhone}:`, sendErr.message);
+                    }
                 }
+            } catch (waErr: any) {
+                console.error("Hospitality WhatsApp notification failed:", waErr.message);
+                // Don't fail the request if WhatsApp fails
             }
-        } catch (waErr: any) {
-            console.error("Hospitality WhatsApp notification failed:", waErr.message);
-            // Don't fail the request if WhatsApp fails
         }
 
         return res.status(201).json({
@@ -451,7 +553,7 @@ router.get("/requests", async (req: AuthRequest, res) => {
                         customerName: true,
                         bookingRef: true,
                         propertyId: true,
-                        property: { select: { name: true } },
+                        property: { select: { name: true, slug: true } },
                         subProperty: { select: { name: true } }
                     }
                 }
@@ -491,6 +593,13 @@ router.get("/requests", async (req: AuthRequest, res) => {
             }
         }
 
+        if (req.query.property !== undefined) {
+            const reqScope = resolveInventoryScope(req.query.property);
+            parsedRequests = parsedRequests.filter(r =>
+                reqScope === "amara" ? isAmaraRequestRecord(r) : !isAmaraRequestRecord(r)
+            );
+        }
+
         return res.json(parsedRequests);
     } catch (error) {
         console.error("Error fetching hospitality requests:", error);
@@ -527,9 +636,10 @@ router.put("/requests/:id", async (req: AuthRequest, res) => {
             }
         }
         
-        // Restriction: Only chef/owner/dev can edit/modify items in active High Tea or Timepass requests
+        // Restriction: Only chef/owner/dev (and Kittu) can edit/modify items in active High Tea or Timepass requests
         if ((cat === "High Tea" || cat === "Timepass") && status !== "fulfilled") {
-            if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer") {
+            const isKittu = username.trim().toLowerCase() === "kittu";
+            if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer" && !isKittu) {
                 return res.status(403).json({ error: "Only chef profile can modify active High Tea / Timepass requests." });
             }
         }
@@ -744,7 +854,8 @@ router.delete("/requests/:id", async (req: AuthRequest, res) => {
         }
         
         if ((existing.itemCategory === "High Tea" || existing.itemCategory === "Timepass") && existing.status !== "fulfilled") {
-            if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer") {
+            const isKittu = username.trim().toLowerCase() === "kittu";
+            if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer" && !isKittu) {
                 return res.status(403).json({ error: "Only chef profile can cancel/delete active High Tea / Timepass requests." });
             }
         }
@@ -790,15 +901,18 @@ router.delete("/requests/:id", async (req: AuthRequest, res) => {
     }
 });
 
-// 7. PUT /api/hospitality/menu — Update menu items list
+// 7. PUT /api/hospitality/menu — Update menu items list (supports ?property=amara)
 router.put("/menu", async (req: AuthRequest, res) => {
     try {
+        const scope = resolveInventoryScope(req.query.property || req.body?.property);
+        if (scope === "amara" && req.admin?.role !== "owner" && req.admin?.role !== "developer") {
+            return res.status(403).json({ error: "Insufficient permissions" });
+        }
         const { menuItems } = req.body;
         if (!menuItems || !Array.isArray(menuItems)) {
             return res.status(400).json({ error: "menuItems array is required" });
         }
-        // Write to file
-        fs.writeFileSync(MENU_FILE_PATH, JSON.stringify(menuItems, null, 2), "utf8");
+        saveMenuItems(menuItems, scope);
         return res.json({ success: true, menuItems });
     } catch (err) {
         console.error("Error saving menu file:", err);
@@ -806,9 +920,13 @@ router.put("/menu", async (req: AuthRequest, res) => {
     }
 });
 
-// 8. GET /api/hospitality/insights — Aggregated item order analytics
+// 8. GET /api/hospitality/insights — Aggregated item order analytics (supports ?property=amara)
 router.get("/insights", async (req: AuthRequest, res) => {
     try {
+        const scope = resolveInventoryScope(req.query.property);
+        if (scope === "amara" && req.admin?.role !== "owner" && req.admin?.role !== "developer") {
+            return res.status(403).json({ error: "Insufficient permissions" });
+        }
         const { startDate, endDate } = req.query;
         const whereClause: any = { status: "fulfilled" };
         if (startDate || endDate) {
@@ -823,12 +941,21 @@ router.get("/insights", async (req: AuthRequest, res) => {
             }
         }
 
-        const allRequests = await prisma.hospitalityRequest.findMany({
+        const rawRequests = await prisma.hospitalityRequest.findMany({
             where: whereClause,
-            select: { items: true, itemCategory: true, createdAt: true, villaName: true }
+            select: {
+                items: true,
+                itemCategory: true,
+                createdAt: true,
+                villaName: true,
+                booking: { select: { property: { select: { slug: true } } } }
+            }
         });
+        const allRequests = rawRequests.filter(r =>
+            scope === "amara" ? isAmaraRequestRecord(r) : !isAmaraRequestRecord(r)
+        );
 
-        const menu = getMenuItems();
+        const menu = getMenuItems(scope);
 
         // Build per-item stats with costPrice from menu
         const itemStats: Record<string, {
@@ -955,22 +1082,24 @@ router.patch("/allocations/:bookingId", async (req: AuthRequest, res) => {
             include: { property: true, subProperty: true }
         });
 
-        // Re-send the check-in WhatsApp notification with the new unit
+        // Re-send the check-in WhatsApp notification with the new unit (Ambrose / Amstel Nest only)
         let whatsappSent = false;
-        try {
-            const guestPhone = decrypt(updated.customerPhone);
-            const firstUnit = assignedUnit.trim().split(",")[0].trim();
-            const slugifiedUnit = firstUnit.toLowerCase().replace(/\s+/g, "-");
-            const menuUrl = `galaxiaresorts.com/hospitalityemenu/${slugifiedUnit}`;
+        if (updated.property?.slug !== "amara-farms") {
+            try {
+                const guestPhone = decrypt(updated.customerPhone);
+                const firstUnit = assignedUnit.trim().split(",")[0].trim();
+                const slugifiedUnit = firstUnit.toLowerCase().replace(/\s+/g, "-");
+                const menuUrl = `galaxiaresorts.com/hospitalityemenu/${slugifiedUnit}`;
 
-            whatsappSent = await sendWhatsAppTemplateMessage(
-                "otp",
-                guestPhone,
-                "hospitality_checkin_notification",
-                [assignedUnit.trim(), menuUrl]
-            );
-        } catch (waErr: any) {
-            console.error("Re-allotment WhatsApp notification failed:", waErr.message);
+                whatsappSent = await sendWhatsAppTemplateMessage(
+                    "otp",
+                    guestPhone,
+                    "hospitality_checkin_notification",
+                    [assignedUnit.trim(), menuUrl]
+                );
+            } catch (waErr: any) {
+                console.error("Re-allotment WhatsApp notification failed:", waErr.message);
+            }
         }
 
         return res.json({

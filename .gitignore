@@ -25,6 +25,7 @@ dist/
 /Comp 1.mp4
 
 # === Security: Never commit secrets or runtime data ===
+amara_menu_items.json
 **/ai_config.json
 **/update_tokens*.js
 **/last_request_debug.json

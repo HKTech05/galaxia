@@ -1030,7 +1030,10 @@ export function generateChefIngredientsPDF(
 /**
  * Generate a luxury resort Menu PDF grouped by category with prices.
  */
-export async function generateMenuPDF(menuItems: any[]): Promise<Buffer> {
+export async function generateMenuPDF(
+    menuItems: any[],
+    opts?: { propertyLabel?: string; footerText?: string }
+): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const doc = new PDFDocument({ margin: 40, size: "A4" });
         const buffers: Buffer[] = [];
@@ -1050,8 +1053,11 @@ export async function generateMenuPDF(menuItems: any[]): Promise<Buffer> {
         // Header Section
         doc.rect(18, 18, pageWidth - 36, 110).fill(NAVY);
 
-        doc.fontSize(24).fill(GOLD).font("Helvetica-Bold");
-        doc.text("GALAXIA RESORTS", 0, 38, { align: "center", width: pageWidth, characterSpacing: 3 });
+        const headerTitle = opts?.propertyLabel
+            ? `GALAXIA RESORTS — ${opts.propertyLabel.toUpperCase()}`
+            : "GALAXIA RESORTS";
+        doc.fontSize(opts?.propertyLabel ? 17 : 24).fill(GOLD).font("Helvetica-Bold");
+        doc.text(headerTitle, 0, opts?.propertyLabel ? 42 : 38, { align: "center", width: pageWidth, characterSpacing: opts?.propertyLabel ? 2 : 3 });
 
         doc.fontSize(12).fill("#FFFFFF").font("Helvetica");
         doc.text("EXECUTIVE ROOM SERVICE & DINING MENU", 0, 70, { align: "center", width: pageWidth, characterSpacing: 2 });
@@ -1083,6 +1089,12 @@ export async function generateMenuPDF(menuItems: any[]): Promise<Buffer> {
         };
 
         const categoryKeys = Object.keys(categories).filter(c => categories[c].length > 0);
+
+        if (categoryKeys.length === 0) {
+            doc.fontSize(11).fill(TEXT_MED).font("Helvetica");
+            doc.text("No visible menu items added yet.", 0, y + 40, { align: "center", width: pageWidth });
+            y += 80;
+        }
 
         for (const catKey of categoryKeys) {
             const catInfo = categoryTitles[catKey] || { label: catKey.toUpperCase(), icon: "MENU" };
@@ -1138,13 +1150,21 @@ export async function generateMenuPDF(menuItems: any[]): Promise<Buffer> {
         }
 
         doc.fontSize(8).fill(TEXT_MED).font("Helvetica");
-        doc.text("Galaxia Resorts • Premium Villa & Resort Hospitality • www.galaxiaresorts.com", 0, y, { align: "center", width: pageWidth });
+        doc.text(
+            opts?.footerText || "Galaxia Resorts • Premium Villa & Resort Hospitality • www.galaxiaresorts.com",
+            0,
+            y,
+            { align: "center", width: pageWidth }
+        );
 
         doc.end();
     });
 }
 
-export async function generateStockPDF(menuItems: any[]): Promise<Buffer> {
+export async function generateStockPDF(
+    menuItems: any[],
+    opts?: { propertyLabel?: string; footerText?: string }
+): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const doc = new PDFDocument({ margin: 40, size: "A4" });
         const buffers: Buffer[] = [];
@@ -1163,8 +1183,11 @@ export async function generateStockPDF(menuItems: any[]): Promise<Buffer> {
 
         // Header
         doc.rect(18, 18, pageWidth - 36, 95).fill(NAVY);
-        doc.fontSize(22).fill(GOLD).font("Helvetica-Bold");
-        doc.text("GALAXIA RESORTS", 0, 32, { align: "center", width: pageWidth, characterSpacing: 2 });
+        const headerTitle = opts?.propertyLabel
+            ? `GALAXIA RESORTS — ${opts.propertyLabel.toUpperCase()}`
+            : "GALAXIA RESORTS";
+        doc.fontSize(opts?.propertyLabel ? 16 : 22).fill(GOLD).font("Helvetica-Bold");
+        doc.text(headerTitle, 0, opts?.propertyLabel ? 35 : 32, { align: "center", width: pageWidth, characterSpacing: opts?.propertyLabel ? 1.5 : 2 });
         doc.fontSize(11).fill("#FFFFFF").font("Helvetica-Bold");
         doc.text("INVENTORY STOCK LEVEL REPORT", 0, 60, { align: "center", width: pageWidth, characterSpacing: 1.5 });
         
@@ -1190,6 +1213,11 @@ export async function generateStockPDF(menuItems: any[]): Promise<Buffer> {
 
         // Rows
         const trackedItems = menuItems.filter((i: any) => i.tracked === true);
+        if (trackedItems.length === 0) {
+            doc.fontSize(10).fill(TEXT_MED).font("Helvetica");
+            doc.text("No tracked inventory items yet.", 0, y + 20, { align: "center", width: pageWidth });
+            y += 50;
+        }
         for (const item of trackedItems) {
             if (y > pageHeight - 65) {
                 doc.addPage();
@@ -1227,7 +1255,12 @@ export async function generateStockPDF(menuItems: any[]): Promise<Buffer> {
         }
 
         doc.fontSize(8).fill(TEXT_MED).font("Helvetica");
-        doc.text("Galaxia Resorts • Inventory Tracking System", 0, y, { align: "center", width: pageWidth });
+        doc.text(
+            opts?.footerText || "Galaxia Resorts • Inventory Tracking System",
+            0,
+            y,
+            { align: "center", width: pageWidth }
+        );
 
         doc.end();
     });
