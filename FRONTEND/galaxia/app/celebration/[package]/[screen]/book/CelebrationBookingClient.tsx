@@ -49,7 +49,6 @@ export default function CelebrationBookingClient({ pkg, screen }: CelebrationBoo
     // Compulsory booking attribution
     const DD_BOOKING_SOURCE_OPTIONS = [
         "Arzu (Bookings manager)",
-        "Sonal (Bookings manager)",
         "Whatsapp",
         "Instagram",
         "Website (via online browsing)",
