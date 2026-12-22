@@ -939,6 +939,7 @@ export const properties: Record<string, PropertyData> = {
                 image: "",
             },
         ],
+        googleMapSrc: "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3772.598922369895!2d73.4596875!3d18.993312499999995!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3be7f9001b0136e3%3A0x6c227399158be3cf!2sHarshal%20Farms%26Resort!5e0!3m2!1sen!2sin!4v1797930476950!5m2!1sen!2sin",
         location: "Amara Farms, Anand Wadi, Next to Kothimbe Village, Karjat, Maharashtra",
         subProperties: [
             {
