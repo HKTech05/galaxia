@@ -1,172 +1,34 @@
 import { Router, Request, Response } from "express";
-import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
-import { sendTestEmail, sendBookingConfirmation as sendStayEmail, sendDDBookingConfirmation as sendDDEmail, sendOwnerBookingNotification } from "../lib/emailService";
+import { sendBookingConfirmation as sendStayEmail, sendDDBookingConfirmation as sendDDEmail } from "../lib/emailService";
 import { encrypt } from "../lib/encryption";
-import { generateDDBookingPDF, generateStaycationBookingPDF } from "../lib/pdfService";
-import { sendDDBookingConfirmation as sendDDWhatsApp } from "../lib/whatsappService";
-import { checkAvailability, generateStayRef } from "./stayBookings";
+import { auditLog } from "../lib/logger";
+import {
+    createHdfcSession,
+    generateAmountHmac,
+    generateHdfcOrderId,
+    generateReceiptToken,
+    getHdfcConfig,
+    getHdfcOrderStatus,
+    mapHdfcNonChargedStatus,
+    normalizeIndianPhone,
+    parseHdfcAmountPaise,
+    verifyAmountHmac,
+    verifyHdfcReturnSignature,
+    verifyHdfcWebhookBasicAuth,
+    verifyReceiptToken,
+} from "../lib/hdfc";
+import {
+    findOrCreateStayUser,
+    fulfillPendingStayOrder,
+    parseStayDateLocal,
+    validateStayOrderBeforeSession,
+} from "../lib/stayBookingService";
 
 const router = Router();
 
-// ── HDFC SmartGateway Configuration ──
-const HDFC_BASE_URL = process.env.HDFC_BASE_URL || "https://smartgateway.hdfcuat.bank.in";
-const HDFC_API_KEY = process.env.HDFC_API_KEY || "";
-const HDFC_MERCHANT_ID = process.env.HDFC_MERCHANT_ID || "";
-const HDFC_CLIENT_ID = process.env.HDFC_CLIENT_ID || "hdfcmaster"; // "hdfcmaster" for sandbox
-const HDFC_RESPONSE_KEY = process.env.HDFC_RESPONSE_KEY || "";
-const HDFC_WEBHOOK_USERNAME = process.env.HDFC_WEBHOOK_USERNAME || "";
-const HDFC_WEBHOOK_PASSWORD = process.env.HDFC_WEBHOOK_PASSWORD || "";
-
-// Return URL for HDFC to redirect back to after payment
-// IMPORTANT: HDFC SmartGateway does a POST form submission after 3DS auth.
-// Next.js pages only handle GET, so we point to /testpayment/hdfc-return (a route handler)
-// which accepts POST, extracts form data, and redirects to /testpayment/callback as GET.
-const HDFC_RETURN_URL = process.env.HDFC_RETURN_URL || 
-    (process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/testpayment/hdfc-return` : "https://galaxiaresorts.com/testpayment/hdfc-return");
-
-// Build Basic Auth header from API key only (no password/colon)
-function getHdfcAuthHeader(): string {
-    return `Basic ${Buffer.from(HDFC_API_KEY).toString("base64")}`;
-}
-
-// Generate a clean order ID for HDFC (max 20 chars, alphanumeric only, NO special chars)
-function generateHdfcOrderId(): string {
-    const ts = Date.now().toString(36).toUpperCase(); // base36 timestamp
-    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `GX${ts}${rand}`.substring(0, 20);
-}
-
-// ── Reuse the same booking creation logic from payments.ts ──
-// (These functions create real bookings in the DB, same as the Razorpay test payment system)
-
-async function generateStayRefHdfc(): Promise<string> {
-    const today = new Date();
-    const dateStr = today.getFullYear().toString() +
-        String(today.getMonth() + 1).padStart(2, "0") +
-        String(today.getDate()).padStart(2, "0");
-    const prefix = `GLX-${dateStr}-`;
-    const count = await prisma.staycationBooking.count({
-        where: { bookingRef: { startsWith: prefix } },
-    });
-    return `${prefix}${String(count + 1).padStart(3, "0")}`;
-}
-
-async function generateDdRefHdfc(): Promise<string> {
-    const today = new Date();
-    const dateStr = today.getFullYear().toString() +
-        String(today.getMonth() + 1).padStart(2, "0") +
-        String(today.getDate()).padStart(2, "0");
-    const prefix = `DD-${dateStr}-`;
-    const count = await prisma.ddBooking.count({
-        where: { bookingRef: { startsWith: prefix } },
-    });
-    return `${prefix}${String(count + 1).padStart(3, "0")}`;
-}
-
-async function processHdfcTestBooking(testRecord: any, hdfcTxnId: string): Promise<string> {
-    if (testRecord.createdBookingRef) return testRecord.createdBookingRef;
-
-    const details = testRecord.bookingDetails || {};
-    const moduleType = details.moduleType || "staycation";
-
-    // Find or create User record
-    let user: any = null;
-    try {
-        if (testRecord.customerEmail) {
-            user = await prisma.user.findFirst({ where: { email: testRecord.customerEmail } });
-        }
-        if (!user && testRecord.customerPhone) {
-            user = await prisma.user.findFirst({ where: { phone: testRecord.customerPhone } });
-        }
-        if (!user && (testRecord.customerEmail || testRecord.customerPhone)) {
-            user = await prisma.user.create({
-                data: {
-                    fullName: testRecord.customerName || "Guest",
-                    phone: testRecord.customerPhone || "",
-                    email: testRecord.customerEmail || null,
-                },
-            });
-        }
-    } catch (userErr) {
-        console.error("[HDFC Test] User lookup/creation error:", userErr);
-    }
-
-    if (moduleType === "staycation") {
-        const bookingRef = await generateStayRefHdfc();
-        const ciDate = details.checkInDate ? new Date(details.checkInDate + 'T00:00:00') : new Date();
-        const coDate = details.checkOutDate ? new Date(details.checkOutDate + 'T00:00:00') : new Date(Date.now() + 86400000);
-        const numNights = Math.max(1, Math.ceil((coDate.getTime() - ciDate.getTime()) / (1000 * 3600 * 24)));
-        const nightlyRate = details.price ? parseInt(details.price) : 5000;
-        const totalAmount = nightlyRate * numNights;
-
-        const created = await prisma.staycationBooking.create({
-            data: {
-                bookingRef,
-                userId: user?.id || null,
-                propertyId: parseInt(details.propertyId || "1"),
-                subPropertyId: details.subPropertyId ? parseInt(details.subPropertyId) : null,
-                customerName: testRecord.customerName,
-                customerPhone: testRecord.customerPhone,
-                customerEmail: testRecord.customerEmail,
-                numGuests: parseInt(details.numGuests || "2"),
-                numNights,
-                checkInDate: ciDate,
-                checkOutDate: coDate,
-                nightlyRate,
-                basePrice: totalAmount,
-                totalAmount,
-                advanceAmount: testRecord.amount ? testRecord.amount / 100 : 1, // actual amount paid (stored in paise)
-                balanceAmount: Math.max(0, totalAmount - (testRecord.amount ? testRecord.amount / 100 : 1)),
-                advancePaid: true,
-                advanceMethod: `HDFC SmartGateway (Test): ${hdfcTxnId}`,
-                status: "confirmed",
-                source: "website_testpayment",
-            },
-            include: { property: true, subProperty: true },
-        });
-
-        sendStayEmail(created).catch((e) => console.error("[HDFC Test] Stay email error:", e));
-        return bookingRef;
-    } else {
-        const bookingRef = await generateDdRefHdfc();
-        const bDate = details.bookingDate ? new Date(details.bookingDate + 'T12:00:00') : new Date();
-        const price = details.price ? parseInt(details.price) : 2500;
-
-        const created = await prisma.ddBooking.create({
-            data: {
-                bookingRef,
-                userId: user?.id || null,
-                screenId: parseInt(details.screenId || "1"),
-                packageId: parseInt(details.packageId || "1"),
-                bookingDate: bDate,
-                startHour: parseInt(details.startHour || "14"),
-                durationHours: parseInt(details.durationHours || "2"),
-                customerName: testRecord.customerName,
-                customerPhone: encrypt(testRecord.customerPhone),
-                customerEmail: testRecord.customerEmail ? encrypt(testRecord.customerEmail) : null,
-                numGuests: parseInt(details.numGuests || "2"),
-                basePrice: price,
-                totalAmount: price,
-                amountPaid: testRecord.amount ? testRecord.amount / 100 : 1, // actual amount paid
-                amountToCollect: Math.max(0, price - (testRecord.amount ? testRecord.amount / 100 : 1)),
-                paymentMethod: "online",
-                paymentDetails: `HDFC SmartGateway (Test): ${hdfcTxnId}`,
-                paymentStatus: "partial",
-                status: "confirmed",
-                source: "website_testpayment",
-            },
-            include: { screen: true, package: true, addons: true },
-        });
-
-        sendDDEmail({ ...created, customerPhone: testRecord.customerPhone, customerEmail: testRecord.customerEmail }).catch((e) => console.error("[HDFC Test] DD email error:", e));
-        return bookingRef;
-    }
-}
-
-// ── Server-side allowed test amounts (whitelist) ──
-// The client sends a testAmountId (index), NOT the raw amount.
-// This prevents parameter tampering via proxy interception.
+// Server-side allowed test amounts (whitelist prevents proxy parameter tampering)
 const ALLOWED_TEST_AMOUNTS: { id: string; amount: number; label: string }[] = [
     { id: "1", amount: 1.00, label: "₹1.00" },
     { id: "2", amount: 2.00, label: "₹2.00" },
@@ -180,313 +42,397 @@ const ALLOWED_TEST_AMOUNTS: { id: string; amount: number; label: string }[] = [
     { id: "10", amount: 5000.00, label: "₹5,000.00" },
 ];
 
-// Generate HMAC signature for amount integrity verification
-function generateAmountHmac(orderId: string, amountPaise: number): string {
-    const secret = HDFC_RESPONSE_KEY || HDFC_API_KEY || "galaxia-test-payment-integrity";
-    return crypto
-        .createHmac("sha256", secret)
-        .update(`${orderId}|${amountPaise}`)
-        .digest("hex");
+// ── Test Ref Helpers (preserving existing GLX- / DD- behavior) ──
+
+function getIstDateStr(): string {
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(Date.now() + istOffset);
+    return istNow.toISOString().slice(0, 10).replace(/-/g, "");
 }
 
-// GET endpoint to return allowed test amounts (so frontend uses IDs, not raw values)
+async function generateStayRefTest(): Promise<string> {
+    const dateStr = getIstDateStr();
+    const prefix = `GLX-${dateStr}-`;
+    const rows = await prisma.staycationBooking.findMany({
+        where: { bookingRef: { startsWith: prefix } },
+        select: { bookingRef: true },
+    });
+    let maxNum = 0;
+    for (const r of rows) {
+        const num = parseInt(r.bookingRef.slice(prefix.length), 10);
+        if (!isNaN(num) && num > maxNum) maxNum = num;
+    }
+    return `${prefix}${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+async function generateDdRefTest(): Promise<string> {
+    const dateStr = getIstDateStr();
+    const prefix = `DD-${dateStr}-`;
+    const rows = await prisma.ddBooking.findMany({
+        where: { bookingRef: { startsWith: prefix } },
+        select: { bookingRef: true },
+    });
+    let maxNum = 0;
+    for (const r of rows) {
+        const num = parseInt(r.bookingRef.slice(prefix.length), 10);
+        if (!isNaN(num) && num > maxNum) maxNum = num;
+    }
+    return `${prefix}${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+async function processHdfcTestBooking(testRecord: any, hdfcTxnId: string): Promise<string> {
+    if (testRecord.createdBookingRef) return testRecord.createdBookingRef;
+
+    const details = testRecord.bookingDetails || {};
+    const moduleType = details.moduleType || "staycation";
+
+    const user = await findOrCreateStayUser(prisma, {
+        customerName: testRecord.customerName,
+        customerPhone: testRecord.customerPhone,
+        customerEmail: testRecord.customerEmail,
+    });
+
+    const encryptedPhone = encrypt(testRecord.customerPhone || "");
+    const encryptedEmail = testRecord.customerEmail ? encrypt(testRecord.customerEmail) : null;
+
+    if (moduleType === "staycation") {
+        const bookingRef = await generateStayRefTest();
+        const ciDate = details.checkInDate ? parseStayDateLocal(details.checkInDate) : new Date();
+        const coDate = details.checkOutDate ? parseStayDateLocal(details.checkOutDate) : new Date(Date.now() + 86400000);
+        const numNights = Math.max(1, Math.ceil((coDate.getTime() - ciDate.getTime()) / (1000 * 3600 * 24)));
+        const nightlyRate = details.price ? parseInt(details.price, 10) : 5000;
+        const totalAmount = nightlyRate * numNights;
+        const paidInr = testRecord.amount ? testRecord.amount / 100 : 1;
+
+        const created = await prisma.staycationBooking.create({
+            data: {
+                bookingRef,
+                userId: user?.id || null,
+                propertyId: parseInt(details.propertyId || "1", 10),
+                subPropertyId: details.subPropertyId ? parseInt(details.subPropertyId, 10) : null,
+                customerName: testRecord.customerName,
+                customerPhone: encryptedPhone,
+                customerEmail: encryptedEmail,
+                numGuests: parseInt(details.numGuests || "2", 10),
+                numNights,
+                checkInDate: ciDate,
+                checkOutDate: coDate,
+                nightlyRate,
+                basePrice: totalAmount,
+                totalAmount,
+                advanceAmount: paidInr,
+                balanceAmount: Math.max(0, totalAmount - paidInr),
+                advancePaid: true,
+                advanceMethod: `HDFC SmartGateway (Test): ${hdfcTxnId}`,
+                advancePaidAt: new Date(),
+                status: "confirmed",
+                source: "website_testpayment",
+            },
+            include: { property: true, subProperty: true },
+        });
+
+        sendStayEmail({
+            ...created,
+            customerPhone: testRecord.customerPhone,
+            customerEmail: testRecord.customerEmail,
+        }).catch((e) => console.error("[HDFC Test] Stay email error:", e));
+
+        return bookingRef;
+    }
+
+    const bookingRef = await generateDdRefTest();
+    const bDate = details.bookingDate ? new Date(`${details.bookingDate}T12:00:00`) : new Date();
+    const price = details.price ? parseInt(details.price, 10) : 2500;
+    const paidInr = testRecord.amount ? testRecord.amount / 100 : 1;
+
+    const created = await prisma.ddBooking.create({
+        data: {
+            bookingRef,
+            userId: user?.id || null,
+            screenId: parseInt(details.screenId || "1", 10),
+            packageId: parseInt(details.packageId || "1", 10),
+            bookingDate: bDate,
+            startHour: parseInt(details.startHour || "14", 10),
+            durationHours: parseInt(details.durationHours || "2", 10),
+            customerName: testRecord.customerName,
+            customerPhone: encryptedPhone,
+            customerEmail: encryptedEmail,
+            numGuests: parseInt(details.numGuests || "2", 10),
+            basePrice: price,
+            totalAmount: price,
+            amountPaid: paidInr,
+            amountToCollect: Math.max(0, price - paidInr),
+            paymentMethod: "online",
+            paymentDetails: `HDFC SmartGateway (Test): ${hdfcTxnId}`,
+            paymentStatus: "partial",
+            status: "confirmed",
+            source: "website_testpayment",
+        },
+        include: { screen: true, package: true, addons: true },
+    });
+
+    sendDDEmail({
+        ...created,
+        customerPhone: testRecord.customerPhone,
+        customerEmail: testRecord.customerEmail,
+    }).catch((e) => console.error("[HDFC Test] DD email error:", e));
+
+    return bookingRef;
+}
+
+/** Atomically claim and fulfill a CHARGED TestPayment record across return URL or webhook. */
+async function fulfillTestPaymentRecord(testRecord: any, txnId: string): Promise<any> {
+    if (testRecord.verified) {
+        return testRecord;
+    }
+
+    const claimed = await prisma.testPayment.updateMany({
+        where: { id: testRecord.id, verified: false, status: { in: ["pending", "failed"] } },
+        data: { status: "processing" },
+    });
+
+    if (claimed.count === 0) {
+        // Concurrent request won claim — wait briefly then return updated record
+        for (let attempt = 0; attempt < 5; attempt++) {
+            await new Promise((r) => setTimeout(r, 400));
+            const latest = await prisma.testPayment.findUnique({ where: { id: testRecord.id } });
+            if (latest && (latest.verified || latest.status !== "processing")) {
+                return latest;
+            }
+        }
+        return prisma.testPayment.findUnique({ where: { id: testRecord.id } });
+    }
+
+    try {
+        const createdBookingRef = await processHdfcTestBooking(testRecord, txnId);
+        return await prisma.testPayment.update({
+            where: { id: testRecord.id },
+            data: {
+                verified: true,
+                status: "success",
+                razorpayPaymentId: txnId,
+                createdBookingRef: createdBookingRef || testRecord.createdBookingRef,
+            },
+        });
+    } catch (err) {
+        await prisma.testPayment.updateMany({
+            where: { id: testRecord.id, status: "processing", verified: false },
+            data: { status: "pending" },
+        }).catch(() => {});
+        throw err;
+    }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// ISOLATED /testpayment ROUTES (HDFC SmartGateway ONLY — zero Razorpay)
+// ══════════════════════════════════════════════════════════════════════
+
+router.get("/hdfc-test/options", async (_req: Request, res: Response) => {
+    try {
+        const properties = await prisma.property.findMany({
+            where: { isActive: true },
+            select: {
+                id: true,
+                name: true,
+                slug: true,
+                maxPersons: true,
+                subProperties: {
+                    where: { isActive: true },
+                    select: { id: true, name: true, slug: true },
+                    orderBy: { displayOrder: "asc" },
+                },
+            },
+            orderBy: { displayOrder: "asc" },
+        });
+        const screens = await prisma.ddScreen.findMany({
+            where: { isActive: true },
+            select: { id: true, name: true, slug: true },
+            orderBy: { displayOrder: "asc" },
+        });
+        return res.json({ properties, screens });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message || "Failed to fetch options" });
+    }
+});
+
 router.get("/hdfc-test/allowed-amounts", (_req: Request, res: Response) => {
     return res.json({
-        amounts: ALLOWED_TEST_AMOUNTS.map(a => ({ id: a.id, label: a.label })),
+        amounts: ALLOWED_TEST_AMOUNTS.map((a) => ({ id: a.id, label: a.label })),
     });
 });
 
-// ══════════════════════════════════════════════════════════════════════
-// POST /api/payments/hdfc-test/create-order
-// Creates a test order on HDFC SmartGateway & tracks in test_payments DB
-// SECURITY: Amount is determined server-side from a whitelist ID.
-//           Client-supplied raw amounts are IGNORED to prevent tampering.
-// ══════════════════════════════════════════════════════════════════════
+router.get("/hdfc-test/status/:paymentId", async (req: Request, res: Response) => {
+    try {
+        const paymentId = String(req.params.paymentId || "");
+        const record = await prisma.testPayment.findUnique({ where: { paymentId } });
+        if (!record) {
+            return res.status(404).json({ error: "Test payment record not found" });
+        }
+        return res.json({
+            paymentId: record.paymentId,
+            verified: record.verified,
+            status: record.status,
+            customerName: record.customerName,
+            customerEmail: record.customerEmail,
+            txnId: record.razorpayPaymentId,
+            createdBookingRef: record.createdBookingRef,
+            createdAt: record.createdAt,
+            updatedAt: record.updatedAt,
+        });
+    } catch (error: any) {
+        return res.status(500).json({ error: error.message || "Failed to check status" });
+    }
+});
+
 router.post("/hdfc-test/create-order", async (req: Request, res: Response) => {
     try {
         const { customerName, customerEmail, customerPhone, bookingDetails, testAmountId } = req.body;
-
         if (!customerName || !customerEmail || !customerPhone) {
             return res.status(400).json({ error: "Name, email, and phone are required for test payment" });
         }
 
-        // SERVER-SIDE AMOUNT DETERMINATION — lookup from whitelist, never trust client amount
-        const selectedAmount = ALLOWED_TEST_AMOUNTS.find(a => a.id === String(testAmountId || "1"));
+        const selectedAmount = ALLOWED_TEST_AMOUNTS.find((a) => a.id === String(testAmountId || "1"));
         if (!selectedAmount) {
             return res.status(400).json({ error: "Invalid test amount selection." });
         }
-        const amountStr = selectedAmount.amount.toFixed(2); // e.g. "1.00", "100.00"
-        const amountPaise = Math.round(selectedAmount.amount * 100); // e.g. 100, 10000
 
-        console.log(`[HDFC Test] Server-side amount resolved: ID=${selectedAmount.id}, Amount=${amountStr} INR (${amountPaise} paise)`);
-
-        const hdfcOrderId = generateHdfcOrderId();
+        const cfg = getHdfcConfig();
+        const amountStr = selectedAmount.amount.toFixed(2);
+        const amountPaise = Math.round(selectedAmount.amount * 100);
+        const hdfcOrderId = generateHdfcOrderId("GX");
         const paymentId = `hdfc_test_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-        // Split name for HDFC
-        const nameParts = customerName.trim().split(/\s+/);
-        const firstName = nameParts[0] || "Guest";
-        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : "";
-
-        // Clean phone number (remove +91 prefix if present)
-        const cleanPhone = customerPhone.replace(/^\+91/, "").replace(/\D/g, "").slice(-10);
-
-        console.log(`[HDFC Test] Creating order ${hdfcOrderId} for ${customerName}...`);
-
-        // Call HDFC SmartGateway POST /session
-        const sessionRes = await fetch(`${HDFC_BASE_URL}/session`, {
-            method: "POST",
-            headers: {
-                "Authorization": getHdfcAuthHeader(),
-                "Content-Type": "application/json",
-                "x-merchantid": HDFC_MERCHANT_ID,
-                "x-customerid": paymentId,
-                "x-resellerid": "hdfc_reseller",
-            },
-            body: JSON.stringify({
-                order_id: hdfcOrderId,
-                amount: amountStr, // Variable test amount (e.g. "1.00", "100.00")
-                currency: "INR",
-                customer_id: paymentId,
-                customer_email: customerEmail,
-                customer_phone: cleanPhone,
-                payment_page_client_id: HDFC_CLIENT_ID,
-                action: "paymentPage",
-                return_url: HDFC_RETURN_URL,
-                description: `Galaxia Test Payment - ${bookingDetails?.moduleType === "dd" ? "Digital Diaries" : "Staycation"}`,
-                first_name: firstName.replace(/[^a-zA-Z0-9().\-_\s]/g, ""),
-                last_name: lastName.replace(/[^a-zA-Z0-9().\-_\s]/g, ""),
-                udf1: paymentId, // Store our internal payment ID for correlation
-            }),
-        });
-
-        if (!sessionRes.ok) {
-            const errText = await sessionRes.text();
-            console.error(`[HDFC Test] Session API error (${sessionRes.status}):`, errText);
-            throw new Error(`HDFC API error: ${sessionRes.status} - ${errText}`);
-        }
-
-        const sessionData: any = await sessionRes.json();
-        console.log(`[HDFC Test] Session created:`, JSON.stringify(sessionData, null, 2));
-
-        const paymentUrl = sessionData?.payment_links?.web;
-        if (!paymentUrl) {
-            throw new Error("HDFC did not return a payment page URL");
-        }
-
-        // Store payment attempt in test_payments DB with verified = false
-        // Include HMAC for amount integrity verification at callback
+        const cleanPhone = normalizeIndianPhone(customerPhone);
         const amountHmac = generateAmountHmac(hdfcOrderId, amountPaise);
-        await prisma.testPayment.create({
+
+        const createdTest = await prisma.testPayment.create({
             data: {
                 paymentId,
-                razorpayOrderId: hdfcOrderId, // Reusing this column for HDFC order ID
-                amount: amountPaise, // Server-determined amount in paise
-                customerName,
-                customerEmail,
-                customerPhone,
-                bookingDetails: { ...(bookingDetails || {}), _amountHmac: amountHmac }, // Store HMAC for verification
+                razorpayOrderId: hdfcOrderId,
+                amount: amountPaise,
+                customerName: String(customerName).trim(),
+                customerEmail: String(customerEmail).trim(),
+                customerPhone: cleanPhone || String(customerPhone).trim(),
+                bookingDetails: {
+                    ...(bookingDetails || {}),
+                    _amountHmac: amountHmac,
+                    _expectedAmountPaise: amountPaise,
+                },
                 status: "pending",
                 verified: false,
             },
         });
 
-        return res.json({
-            paymentId,
-            hdfcOrderId,
-            paymentUrl,
-            amount: amountStr,
-            currency: "INR",
-            sdkPayload: sessionData?.sdk_payload || null, // In case we want SDK integration later
-        });
+        try {
+            const sessionData = await createHdfcSession({
+                orderId: hdfcOrderId,
+                amountInrStr: amountStr,
+                customerId: paymentId,
+                customerName,
+                customerEmail,
+                customerPhone: cleanPhone,
+                returnUrl: cfg.testReturnUrl,
+                description: `Galaxia Test Payment - ${bookingDetails?.moduleType === "dd" ? "Digital Diaries" : "Staycation"}`,
+                udf1: paymentId,
+            });
+
+            return res.json({
+                orderId: sessionData.order_id || hdfcOrderId,
+                hdfcOrderId,
+                paymentId,
+                amount: amountPaise,
+                currency: "INR",
+                paymentUrl: sessionData.payment_links.web,
+            });
+        } catch (sessionErr: any) {
+            await prisma.testPayment.update({
+                where: { id: createdTest.id },
+                data: { status: "failed" },
+            }).catch(() => {});
+            return res.status(502).json({ error: sessionErr?.message || "HDFC SmartGateway session creation failed" });
+        }
     } catch (error: any) {
         console.error("[HDFC Test] Create order error:", error);
-        return res.status(500).json({ error: error.message || "Failed to create HDFC payment order" });
+        return res.status(500).json({ error: error.message || "Failed to create HDFC test payment order" });
     }
 });
 
-// ══════════════════════════════════════════════════════════════════════
-// POST /api/payments/hdfc-test/verify-return
-// Called after HDFC redirects user back to return_url
-// 1. Verifies HMAC-SHA256 signature from return params
-// 2. Calls GET /orders/{order_id} to confirm status === CHARGED
-// 3. Updates test_payment in DB and creates booking
-// ══════════════════════════════════════════════════════════════════════
 router.post("/hdfc-test/verify-return", async (req: Request, res: Response) => {
     try {
-        const params = req.body; // { order_id, status, status_id, signature, signature_algorithm, ... }
-        const { order_id, status, signature, signature_algorithm } = params;
-
-        if (!order_id) {
+        const params = req.body || {};
+        const orderId = String(params.order_id || "").trim();
+        if (!orderId) {
             return res.status(400).json({ error: "Missing order_id" });
         }
 
-        console.log(`[HDFC Test] Return URL hit for order ${order_id}, status: ${status}`);
-
-        // Step 1: Verify HMAC-SHA256 signature if present
-        let signatureValid = false;
-        if (signature && HDFC_RESPONSE_KEY) {
-            try {
-                // Exclude signature and signature_algorithm from params
-                const filteredParams: Record<string, string> = {};
-                for (const key of Object.keys(params)) {
-                    if (key !== "signature" && key !== "signature_algorithm") {
-                        filteredParams[key] = String(params[key]);
-                    }
-                }
-
-                // Sort keys alphabetically
-                const sortedKeys = Object.keys(filteredParams).sort();
-
-                // Build key=value& string
-                let paramString = sortedKeys.map(k => `${k}=${filteredParams[k]}`).join("&");
-
-                // URL-encode the entire string
-                const encodedParams = encodeURIComponent(paramString);
-
-                // Compute HMAC-SHA256 with Response Key, base64 encoded
-                const computedHmac = crypto
-                    .createHmac("sha256", HDFC_RESPONSE_KEY)
-                    .update(encodedParams)
-                    .digest("base64");
-
-                const receivedHmac = decodeURIComponent(signature);
-                signatureValid = (decodeURIComponent(computedHmac) === receivedHmac);
-
-                console.log(`[HDFC Test] Signature verification: ${signatureValid ? "PASSED ✅" : "FAILED ❌"}`);
-            } catch (sigErr) {
-                console.error("[HDFC Test] Signature verification error:", sigErr);
-            }
+        const signatureValid = verifyHdfcReturnSignature(params);
+        if (!signatureValid) {
+            console.warn(`[HDFC Test] Signature verification FAILED for order ${orderId}`);
+            return res.status(403).json({ verified: false, status: "failed", signatureValid: false, error: "Invalid HDFC response signature" });
         }
 
-        // Step 2: ALWAYS call GET /orders/{order_id} to verify status server-to-server
-        // (This is the authoritative check — signature alone is not sufficient)
-        const statusRes = await fetch(`${HDFC_BASE_URL}/orders/${order_id}`, {
-            method: "GET",
-            headers: {
-                "Authorization": getHdfcAuthHeader(),
-                "Content-Type": "application/json",
-                "x-merchantid": HDFC_MERCHANT_ID,
-                "x-customerid": "status_check",
-                "x-resellerid": "hdfc_reseller",
-            },
-        });
-
-        if (!statusRes.ok) {
-            const errText = await statusRes.text();
-            console.error(`[HDFC Test] Order status API error (${statusRes.status}):`, errText);
-            throw new Error(`HDFC status check failed: ${statusRes.status}`);
-        }
-
-        const orderData: any = await statusRes.json();
-        console.log(`[HDFC Test] Order status response:`, JSON.stringify(orderData, null, 2));
-
-        const hdfcStatus = orderData.status; // CHARGED, AUTHENTICATION_FAILED, etc.
-        const txnId = orderData.txn_id || orderData.txn_uuid || order_id;
-        const isCharged = hdfcStatus === "CHARGED";
-
-        // Step 3: Find our test_payment record and update it
-        const testRecord = await prisma.testPayment.findFirst({
-            where: { razorpayOrderId: order_id },
-        });
-
+        const testRecord = await prisma.testPayment.findFirst({ where: { razorpayOrderId: orderId } });
         if (!testRecord) {
             return res.status(404).json({ error: "Test payment record not found for this order" });
         }
 
-        // Step 3.5: AMOUNT INTEGRITY CHECK — verify HDFC charged amount matches our stored amount
-        if (isCharged) {
-            const hdfcChargedAmount = orderData.amount ? Math.round(parseFloat(orderData.amount) * 100) : null;
-            if (hdfcChargedAmount !== null && hdfcChargedAmount !== testRecord.amount) {
-                console.error(`🚨 [HDFC Test] AMOUNT MISMATCH DETECTED! Order ${order_id}: ` +
-                    `Expected ${testRecord.amount} paise, HDFC charged ${hdfcChargedAmount} paise. ` +
-                    `Possible tampering attempt! Rejecting transaction.`);
-                
-                await prisma.testPayment.update({
-                    where: { id: testRecord.id },
-                    data: { status: "failed" },
-                });
+        const orderData = await getHdfcOrderStatus(orderId, "test_verify");
+        const hdfcStatus = orderData.status;
+        const txnId = orderData.txn_id || orderData.txn_uuid || orderId;
+        const hdfcAmountPaise = parseHdfcAmountPaise(orderData);
+        const storedDetails: any = testRecord.bookingDetails || {};
 
-                return res.status(403).json({
-                    verified: false,
-                    status: "failed",
-                    error: "Amount integrity check failed. The charged amount does not match the expected amount. Transaction rejected.",
-                    hdfcStatus,
-                    paymentId: testRecord.paymentId,
-                });
-            }
-
-            // Also verify HMAC integrity if stored
-            const storedDetails: any = testRecord.bookingDetails || {};
-            if (storedDetails._amountHmac) {
-                const expectedHmac = generateAmountHmac(order_id, testRecord.amount);
-                if (storedDetails._amountHmac !== expectedHmac) {
-                    console.error(`🚨 [HDFC Test] HMAC INTEGRITY FAILED for order ${order_id}! ` +
-                        `Stored HMAC does not match recalculated HMAC. Possible DB tampering.`);
-                }
-            }
-        }
-
-        if (isCharged && !testRecord.verified) {
-            // Payment successful — create booking!
-            let createdBookingRef: string | null = null;
-            try {
-                createdBookingRef = await processHdfcTestBooking(testRecord, txnId);
-            } catch (bookingErr) {
-                console.error("[HDFC Test] Booking creation error:", bookingErr);
-            }
-
-            await prisma.testPayment.update({
-                where: { id: testRecord.id },
-                data: {
-                    verified: true,
-                    status: "success",
-                    razorpayPaymentId: txnId, // Reusing column for HDFC txn ID
-                    createdBookingRef: createdBookingRef || testRecord.createdBookingRef,
-                },
-            });
-
-            console.log(`✅ [HDFC Test] Payment ${testRecord.paymentId} CHARGED! Booking: ${createdBookingRef}`);
-
-            return res.json({
-                verified: true,
-                status: "success",
-                hdfcStatus,
-                txnId,
-                paymentId: testRecord.paymentId,
-                createdBookingRef,
-                signatureValid,
-            });
-        } else if (isCharged && testRecord.verified) {
-            // Already processed (idempotent)
-            return res.json({
-                verified: true,
-                status: "success",
-                hdfcStatus,
-                txnId,
-                paymentId: testRecord.paymentId,
-                createdBookingRef: testRecord.createdBookingRef,
-                signatureValid,
-                note: "Already processed",
-            });
-        } else {
-            // Not charged (failed, pending, etc.)
-            const failStatus = ["AUTHENTICATION_FAILED", "AUTHORIZATION_FAILED", "JUSPAY_DECLINED"].includes(hdfcStatus)
-                ? "failed" : "pending";
-
-            await prisma.testPayment.update({
-                where: { id: testRecord.id },
-                data: { status: failStatus },
-            });
-
-            return res.json({
+        if (hdfcAmountPaise !== null && hdfcAmountPaise !== testRecord.amount) {
+            console.error(`🚨 [HDFC Test] AMOUNT MISMATCH for ${orderId}: expected ${testRecord.amount}, got ${hdfcAmountPaise}`);
+            await prisma.testPayment.update({ where: { id: testRecord.id }, data: { status: "failed" } });
+            return res.status(403).json({
                 verified: false,
-                status: failStatus,
+                status: "failed",
+                error: "Amount integrity check failed.",
                 hdfcStatus,
                 paymentId: testRecord.paymentId,
                 signatureValid,
             });
         }
+
+        if (storedDetails._amountHmac && !verifyAmountHmac(orderId, testRecord.amount, storedDetails._amountHmac)) {
+            console.error(`🚨 [HDFC Test] _amountHmac MISMATCH for ${orderId}`);
+            await prisma.testPayment.update({ where: { id: testRecord.id }, data: { status: "failed" } });
+            return res.status(403).json({
+                verified: false,
+                status: "failed",
+                error: "Order integrity check failed.",
+                hdfcStatus,
+                paymentId: testRecord.paymentId,
+                signatureValid,
+            });
+        }
+
+        if (hdfcStatus === "CHARGED") {
+            const finalRecord = await fulfillTestPaymentRecord(testRecord, txnId);
+            return res.json({
+                verified: Boolean(finalRecord?.verified),
+                status: finalRecord?.verified ? "success" : (finalRecord?.status || "processing"),
+                hdfcStatus,
+                txnId: finalRecord?.razorpayPaymentId || txnId,
+                paymentId: testRecord.paymentId,
+                createdBookingRef: finalRecord?.createdBookingRef || null,
+                signatureValid,
+            });
+        }
+
+        const nonCharged = mapHdfcNonChargedStatus(hdfcStatus);
+        await prisma.testPayment.updateMany({
+            where: { id: testRecord.id, verified: false },
+            data: { status: nonCharged },
+        });
+
+        return res.json({
+            verified: false,
+            status: nonCharged,
+            hdfcStatus,
+            paymentId: testRecord.paymentId,
+            signatureValid,
+        });
     } catch (error: any) {
         console.error("[HDFC Test] Verify return error:", error);
         return res.status(500).json({ error: error.message || "Payment verification failed" });
@@ -494,114 +440,532 @@ router.post("/hdfc-test/verify-return", async (req: Request, res: Response) => {
 });
 
 // ══════════════════════════════════════════════════════════════════════
-// POST /api/payments/webhook/hdfc-test
-// Receives HDFC SmartGateway webhook notifications
-// Authenticated via Basic Auth (username:password configured in HDFC dashboard)
+// PRODUCTION STAYCATION HDFC ROUTES (/api/payments/hdfc-stay/*)
 // ══════════════════════════════════════════════════════════════════════
-router.post("/webhook/hdfc-test", async (req: Request, res: Response) => {
+
+function extractCustomerUserId(req: Request): number | null {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
     try {
-        // Step 1: Verify Basic Auth credentials
-        const authHeader = req.headers["authorization"] || "";
-        if (HDFC_WEBHOOK_USERNAME && HDFC_WEBHOOK_PASSWORD) {
-            if (!authHeader.startsWith("Basic ")) {
-                console.warn("[HDFC Webhook] Missing Basic Auth header");
-                return res.status(401).json({ error: "Unauthorized" });
-            }
+        const token = authHeader.split(" ")[1];
+        const decoded = jwt.verify(token, process.env.JWT_SECRET || "fallback-secret") as any;
+        if (decoded?.type === "customer" && decoded?.id) {
+            return Number(decoded.id);
+        }
+    } catch {
+        // Invalid or expired token — guest flows still link by email/phone cleanly
+    }
+    return null;
+}
 
-            const decoded = Buffer.from(authHeader.slice(6), "base64").toString("utf8");
-            const [username, ...passwordParts] = decoded.split(":");
-            const password = passwordParts.join(":"); // In case password contains colons
+router.post("/hdfc-stay/create-order", async (req: Request, res: Response) => {
+    try {
+        const { amount, bookingPayload } = req.body;
+        const parsedAmount = Number(amount);
 
-            if (username !== HDFC_WEBHOOK_USERNAME || password !== HDFC_WEBHOOK_PASSWORD) {
-                console.warn(`[HDFC Webhook] Invalid credentials: ${username}`);
-                return res.status(401).json({ error: "Invalid webhook credentials" });
-            }
+        if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+            return res.status(400).json({ error: "Valid payment amount is required" });
+        }
+        if (!bookingPayload || typeof bookingPayload !== "object") {
+            return res.status(400).json({ error: "Booking payload is required" });
         }
 
-        const eventName = req.body?.event_name;
-        const orderContent = req.body?.content?.order;
-        const orderId = orderContent?.order_id;
+        const customerName = String(bookingPayload.customerName || "").trim();
+        const cleanPhone = normalizeIndianPhone(bookingPayload.customerPhone);
+        const customerEmail = bookingPayload.customerEmail ? String(bookingPayload.customerEmail).trim() : null;
 
-        console.log(`[HDFC Webhook] Received event: ${eventName} for order: ${orderId}`);
+        if (!customerName || cleanPhone.length < 10) {
+            return res.status(400).json({ error: "Customer name and valid 10-digit phone number are required" });
+        }
+
+        // Pre-payment validation: active flags, cumulative availability + blocks, 1-day eligibility, coupon check, +15m hold lock
+        try {
+            await validateStayOrderBeforeSession(bookingPayload);
+        } catch (valErr: any) {
+            const msg = String(valErr?.message || "");
+            if (msg === "DATE_CONFLICT") {
+                return res.status(409).json({ error: "Selected dates or villa capacity are no longer available. Please choose different dates or units." });
+            }
+            if (msg === "PROPERTY_INACTIVE") {
+                return res.status(403).json({ error: "Selected property is currently under maintenance." });
+            }
+            if (msg === "INVALID_DATES" || msg === "INVALID_PROPERTY" || msg === "EMPTY_ORDER") {
+                return res.status(400).json({ error: "Invalid property or check-in/check-out dates." });
+            }
+            if (msg.startsWith("ONE_DAY_STAY_INELIGIBLE:")) {
+                return res.status(400).json({ error: msg.slice("ONE_DAY_STAY_INELIGIBLE:".length) });
+            }
+            if (msg.startsWith("COUPON_INVALID:")) {
+                return res.status(400).json({ error: msg.slice("COUPON_INVALID:".length) });
+            }
+            throw valErr;
+        }
+
+        const cfg = getHdfcConfig();
+        const hdfcOrderId = generateHdfcOrderId("ST");
+        const amountPaise = Math.round(parsedAmount * 100);
+        const amountInrStr = (amountPaise / 100).toFixed(2);
+        const amountHmac = generateAmountHmac(hdfcOrderId, amountPaise);
+        const receiptToken = generateReceiptToken(hdfcOrderId);
+        const loggedInUserId = extractCustomerUserId(req);
+
+        const storedPayload = {
+            ...bookingPayload,
+            customerName,
+            customerPhone: cleanPhone,
+            customerEmail,
+            ...(loggedInUserId ? { userId: loggedInUserId } : {}),
+            _amountHmac: amountHmac,
+            _expectedAmountPaise: amountPaise,
+            _receiptToken: receiptToken,
+        };
+
+        const pendingRecord = await prisma.pendingDdPayment.create({
+            data: {
+                razorpayOrderId: hdfcOrderId,
+                amount: amountPaise,
+                bookingPayload: storedPayload,
+                customerName,
+                customerPhone: cleanPhone,
+                customerEmail,
+                status: "pending",
+                module: "stay",
+            },
+        });
+
+        try {
+            const propLabel = bookingPayload.propertyName || (bookingPayload.isMulti ? "Galaxia Staycation (Multi-Villa)" : "Galaxia Staycation");
+            const sessionData = await createHdfcSession({
+                orderId: hdfcOrderId,
+                amountInrStr,
+                customerId: `stay_${loggedInUserId || cleanPhone}`,
+                customerName,
+                customerEmail,
+                customerPhone: cleanPhone,
+                returnUrl: cfg.stayReturnUrl,
+                description: `Galaxia Booking - ${String(propLabel).slice(0, 60)}`,
+                udf1: String(pendingRecord.id),
+                udf2: bookingPayload.quoteId ? String(bookingPayload.quoteId) : "stay_web",
+            });
+
+            return res.json({
+                orderId: sessionData.order_id || hdfcOrderId,
+                hdfcOrderId,
+                amount: amountPaise,
+                currency: "INR",
+                paymentUrl: sessionData.payment_links.web,
+                receiptToken,
+            });
+        } catch (sessionErr: any) {
+            await prisma.pendingDdPayment.update({
+                where: { id: pendingRecord.id },
+                data: { status: "failed" },
+            }).catch(() => {});
+            console.error("[HDFC Stay] Session error:", sessionErr);
+            return res.status(502).json({ error: sessionErr?.message || "Failed to initiate HDFC payment session" });
+        }
+    } catch (error: any) {
+        console.error("[HDFC Stay] Create order error:", error);
+        return res.status(500).json({ error: error.message || "Failed to create Staycation payment order" });
+    }
+});
+
+/** Wait briefly if a concurrent frontend/webhook worker is actively fulfilling this order. */
+async function waitForInFlightFulfillment(orderId: string): Promise<any> {
+    for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 450));
+        const refreshed = await prisma.pendingDdPayment.findFirst({
+            where: { razorpayOrderId: orderId, module: "stay" },
+        });
+        if (!refreshed) return null;
+        if (refreshed.status === "fulfilled" || refreshed.status === "webhook_fulfilled" || refreshed.status === "conflict_refund_needed") {
+            return refreshed;
+        }
+        if (refreshed.status !== "frontend_processing" && refreshed.status !== "webhook_processing") {
+            return refreshed;
+        }
+    }
+    return prisma.pendingDdPayment.findFirst({ where: { razorpayOrderId: orderId, module: "stay" } });
+}
+
+/** Shared fulfillment + amount check for Staycation CHARGED orders (return URL, poll, or webhook). */
+async function processChargedStayOrder(
+    pendingRecord: any,
+    orderData: any,
+    claimedBy: "frontend" | "webhook"
+): Promise<{
+    verified: boolean;
+    status: string;
+    txnId: string;
+    bookingRefs?: string[];
+    successData?: any;
+    error?: string;
+    httpStatus?: number;
+}> {
+    const orderId = pendingRecord.razorpayOrderId;
+    const txnId = orderData.txn_id || orderData.txn_uuid || orderId;
+    const p: any = pendingRecord.bookingPayload || {};
+
+    const hdfcAmountPaise = parseHdfcAmountPaise(orderData);
+    if (hdfcAmountPaise !== null && hdfcAmountPaise !== pendingRecord.amount) {
+        console.error(`🚨 [HDFC Stay] AMOUNT MISMATCH for ${orderId}: expected ${pendingRecord.amount}, got ${hdfcAmountPaise}`);
+        await prisma.pendingDdPayment.update({ where: { id: pendingRecord.id }, data: { status: "failed" } });
+        return { verified: false, status: "failed", txnId, error: "Amount integrity check failed.", httpStatus: 403 };
+    }
+
+    if (p._amountHmac && !verifyAmountHmac(orderId, pendingRecord.amount, p._amountHmac)) {
+        console.error(`🚨 [HDFC Stay] _amountHmac MISMATCH for ${orderId}`);
+        await prisma.pendingDdPayment.update({ where: { id: pendingRecord.id }, data: { status: "failed" } });
+        return { verified: false, status: "failed", txnId, error: "Order integrity check failed.", httpStatus: 403 };
+    }
+
+    if (pendingRecord.status === "fulfilled" || pendingRecord.status === "webhook_fulfilled") {
+        const fulfilled = await fulfillPendingStayOrder(pendingRecord, pendingRecord.razorpayPaymentId || txnId, "Online (HDFC)", claimedBy);
+        return {
+            verified: true,
+            status: "success",
+            txnId: pendingRecord.razorpayPaymentId || txnId,
+            bookingRefs: fulfilled.bookingRefs,
+            successData: fulfilled.successData,
+        };
+    }
+
+    const processingState = claimedBy === "webhook" ? "webhook_processing" : "frontend_processing";
+    const claim = await prisma.pendingDdPayment.updateMany({
+        where: { id: pendingRecord.id, module: "stay", status: { in: ["pending", "failed"] } },
+        data: { status: processingState },
+    });
+
+    if (claim.count === 0) {
+        const resolved = await waitForInFlightFulfillment(orderId);
+        const rp: any = resolved?.bookingPayload || {};
+        if (resolved && (resolved.status === "fulfilled" || resolved.status === "webhook_fulfilled")) {
+            const fulfilled = await fulfillPendingStayOrder(resolved, resolved.razorpayPaymentId || txnId, "Online (HDFC)", claimedBy);
+            return {
+                verified: true,
+                status: "success",
+                txnId: resolved.razorpayPaymentId || txnId,
+                bookingRefs: fulfilled.bookingRefs,
+                successData: fulfilled.successData,
+            };
+        }
+        if (resolved?.status === "conflict_refund_needed") {
+            return {
+                verified: false,
+                status: "conflict_refund_needed",
+                txnId,
+                error: `Dates became unavailable during checkout. Payment ref ${txnId} has been flagged for immediate refund.`,
+                httpStatus: 409,
+            };
+        }
+        return { verified: false, status: rp._processing ? "processing" : (resolved?.status || "processing"), txnId };
+    }
+
+    try {
+        const fulfilled = await fulfillPendingStayOrder(pendingRecord, txnId, "Online (HDFC)", claimedBy);
+        return {
+            verified: true,
+            status: "success",
+            txnId,
+            bookingRefs: fulfilled.bookingRefs,
+            successData: fulfilled.successData,
+        };
+    } catch (err: any) {
+        const msg = String(err?.message || "");
+        if (msg === "DATE_CONFLICT" || msg === "PROPERTY_INACTIVE" || msg.startsWith("ONE_DAY_STAY_INELIGIBLE:")) {
+            console.error(`🚨 CRITICAL [HDFC Stay] CHARGED order ${orderId} (${txnId}) hit ${msg} — flagging conflict_refund_needed`);
+            await prisma.pendingDdPayment.update({
+                where: { id: pendingRecord.id },
+                data: { status: "conflict_refund_needed", razorpayPaymentId: txnId },
+            }).catch(() => {});
+            auditLog({
+                action: "payment_conflict_refund_needed",
+                entityType: "pending_dd_payment",
+                entityId: pendingRecord.id,
+                details: { orderId, txnId, reason: msg },
+            });
+            return {
+                verified: false,
+                status: "conflict_refund_needed",
+                txnId,
+                error: `Selected rooms were booked by another guest while payment was completing. Please share payment ID ${txnId} with support for an automatic refund.`,
+                httpStatus: 409,
+            };
+        }
+
+        // Transient error — revert from processing back to pending so webhook/retry can recover
+        await prisma.pendingDdPayment.updateMany({
+            where: { id: pendingRecord.id, status: processingState },
+            data: { status: "pending" },
+        }).catch(() => {});
+        throw err;
+    }
+}
+
+router.post("/hdfc-stay/verify-return", async (req: Request, res: Response) => {
+    try {
+        const params = req.body || {};
+        const orderId = String(params.order_id || "").trim();
+        if (!orderId) {
+            return res.status(400).json({ error: "Missing order_id" });
+        }
+
+        const signatureValid = verifyHdfcReturnSignature(params);
+        if (!signatureValid) {
+            console.warn(`[HDFC Stay] Signature verification FAILED for order ${orderId}`);
+            return res.status(403).json({ verified: false, status: "failed", signatureValid: false, error: "Invalid HDFC response signature" });
+        }
+
+        const pendingRecord = await prisma.pendingDdPayment.findFirst({
+            where: { razorpayOrderId: orderId, module: "stay" },
+        });
+        if (!pendingRecord) {
+            return res.status(404).json({ error: "Pending Staycation order not found" });
+        }
+
+        const p: any = pendingRecord.bookingPayload || {};
+        const receiptToken = p._receiptToken || generateReceiptToken(orderId);
+
+        const orderData = await getHdfcOrderStatus(orderId, "stay_verify");
+        const hdfcStatus = orderData.status;
+
+        if (hdfcStatus === "CHARGED") {
+            const outcome = await processChargedStayOrder(pendingRecord, orderData, "frontend");
+            if (outcome.httpStatus && outcome.httpStatus !== 200) {
+                return res.status(outcome.httpStatus).json({ ...outcome, hdfcStatus, signatureValid });
+            }
+            return res.json({
+                ...outcome,
+                hdfcStatus,
+                orderId,
+                receiptToken,
+                signatureValid,
+            });
+        }
+
+        const mappedStatus = mapHdfcNonChargedStatus(hdfcStatus);
+        if (pendingRecord.status === "pending") {
+            await prisma.pendingDdPayment.updateMany({
+                where: { id: pendingRecord.id, status: "pending" },
+                data: { status: mappedStatus },
+            });
+        }
+
+        return res.json({
+            verified: false,
+            status: mappedStatus,
+            hdfcStatus,
+            orderId,
+            error: orderData.bank_error_message || orderData.error_message || undefined,
+            signatureValid,
+        });
+    } catch (error: any) {
+        console.error("[HDFC Stay] Verify return error:", error);
+        return res.status(500).json({ error: error.message || "Payment verification failed" });
+    }
+});
+
+router.get("/hdfc-stay/order-status/:orderId", async (req: Request, res: Response) => {
+    try {
+        const orderId = String(req.params.orderId || "").trim();
+        const rt = typeof req.query.rt === "string" ? req.query.rt : "";
+        const authUserId = extractCustomerUserId(req);
+
+        const pendingRecord = await prisma.pendingDdPayment.findFirst({
+            where: { razorpayOrderId: orderId, module: "stay" },
+        });
+        if (!pendingRecord) {
+            return res.status(404).json({ error: "Staycation payment order not found" });
+        }
+
+        const p: any = pendingRecord.bookingPayload || {};
+        const authorizedForDetails =
+            verifyReceiptToken(orderId, rt) ||
+            (authUserId !== null && p.userId && Number(p.userId) === authUserId);
+
+        // If already fulfilled, return immediately
+        if (pendingRecord.status === "fulfilled" || pendingRecord.status === "webhook_fulfilled") {
+            const fulfilled = await fulfillPendingStayOrder(
+                pendingRecord,
+                pendingRecord.razorpayPaymentId || orderId,
+                "Online (HDFC)",
+                "frontend"
+            );
+            return res.json({
+                verified: true,
+                status: "success",
+                hdfcStatus: "CHARGED",
+                orderId,
+                txnId: pendingRecord.razorpayPaymentId || orderId,
+                bookingRefs: fulfilled.bookingRefs,
+                ...(authorizedForDetails ? { successData: fulfilled.successData } : {}),
+            });
+        }
+
+        // Otherwise check HDFC S2S (supports PENDING_VBV polling recovery)
+        const orderData = await getHdfcOrderStatus(orderId, "stay_poll");
+        const hdfcStatus = orderData.status;
+
+        if (hdfcStatus === "CHARGED") {
+            const outcome = await processChargedStayOrder(pendingRecord, orderData, "frontend");
+            if (outcome.httpStatus && outcome.httpStatus !== 200) {
+                return res.status(outcome.httpStatus).json({ ...outcome, hdfcStatus });
+            }
+            return res.json({
+                verified: outcome.verified,
+                status: outcome.status,
+                hdfcStatus,
+                orderId,
+                txnId: outcome.txnId,
+                bookingRefs: outcome.bookingRefs,
+                ...(authorizedForDetails ? { successData: outcome.successData } : {}),
+            });
+        }
+
+        const mappedStatus = mapHdfcNonChargedStatus(hdfcStatus);
+        if (pendingRecord.status === "pending" && mappedStatus === "failed") {
+            await prisma.pendingDdPayment.updateMany({
+                where: { id: pendingRecord.id, status: "pending" },
+                data: { status: "failed" },
+            });
+        }
+
+        return res.json({
+            verified: false,
+            status: pendingRecord.status === "conflict_refund_needed" ? "conflict_refund_needed" : mappedStatus,
+            hdfcStatus,
+            orderId,
+            error: orderData.bank_error_message || orderData.error_message || undefined,
+        });
+    } catch (error: any) {
+        console.error("[HDFC Stay] Order status error:", error);
+        return res.status(500).json({ error: error.message || "Failed to fetch payment order status" });
+    }
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// SHARED PRODUCTION WEBHOOK HANDLER (/webhook/hdfc-stay & /webhook/hdfc-test)
+// Routes events safely by DB record (Staycation PendingDdPayment vs TestPayment)
+// ══════════════════════════════════════════════════════════════════════
+
+async function handleHdfcWebhook(req: Request, res: Response) {
+    try {
+        if (!verifyHdfcWebhookBasicAuth(req.headers["authorization"])) {
+            console.warn("[HDFC Webhook] Unauthorized request (invalid/missing Basic Auth)");
+            return res.status(401).json({ error: "Unauthorized" });
+        }
+
+        const eventName = String(req.body?.event_name || "");
+        const orderContent = req.body?.content?.order;
+        const orderId = String(orderContent?.order_id || "").trim();
+
+        console.log(`[HDFC Webhook] Event=${eventName} Order=${orderId || "(none)"}`);
 
         if (!orderId) {
             return res.json({ status: "ok", note: "No order_id in payload" });
         }
 
-        if (eventName === "ORDER_SUCCEEDED" || eventName === "TXN_CHARGED" || orderContent?.status === "CHARGED") {
-            // Verify by calling GET /orders/{order_id}
-            let hdfcVerifiedStatus = "CHARGED";
-            let txnId = orderContent?.txn_id || orderContent?.txn_uuid || orderId;
+        const pendingStay = await prisma.pendingDdPayment.findFirst({
+            where: { razorpayOrderId: orderId, module: "stay" },
+        });
+        const testRecord = !pendingStay
+            ? await prisma.testPayment.findFirst({ where: { razorpayOrderId: orderId } })
+            : null;
 
-            try {
-                const statusRes = await fetch(`${HDFC_BASE_URL}/orders/${orderId}`, {
-                    method: "GET",
-                    headers: {
-                        "Authorization": getHdfcAuthHeader(),
-                        "Content-Type": "application/json",
-                        "x-merchantid": HDFC_MERCHANT_ID,
-                        "x-customerid": "webhook_verify",
-                        "x-resellerid": "hdfc_reseller",
-                    },
-                });
-
-                if (statusRes.ok) {
-                    const orderData: any = await statusRes.json();
-                    hdfcVerifiedStatus = orderData.status;
-                    txnId = orderData.txn_id || orderData.txn_uuid || txnId;
-                    console.log(`[HDFC Webhook] Verified order status: ${hdfcVerifiedStatus}`);
-                }
-            } catch (verifyErr) {
-                console.error("[HDFC Webhook] Status verification error (non-fatal):", verifyErr);
-            }
-
-            if (hdfcVerifiedStatus === "CHARGED") {
-                const testRecord = await prisma.testPayment.findFirst({
-                    where: { razorpayOrderId: orderId },
-                });
-
-                if (testRecord && !testRecord.verified) {
-                    let createdBookingRef: string | null = null;
-                    try {
-                        createdBookingRef = await processHdfcTestBooking(testRecord, txnId);
-                    } catch (bookingErr) {
-                        console.error("[HDFC Webhook] Booking creation error:", bookingErr);
-                    }
-
-                    await prisma.testPayment.update({
-                        where: { id: testRecord.id },
-                        data: {
-                            verified: true,
-                            status: "success",
-                            razorpayPaymentId: txnId,
-                            createdBookingRef: createdBookingRef || testRecord.createdBookingRef,
-                        },
-                    });
-
-                    console.log(`✅ [HDFC Webhook] Payment ${testRecord.paymentId} confirmed via webhook! Booking: ${createdBookingRef}`);
-                } else if (testRecord?.verified) {
-                    console.log(`[HDFC Webhook] Order ${orderId} already processed (idempotent skip).`);
-                }
-            }
-        } else if (eventName === "ORDER_FAILED" || eventName === "TXN_FAILED") {
-            const testRecord = await prisma.testPayment.findFirst({
-                where: { razorpayOrderId: orderId },
-            });
-            if (testRecord && !testRecord.verified) {
-                await prisma.testPayment.update({
-                    where: { id: testRecord.id },
-                    data: { status: "failed" },
-                });
-                console.log(`❌ [HDFC Webhook] Payment ${testRecord.paymentId} marked FAILED.`);
-            }
+        if (!pendingStay && !testRecord) {
+            console.warn(`[HDFC Webhook] Order ${orderId} not found in Staycation or Test records`);
+            return res.json({ status: "ok", note: "Order not found" });
         }
 
-        // MUST return 200 immediately to prevent HDFC retries
+        const isSuccessEvent =
+            eventName === "ORDER_SUCCEEDED" ||
+            eventName === "TXN_CHARGED" ||
+            orderContent?.status === "CHARGED";
+
+        const isFailureEvent =
+            eventName === "ORDER_FAILED" ||
+            eventName === "TXN_FAILED";
+
+        const isRefundEvent =
+            eventName === "ORDER_REFUNDED" ||
+            eventName === "AUTO_REFUND_SUCCEEDED";
+
+        if (isSuccessEvent) {
+            // Mandatory server-to-server GET /orders/{orderId} verification — fail closed on API failure
+            const orderData = await getHdfcOrderStatus(orderId, "webhook_verify");
+            const verifiedStatus = orderData.status;
+            const txnId = orderData.txn_id || orderData.txn_uuid || orderId;
+
+            if (verifiedStatus !== "CHARGED") {
+                console.warn(`[HDFC Webhook] Order ${orderId} S2S status=${verifiedStatus} (not CHARGED yet)`);
+                if (pendingStay && pendingStay.status === "pending") {
+                    await prisma.pendingDdPayment.updateMany({
+                        where: { id: pendingStay.id, status: "pending" },
+                        data: { status: mapHdfcNonChargedStatus(verifiedStatus) },
+                    });
+                } else if (testRecord && !testRecord.verified) {
+                    await prisma.testPayment.updateMany({
+                        where: { id: testRecord.id, verified: false },
+                        data: { status: mapHdfcNonChargedStatus(verifiedStatus) },
+                    });
+                }
+                return res.json({ status: "ok", hdfcStatus: verifiedStatus });
+            }
+
+            if (pendingStay) {
+                const outcome = await processChargedStayOrder(pendingStay, orderData, "webhook");
+                if (outcome.verified) {
+                    console.log(`✅ [HDFC Webhook] Staycation order ${orderId} fulfilled: ${outcome.bookingRefs?.join(", ")}`);
+                }
+                return res.json({ status: "ok", bookingRefs: outcome.bookingRefs });
+            }
+
+            if (testRecord) {
+                const hdfcAmountPaise = parseHdfcAmountPaise(orderData);
+                const details: any = testRecord.bookingDetails || {};
+                if (
+                    (hdfcAmountPaise !== null && hdfcAmountPaise !== testRecord.amount) ||
+                    (details._amountHmac && !verifyAmountHmac(orderId, testRecord.amount, details._amountHmac))
+                ) {
+                    console.error(`🚨 [HDFC Webhook] TestPayment ${orderId} integrity mismatch!`);
+                    await prisma.testPayment.update({ where: { id: testRecord.id }, data: { status: "failed" } });
+                    return res.json({ status: "ok", note: "Amount mismatch rejected" });
+                }
+                const updated = await fulfillTestPaymentRecord(testRecord, txnId);
+                console.log(`✅ [HDFC Webhook] TestPayment ${testRecord.paymentId} confirmed: ${updated?.createdBookingRef}`);
+                return res.json({ status: "ok", createdBookingRef: updated?.createdBookingRef });
+            }
+        } else if (isFailureEvent) {
+            if (pendingStay && (pendingStay.status === "pending" || pendingStay.status === "processing")) {
+                await prisma.pendingDdPayment.updateMany({
+                    where: { id: pendingStay.id, status: "pending" },
+                    data: { status: "failed" },
+                });
+            } else if (testRecord && !testRecord.verified) {
+                await prisma.testPayment.updateMany({
+                    where: { id: testRecord.id, verified: false },
+                    data: { status: "failed" },
+                });
+            }
+            return res.json({ status: "ok" });
+        } else if (isRefundEvent) {
+            auditLog({
+                action: "payment_refund_webhook",
+                entityType: pendingStay ? "pending_dd_payment" : "test_payment",
+                entityId: pendingStay ? pendingStay.id : testRecord!.id,
+                details: { orderId, eventName, amountRefunded: orderContent?.amount_refunded },
+            });
+            return res.json({ status: "ok" });
+        }
+
         return res.json({ status: "ok" });
     } catch (error: any) {
-        console.error("[HDFC Webhook] Processing error:", error);
-        return res.status(500).json({ error: error.message || "Webhook handling failed" });
+        console.error("[HDFC Webhook] Error:", error);
+        return res.status(500).json({ error: error.message || "Webhook processing failed" });
     }
-});
+}
+
+router.post("/webhook/hdfc-stay", handleHdfcWebhook);
+router.post("/webhook/hdfc-test", handleHdfcWebhook);
 
 export default router;

@@ -18,6 +18,7 @@ import {
     formatBookingDisplayDate,
     formatBookingInr,
     loadBookingSuccessData,
+    saveBookingSuccessData,
 } from "@/lib/bookingSuccess";
 
 export default function StaycationBookingSuccessPage() {
@@ -26,8 +27,38 @@ export default function StaycationBookingSuccessPage() {
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
-        setData(loadBookingSuccessData("staycation"));
-        setMounted(true);
+        const stored = loadBookingSuccessData("staycation");
+        if (stored && stored.bookingRefs?.length > 0) {
+            setData(stored);
+            setMounted(true);
+            return;
+        }
+
+        // Cross-origin / mobile in-app browser fallback: hydrate cleanly via ?orderId=&rt=
+        const params = new URLSearchParams(window.location.search);
+        const orderId = params.get("orderId");
+        const rt = params.get("rt") || "";
+        if (!orderId) {
+            setData(stored);
+            setMounted(true);
+            return;
+        }
+
+        const token = localStorage.getItem("galaxia_token");
+        fetch(`/api/payments/hdfc-stay/order-status/${encodeURIComponent(orderId)}${rt ? `?rt=${encodeURIComponent(rt)}` : ""}`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((res) => {
+                if (res?.successData) {
+                    saveBookingSuccessData("staycation", res.successData);
+                    setData(res.successData);
+                } else {
+                    setData(stored);
+                }
+            })
+            .catch(() => setData(stored))
+            .finally(() => setMounted(true));
     }, []);
 
     return (

@@ -849,7 +849,7 @@ export default function PropertiesView2Page() {
                                                                                 UPI
                                                                             </button>
                                                                         );
-                                                                    } else if (m.includes("razorpay") || m.includes("online")) {
+                                                                    } else if (m.includes("razorpay") || m.includes("hdfc") || m.includes("online")) {
                                                                         return (
                                                                             <span className="font-extrabold text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 uppercase">
                                                                                 ONLINE
@@ -895,7 +895,7 @@ export default function PropertiesView2Page() {
                                                                                 UPI
                                                                             </button>
                                                                         );
-                                                                    } else if (m.includes("razorpay") || m.includes("online")) {
+                                                                    } else if (m.includes("razorpay") || m.includes("hdfc") || m.includes("online")) {
                                                                         return (
                                                                             <span className="font-extrabold text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 uppercase">
                                                                                 ONLINE
@@ -941,7 +941,7 @@ export default function PropertiesView2Page() {
                                                                                 UPI
                                                                             </button>
                                                                         );
-                                                                    } else if (m.includes("razorpay") || m.includes("online")) {
+                                                                    } else if (m.includes("razorpay") || m.includes("hdfc") || m.includes("online")) {
                                                                         return (
                                                                             <span className="font-extrabold text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 uppercase">
                                                                                 ONLINE
@@ -988,7 +988,7 @@ export default function PropertiesView2Page() {
                                                                                     UPI
                                                                                 </button>
                                                                             );
-                                                                        } else if (m.includes("razorpay") || m.includes("online")) {
+                                                                        } else if (m.includes("razorpay") || m.includes("hdfc") || m.includes("online")) {
                                                                             return (
                                                                                 <span className="font-extrabold text-[9px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 uppercase">
                                                                                     ONLINE

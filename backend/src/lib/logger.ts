@@ -36,7 +36,9 @@ export type AuditAction =
     | "booking_master_edit"
     | "booking_deleted"
     | "toggle_maintenance_on"
-    | "toggle_maintenance_off";
+    | "toggle_maintenance_off"
+    | "payment_conflict_refund_needed"
+    | "payment_refund_webhook";
 
 interface LogOptions {
     adminId?: number;

@@ -12,7 +12,7 @@ import AvailabilityCalendar from "../../components/AvailabilityCalendar";
 import {
     ScrollText, Download, Send, CalendarDays, Users, User, Phone, Mail,
     Home, UtensilsCrossed, PartyPopper, PawPrint, IndianRupee, Loader2, Check, ChevronDown, Building2,
-    Droplets, Tag, Sun, Moon, AlertTriangle, X
+    Droplets, Tag, Sun, Moon, AlertTriangle, X, Copy, Link2
 } from "lucide-react";
 
 function parseBaseGuests(label?: string | null, fallback = 2): number {
@@ -146,6 +146,8 @@ export default function QuotationPage() {
     const [sendLoading, setSendLoading] = useState(false);
     const [lastQuoteId, setLastQuoteId] = useState("");
     const [lastBookingUrl, setLastBookingUrl] = useState("");
+    const [copiedLink, setCopiedLink] = useState(false);
+    const [linkLoading, setLinkLoading] = useState(false);
     const [successMsg, setSuccessMsg] = useState("");
     const [msgType, setMsgType] = useState<"success" | "warning">("success");
     const msgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -920,9 +922,11 @@ export default function QuotationPage() {
 
         const res = await api.post("/quotations/generate", body);
         if (res?.pricing) setPricing(res.pricing);
+        const normalizedUrl = (res.bookingUrl || `https://galaxiaresorts.com/customerquote?quoteId=${res.quoteId}`)
+            .replace("://www.galaxiaresorts.com/", "://galaxiaresorts.com/");
         setLastQuoteId(res.quoteId);
-        setLastBookingUrl(res.bookingUrl);
-        return { ...res, cleanPhone: res.customerPhone || cleanPhone };
+        setLastBookingUrl(normalizedUrl);
+        return { ...res, bookingUrl: normalizedUrl, cleanPhone: res.customerPhone || cleanPhone };
     };
 
     const handleDownloadPDF = async () => {
@@ -960,6 +964,33 @@ export default function QuotationPage() {
             );
         } catch (err: any) { alert(err?.message || "Failed"); }
         finally { setSendLoading(false); }
+    };
+
+    const handleCopyQuoteLink = async () => {
+        if (lastBookingUrl) {
+            try {
+                await navigator.clipboard.writeText(lastBookingUrl);
+                setCopiedLink(true);
+                setTimeout(() => setCopiedLink(false), 2500);
+                showFeedback("HDFC booking link copied to clipboard!", "success", 3000);
+            } catch {
+                alert(lastBookingUrl);
+            }
+            return;
+        }
+        setLinkLoading(true);
+        try {
+            const res = await generateQuote();
+            if (!res) return;
+            await navigator.clipboard.writeText(res.bookingUrl);
+            setCopiedLink(true);
+            setTimeout(() => setCopiedLink(false), 2500);
+            showFeedback("HDFC booking link generated & copied!", "success", 3500);
+        } catch (err: any) {
+            alert(err?.message || "Failed to generate link");
+        } finally {
+            setLinkLoading(false);
+        }
     };
 
     const fmtCurrency = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -1541,22 +1572,44 @@ export default function QuotationPage() {
 
                         <div className="mt-6 space-y-3">
                             <button onClick={handleDownloadPDF}
-                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || pdfLoading || sendLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || pdfLoading || sendLoading || linkLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-slate-800 text-white hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {pdfLoading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} Download PDF
                             </button>
                             <button onClick={handleSendWhatsApp}
-                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || sendLoading || pdfLoading}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || sendLoading || pdfLoading || linkLoading}
                                 className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-sm">
                                 {sendLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Generate Quote & Send
+                            </button>
+                            <button onClick={handleCopyQuoteLink}
+                                disabled={!pricing || Boolean(oneDayDateError) || !customerName.trim() || !parsedCustomerPhone || sendLoading || pdfLoading || linkLoading}
+                                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border-2 border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
+                                {linkLoading ? <Loader2 size={14} className="animate-spin" /> : copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+                                {copiedLink ? "Payment Link Copied!" : "Generate & Copy HDFC Payment Link"}
                             </button>
                             <p className="text-[11px] text-slate-400 text-center font-medium">Sends PDF + booking link via WhatsApp</p>
                         </div>
 
                         {lastQuoteId && (
-                            <div className="mt-4 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 space-y-1">
+                            <div className="mt-4 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-500 space-y-1.5">
                                 <p><strong>Last Quote:</strong> {lastQuoteId}</p>
-                                {lastBookingUrl && <p className="truncate"><strong>Link:</strong> <a href={lastBookingUrl} target="_blank" className="text-purple-600 hover:underline">{lastBookingUrl}</a></p>}
+                                {lastBookingUrl && (
+                                    <div className="flex items-center gap-2">
+                                        <p className="truncate flex-1"><strong>Link:</strong> <a href={lastBookingUrl} target="_blank" className="text-purple-600 hover:underline">{lastBookingUrl}</a></p>
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                await navigator.clipboard.writeText(lastBookingUrl).catch(() => {});
+                                                setCopiedLink(true);
+                                                setTimeout(() => setCopiedLink(false), 2000);
+                                            }}
+                                            title="Copy link"
+                                            className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-purple-700 hover:border-purple-300 shrink-0"
+                                        >
+                                            {copiedLink ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>

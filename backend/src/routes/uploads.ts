@@ -1,6 +1,6 @@
 import { Router } from "express";
 import multer from "multer";
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand, CopyObjectCommand } from "@aws-sdk/client-s3";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import path from "path";
@@ -68,6 +68,94 @@ async function deleteFromS3(fileUrl: string): Promise<void> {
         await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
     } catch (err) {
         console.error("[S3] Delete failed:", err);
+    }
+}
+
+function clampGuestIdFileName(name: string, maxChars = 85): string {
+    if (!name || name.length <= maxChars) return name || "guest-id.webp";
+    const ext = path.extname(name);
+    const base = path.basename(name, ext).slice(0, Math.max(1, maxChars - ext.length));
+    return `${base}${ext}`;
+}
+
+/**
+ * Copy an existing S3 object to a fresh key so independent multi-villa bookings
+ * do not delete each other's ID proofs on cancellation or deletion.
+ */
+async function cloneS3Object(fileUrl: string, folder: string = "guest-ids"): Promise<string> {
+    const parsedUrl = new URL(fileUrl);
+    const sourceKey = decodeURIComponent(parsedUrl.pathname.slice(1));
+    const ext = path.extname(sourceKey) || ".webp";
+    const newKey = `${folder}/${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+    await s3.send(new CopyObjectCommand({
+        Bucket: BUCKET,
+        CopySource: `${BUCKET}/${sourceKey}`,
+        Key: newKey,
+        ServerSideEncryption: "AES256",
+    }));
+    return `https://${BUCKET}.s3.${process.env.AWS_REGION || "eu-north-1"}.amazonaws.com/${newKey}`;
+}
+
+/**
+ * Attach a pre-staged GuestId record (bookingId: null) to the first created StaycationBooking,
+ * and clone isolated S3/DB copies onto any remaining multi-villa bookings.
+ */
+export async function attachOrCloneGuestIds(guestIdRecordIds: number | number[], bookingIds: number[]): Promise<void> {
+    const rawIds = Array.isArray(guestIdRecordIds) ? guestIdRecordIds : [guestIdRecordIds];
+    const cleanIds = rawIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (cleanIds.length === 0 || bookingIds.length === 0) return;
+
+    for (const gid of cleanIds) {
+        const staged = await prisma.guestId.findUnique({ where: { id: gid } });
+        if (!staged) continue;
+
+        // Claim on bookingIds[0] if still unattached
+        if (!staged.bookingId && !staged.ddBookingId) {
+            await prisma.guestId.updateMany({
+                where: { id: staged.id, bookingId: null, ddBookingId: null },
+                data: { bookingId: bookingIds[0] },
+            });
+        } else {
+            // Already attached (e.g. partial retry) — ensure bookingIds[0] has one if not linked
+            if (staged.bookingId !== bookingIds[0]) {
+                let targetUrl = decrypt(staged.fileUrl);
+                try {
+                    if (targetUrl.startsWith("https://")) targetUrl = await cloneS3Object(targetUrl);
+                } catch { /* fallback to original S3 URL */ }
+                await prisma.guestId.create({
+                    data: {
+                        bookingId: bookingIds[0],
+                        fileUrl: encrypt(targetUrl),
+                        fileName: staged.fileName,
+                        fileType: staged.fileType,
+                        uploadedBy: staged.uploadedBy,
+                    },
+                });
+            }
+        }
+
+        // Clone to bookingIds[1..N-1]
+        const decryptedUrl = decrypt(staged.fileUrl);
+        for (let i = 1; i < bookingIds.length; i++) {
+            const targetBookingId = bookingIds[i];
+            let clonedUrl = decryptedUrl;
+            try {
+                if (decryptedUrl.startsWith("https://")) {
+                    clonedUrl = await cloneS3Object(decryptedUrl);
+                }
+            } catch (copyErr) {
+                console.warn("[GuestId] S3 clone fallback for multi-villa:", copyErr);
+            }
+            await prisma.guestId.create({
+                data: {
+                    bookingId: targetBookingId,
+                    fileUrl: encrypt(clonedUrl),
+                    fileName: staged.fileName,
+                    fileType: staged.fileType,
+                    uploadedBy: staged.uploadedBy,
+                },
+            });
+        }
     }
 }
 
@@ -217,12 +305,13 @@ router.post("/guest-id-public", upload.single("file"), async (req, res) => {
             return res.status(400).json({ error: "No file uploaded" });
         }
 
-        const { bookingId, ddBookingId } = req.body;
-        if (!bookingId && !ddBookingId) {
-            return res.status(400).json({ error: "bookingId or ddBookingId required" });
+        const { bookingId, ddBookingId, pendingCheckout } = req.body;
+        const isPendingCheckout = String(pendingCheckout || "").toLowerCase() === "true";
+        if (!bookingId && !ddBookingId && !isPendingCheckout) {
+            return res.status(400).json({ error: "bookingId, ddBookingId, or pendingCheckout required" });
         }
 
-        // Validate booking exists
+        // Validate booking exists if linking immediately
         if (bookingId) {
             const booking = await prisma.staycationBooking.findUnique({ where: { id: parseInt(bookingId) } });
             if (!booking) return res.status(404).json({ error: "Booking not found" });
@@ -236,13 +325,14 @@ router.post("/guest-id-public", upload.single("file"), async (req, res) => {
         const { buffer, mimetype, fileName } = await compressFile(
             req.file.buffer, req.file.mimetype, req.file.originalname, true
         );
+        const safeFileName = clampGuestIdFileName(fileName);
 
         // Upload to S3 with server-side encryption
-        const fileUrl = await uploadToS3(buffer, fileName, mimetype, "guest-ids");
+        const fileUrl = await uploadToS3(buffer, safeFileName, mimetype, "guest-ids");
 
         // Encrypt file metadata in DB
         const encryptedUrl = encrypt(fileUrl);
-        const encryptedName = encrypt(fileName);
+        const encryptedName = encrypt(safeFileName);
 
         const guestId = await prisma.guestId.create({
             data: {
@@ -257,7 +347,7 @@ router.post("/guest-id-public", upload.single("file"), async (req, res) => {
 
         return res.status(201).json({
             id: guestId.id,
-            fileName,
+            fileName: safeFileName,
         });
     } catch (error) {
         console.error("Public guest ID upload error:", error);

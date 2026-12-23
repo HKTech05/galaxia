@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { PropertyData } from "../../../data/properties";
 import AvailabilityCalendar from "../../../components/AvailabilityCalendar";
 import DateSelectionBar from "../../../components/DateSelectionBar";
 import { api } from "../../../../lib/api";
-import { saveBookingSuccessData } from "@/lib/bookingSuccess";
-import { initiateRazorpayPayment } from "../../../../lib/razorpay";
+import { initiateHdfcStayCheckout } from "../../../../lib/hdfcCheckout";
 import PhoneAuthModal from "../../../components/PhoneAuthModal";
 import { useBookedDates } from "../../../hooks/useBookedDates";
 import { Ticket } from "lucide-react";
@@ -40,7 +39,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 
 export default function BookingClient({ property }: BookingClientProps) {
     const searchParams = useSearchParams();
-    const router = useRouter();
+    const isRedirectingToPaymentRef = useRef(false);
     const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
     const [selectedRoom, setSelectedRoom] = useState<{ 
         id: string; 
@@ -309,10 +308,10 @@ export default function BookingClient({ property }: BookingClientProps) {
         }
     }, []);
 
-    // Release booking hold on page leave / component unmount
+    // Release booking hold on page leave / component unmount (skip when redirecting to HDFC checkout)
     useEffect(() => {
         const releaseHold = () => {
-            if (holdSessionId) {
+            if (holdSessionId && !isRedirectingToPaymentRef.current) {
                 fetch(`/api/bookings/staycation/hold/${holdSessionId}`, { method: 'DELETE', keepalive: true }).catch(() => {});
             }
         };
@@ -1452,65 +1451,6 @@ export default function BookingClient({ property }: BookingClientProps) {
                 addons: bookingAddons.length > 0 ? bookingAddons : null,
             };
 
-            // Initiate Razorpay payment for the advance amount
-            let paymentResult;
-            try {
-                paymentResult = await initiateRazorpayPayment({
-                    amount: payNow,
-                    customerName,
-                    customerEmail: formData.email || undefined,
-                    customerPhone: formData.phone,
-                    description: `Staycation - ${property.name}${selectedRoom ? ` (${selectedRoom.name})` : ''}`,
-                    type: "stay",
-                    notes: {
-                        bookingType: "staycation",
-                        property: property.name,
-                        checkIn: payloadCheckInDate || '',
-                        checkOut: payloadCheckOutDate || '',
-                    },
-                    bookingPayload, // NEW: Stored by backend for webhook safety-net
-                });
-            } catch (payErr: any) {
-                if (payErr?.message === "Payment cancelled by user") {
-                    setBookingError("");
-                    setIsSubmitting(false);
-                    return;
-                }
-                throw payErr;
-            }
-
-            const payload = {
-                ...bookingPayload,
-                advanceMethod: `Razorpay: ${paymentResult.razorpay_payment_id}`,
-                razorpayOrderId: paymentResult?.razorpay_order_id || undefined,
-            };
-
-            const firstResult = await api.post("/bookings/staycation", payload);
-
-            // Upload ID proof to S3 (fire-and-forget — booking succeeds even if upload fails)
-            if (formData.aadhaarFile && firstResult?.id) {
-                try {
-                    const uploadForm = new FormData();
-                    uploadForm.append("file", formData.aadhaarFile);
-                    uploadForm.append("bookingId", String(firstResult.id));
-                    await fetch("/api/uploads/guest-id-public", {
-                        method: "POST",
-                        body: uploadForm,
-                    });
-                } catch (uploadErr) {
-                    console.error("ID upload failed (booking succeeded):", uploadErr);
-                }
-            }
-
-            // Clear unified cart after booking
-            if (isAmstelNest) localStorage.removeItem('ambrose_cart');
-
-            // Release the hold after successful booking
-            if (holdSessionId) {
-                fetch(`/api/bookings/staycation/hold/${holdSessionId}`, { method: 'DELETE' }).catch(() => {});
-                setHoldSessionId(null);
-            }
-
             const addonLabels = bookingAddons.map((a: any) =>
                 a.foodType ? `${a.name}: ${a.foodType}` : (a.label || a.name)
             );
@@ -1521,8 +1461,7 @@ export default function BookingClient({ property }: BookingClientProps) {
                     : (isBamboosaRoom ? 'Stay Only (No Meal)' : undefined))
                 : undefined;
 
-            saveBookingSuccessData("staycation", {
-                bookingRefs: firstResult?.bookingRef ? [firstResult.bookingRef] : [],
+            const successSummary = {
                 propertyName: property.name,
                 subPropertyName: selectedRoom?.name,
                 checkInDate: payloadCheckInDate || "",
@@ -1542,7 +1481,6 @@ export default function BookingClient({ property }: BookingClientProps) {
                         numAdults: adults,
                         numKids: kids,
                         numPets: pets,
-                        bookingRef: firstResult?.bookingRef,
                         stayType,
                         mealPlanLabel,
                         totalAmount,
@@ -1559,20 +1497,33 @@ export default function BookingClient({ property }: BookingClientProps) {
                 paidNow: payNow,
                 payAtVenue,
                 securityDeposit: bookingPayload.securityDeposit,
-                paymentId: paymentResult?.razorpay_payment_id,
                 addons: addonLabels,
-                createdAt: new Date().toISOString(),
-            });
+            };
 
-            router.push("/staycation/booking-success");
+            // Stage Guest ID, create HDFC SmartGateway order & redirect (hold preserved until callback/webhook)
+            await initiateHdfcStayCheckout({
+                amount: payNow,
+                bookingPayload: {
+                    ...bookingPayload,
+                    propertySlug: property.id.includes("/") ? property.id.split("/")[0] : property.id,
+                    propertyName: property.name,
+                    subPropertyName: selectedRoom?.name || undefined,
+                    ...(holdSessionId ? { holdSessionId } : {}),
+                    successSummary,
+                },
+                idFile: formData.aadhaarFile,
+                clearCartOnSuccess: Boolean(isAmstelNest),
+                onBeforeRedirect: () => {
+                    isRedirectingToPaymentRef.current = true;
+                },
+            });
         } catch (err: any) {
-            if (err?.message?.includes("409")) {
+            if (err?.message?.includes("409") || err?.message?.toLowerCase().includes("no longer available")) {
                 setBookingError("This property is already booked for your dates. Please choose different dates.");
                 setCurrentStep(1);
             } else {
                 setBookingError(err?.message || "Booking failed. Please try again.");
             }
-        } finally {
             setIsSubmitting(false);
         }
     };

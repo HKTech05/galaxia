@@ -75,7 +75,7 @@ export default function PrivacyPolicyPage() {
                 <ul className="font-inter text-text-secondary text-[15px] leading-relaxed space-y-1.5 list-disc list-inside">
                   <li><strong>Account details:</strong> Name, email address, phone number provided during sign-up via Google OAuth or phone verification.</li>
                   <li><strong>Booking information:</strong> Property selections, stay dates, guest count, special requests, and celebration preferences.</li>
-                  <li><strong>Payment information:</strong> We do not store full payment card details. Transactions are processed securely through third-party payment gateways (e.g., Razorpay).</li>
+                  <li><strong>Payment information:</strong> We do not store full payment card details. Transactions are processed securely through third-party payment gateways (HDFC SmartGateway and Razorpay).</li>
                   <li><strong>Communications:</strong> Messages you send via our chatbot, WhatsApp integration, or customer support channels.</li>
                 </ul>
               </div>
@@ -134,7 +134,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <ul className="font-inter text-text-secondary text-[15px] leading-relaxed space-y-1.5 list-disc list-inside">
                 <li><strong>Cloud infrastructure:</strong> Amazon Web Services (AWS) for hosting, authentication (Cognito), and data storage.</li>
-                <li><strong>Payment processing:</strong> Razorpay for secure payment handling.</li>
+                <li><strong>Payment processing:</strong> HDFC SmartGateway and Razorpay for secure payment handling.</li>
                 <li><strong>Analytics:</strong> Vercel for performance monitoring.</li>
                 <li><strong>Communication:</strong> WhatsApp Business API for chatbot and booking notifications.</li>
               </ul>

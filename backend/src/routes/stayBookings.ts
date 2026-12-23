@@ -8,7 +8,14 @@ import { sendBookingConfirmation, sendOwnerBookingNotification, sendBookingEditN
 import { generateStaycationBookingPDF } from "../lib/pdfService";
 import { sendStaycationWhatsAppForBooking, sendWhatsAppTemplateMessage } from "../lib/whatsappService";
 import { deductItemStock } from "./hospitality";
-import { AMARA_DEPOSIT_PER_ROOM, AMARA_PET_CHARGE, checkAmaraAvailability, createAmaraHold, getAmaraBookedDates, isAmaraProperty } from "../lib/amaraFarms";
+import { AMARA_DEPOSIT_PER_ROOM, AMARA_PET_CHARGE, createAmaraHold, getAmaraBookedDates, isAmaraProperty } from "../lib/amaraFarms";
+import {
+    checkAvailability,
+    dispatchStayBookingNotifications,
+    findOrCreateStayUser,
+    generateStayRef,
+    isCouponValidNow,
+} from "../lib/stayBookingService";
 import {
     extractStayTypeMeta,
     formatDateIST,
@@ -20,164 +27,7 @@ import {
 
 const router = Router();
 
-// Generate booking ref: ST-YYYYMMDD-NNN (transaction-safe)
-export async function generateStayRef(tx: any): Promise<string> {
-    // Use IST date to match Indian business day (UTC+5:30)
-    const now = new Date();
-    const istOffset = 5.5 * 60 * 60 * 1000;
-    const istNow = new Date(now.getTime() + istOffset);
-    const dateStr = istNow.toISOString().slice(0, 10).replace(/-/g, "");
-
-    // IST midnight for count query
-    const istDateOnly = new Date(istNow.toISOString().slice(0, 10) + "T00:00:00.000Z");
-    const istMidnight = new Date(istDateOnly.getTime() - istOffset);
-
-    const count = await tx.staycationBooking.count({
-        where: {
-            bookedAt: {
-                gte: istMidnight,
-            },
-        },
-    });
-    // Add random suffix to prevent collisions under concurrent load
-    const suffix = Math.random().toString(36).slice(2, 4);
-    return `ST-${dateStr}-${String(count + 1).padStart(3, "0")}${suffix}`;
-}
-
-// Reusable capacity-aware and blocked-date availability check helper
-export async function checkAvailability(
-    tx: any,
-    propertyId: number,
-    subPropertyId: number | null,
-    checkIn: Date,
-    checkOut: Date,
-    numCottages: number,
-    excludeBookingId?: number
-): Promise<number | null> {
-    if (await isAmaraProperty(tx, propertyId)) {
-        return checkAmaraAvailability(tx, propertyId, subPropertyId, checkIn, checkOut, numCottages, excludeBookingId);
-    }
-
-    // 1. Get all active sub-properties for this property (determines capacity)
-    const subProperties = await tx.subProperty.findMany({
-        where: { propertyId, isActive: true },
-        select: { id: true, unitCount: true },
-    });
-
-    // Total capacity = sum of unitCount across all sub-properties (e.g. 14 standard + 1 family = 15)
-    const totalCapacity = subProperties.length > 0
-        ? subProperties.reduce((sum: number, sp: any) => sum + (sp.unitCount || 1), 0)
-        : 1;
-    const isMultiUnit = totalCapacity > 1;
-
-    // 2. Find ALL overlapping active bookings for this property (excluding the transferred one if specified)
-    const overlappingBookings = await tx.staycationBooking.findMany({
-        where: {
-            propertyId,
-            status: { notIn: ["cancelled", "no_show", "transferred"] },
-            ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
-            checkInDate: { lt: checkOut },
-            checkOutDate: { gt: checkIn },
-        },
-        select: { id: true, subPropertyId: true, checkInDate: true, checkOutDate: true, numCottages: true },
-    });
-
-    // 2b. Get blocked dates in the range for this property
-    const blockedInRange = await tx.blockedDate.findMany({
-        where: {
-            propertyId,
-            blockedDate: { gte: checkIn, lt: checkOut },
-        },
-        select: { blockedDate: true, subPropertyId: true, numUnits: true },
-    });
-
-    let assignedSubPropertyId: number | null = subPropertyId;
-
-    if (isMultiUnit) {
-        // ── Multi-unit property (e.g. Amstel Nest: 14 standard + 1 family = 15) ──
-        if (assignedSubPropertyId) {
-            // Specific sub-property type requested (e.g. standard-cottage)
-            const targetSp = subProperties.find((sp: any) => sp.id === assignedSubPropertyId);
-            const targetCapacity = targetSp?.unitCount || 1;
-
-            // Check each day: count bookings + blocks for THIS sub-property type
-            for (let d = new Date(checkIn); d < checkOut; d.setDate(d.getDate() + 1)) {
-                const dayStart = new Date(d);
-                const dayEnd = new Date(d);
-                dayEnd.setDate(dayEnd.getDate() + 1);
-                const dateStr = d.toISOString().split('T')[0];
-
-                // Count bookings for this sub-property on this day
-                const dayBookingsForSub = overlappingBookings.filter((b: any) => {
-                    if (b.subPropertyId !== assignedSubPropertyId) return false;
-                    const bIn = new Date(b.checkInDate);
-                    const bOut = new Date(b.checkOutDate);
-                    return bIn < dayEnd && bOut > dayStart;
-                }).reduce((sum: number, b: any) => sum + (b.numCottages || 1), 0);
-
-                // Count blocks for this sub-property on this day
-                const dayBlocksForSub = blockedInRange.filter((bl: any) => {
-                    const blDate = bl.blockedDate.toISOString().split('T')[0];
-                    return blDate === dateStr && (bl.subPropertyId === assignedSubPropertyId || bl.subPropertyId === null);
-                }).reduce((sum: number, bl: any) => sum + (bl.numUnits || 1), 0);
-
-                const newCottages = numCottages || 1;
-                if (dayBookingsForSub + dayBlocksForSub + newCottages > targetCapacity) {
-                    throw new Error("DATE_CONFLICT");
-                }
-            }
-        } else {
-            // No specific sub-property — find which type still has capacity
-            // Try each sub-property type, pick the first with remaining capacity for ALL days
-            let foundFree = false;
-            for (const sp of subProperties) {
-                const spCapacity = sp.unitCount || 1;
-                let spFreeAllDays = true;
-
-                for (let d = new Date(checkIn); d < checkOut; d.setDate(d.getDate() + 1)) {
-                    const dayStart = new Date(d);
-                    const dayEnd = new Date(d);
-                    dayEnd.setDate(dayEnd.getDate() + 1);
-                    const dateStr = d.toISOString().split('T')[0];
-
-                    const dayBookings = overlappingBookings.filter((b: any) => {
-                        if (b.subPropertyId !== sp.id) return false;
-                        const bIn = new Date(b.checkInDate);
-                        const bOut = new Date(b.checkOutDate);
-                        return bIn < dayEnd && bOut > dayStart;
-                    }).reduce((sum: number, b: any) => sum + (b.numCottages || 1), 0);
-
-                    const dayBlocks = blockedInRange.filter((bl: any) => {
-                        const blDate = bl.blockedDate.toISOString().split('T')[0];
-                        return blDate === dateStr && (bl.subPropertyId === sp.id || bl.subPropertyId === null);
-                    }).reduce((sum: number, bl: any) => sum + (bl.numUnits || 1), 0);
-
-                    if (dayBookings + dayBlocks + (numCottages || 1) > spCapacity) {
-                        spFreeAllDays = false;
-                        break;
-                    }
-                }
-
-                if (spFreeAllDays) {
-                    assignedSubPropertyId = sp.id;
-                    foundFree = true;
-                    break;
-                }
-            }
-
-            if (!foundFree) {
-                throw new Error("DATE_CONFLICT");
-            }
-        }
-    } else {
-        // ── Single-unit property — only 1 booking allowed per date ──
-        if (overlappingBookings.length > 0) {
-            throw new Error("DATE_CONFLICT");
-        }
-    }
-
-    return assignedSubPropertyId;
-}
+export { checkAvailability, generateStayRef };
 
 // POST /api/bookings/staycation — Create booking (transaction-locked, capacity-aware)
 router.post("/", async (req, res) => {
@@ -337,8 +187,8 @@ router.post("/", async (req, res) => {
             let couponId = null;
             let discountAmount = parseInt(reqDiscountAmount) || 0;
             if (couponCode) {
-                const coupon = await tx.coupon.findFirst({ where: { code: couponCode, isActive: true, expiryDate: { gte: new Date() } }, orderBy: { createdAt: "desc" } });
-                if (coupon && coupon.isActive && coupon.currentUses < coupon.maxUses && new Date(coupon.expiryDate) >= new Date() && (coupon.applicableTo === 'all' || coupon.applicableTo === 'staycation')) {
+                const coupon = await tx.coupon.findFirst({ where: { code: String(couponCode).trim().toUpperCase(), isActive: true }, orderBy: { createdAt: "desc" } });
+                if (isCouponValidNow(coupon, "staycation") && coupon) {
                     couponId = coupon.id;
                     if (coupon.discountType === "percentage") {
                         const petCharges = (numPets || 0) * (isAmara ? AMARA_PET_CHARGE : 600);
@@ -364,30 +214,13 @@ router.post("/", async (req, res) => {
                 }
             }
 
-            // Find or create user
-            let user = null;
-            if (loggedInUserId) {
-                user = await tx.user.findUnique({ where: { id: loggedInUserId } });
-            }
-            if (!user && customerEmail) {
-                user = await tx.user.findUnique({ where: { email: customerEmail } });
-            }
-            if (!user && customerPhone) {
-                user = await tx.user.findFirst({ where: { phone: customerPhone } });
-            }
-
-            if (!user) {
-                user = await tx.user.create({
-                    data: { fullName: customerName, phone: customerPhone, email: customerEmail || null },
-                });
-            } else {
-                if (!user.phone || user.phone === "") {
-                    user = await tx.user.update({
-                        where: { id: user.id },
-                        data: { phone: customerPhone, fullName: user.fullName === "Guest" ? customerName : user.fullName },
-                    });
-                }
-            }
+            // Find or create user (checks loggedInUserId, email, and +91/10-digit phone)
+            const user = await findOrCreateStayUser(tx, {
+                loggedInUserId,
+                customerName,
+                customerPhone,
+                customerEmail,
+            });
 
             const bookingRef = await generateStayRef(tx);
 
@@ -480,28 +313,7 @@ router.post("/", async (req, res) => {
 
         auditLog({ action: "booking_created", entityType: "staycation_booking", entityId: booking.id, details: { source: source || "website" } });
 
-        // Send confirmation email (fire-and-forget)
-        sendBookingConfirmation({ ...booking, customerPhone, customerEmail }).catch(() => { });
-
-        // Send WhatsApp confirmation with voucher link via property-specific number (fire-and-forget)
-        sendStaycationWhatsAppForBooking(booking, customerPhone)
-            .catch((err) => console.error("[WhatsApp:Stay] Booking confirmation failed:", err));
-
-        // Send owner notification with PDF attachment (fire-and-forget)
-        const prop = booking.property || {};
-        const sub = booking.subProperty;
-        const ownerPropertyName = sub ? `${sub.name} — ${prop.name}` : (prop.name || "Galaxia Property");
-        generateStaycationBookingPDF({ ...booking, customerPhone, customerEmail })
-            .then((pdfBuffer) =>
-                sendOwnerBookingNotification({
-                    bookingRef: booking.bookingRef,
-                    customerName: booking.customerName,
-                    module: "staycation",
-                    propertyName: ownerPropertyName,
-                    pdfBuffer,
-                })
-            )
-            .catch((err) => console.error("[Owner Notify] Staycation PDF/email failed:", err));
+        dispatchStayBookingNotifications(booking, customerPhone, customerEmail);
 
         // Mark the corresponding PendingDdPayment as fulfilled (safety-net)
         if (razorpayOrderId && typeof razorpayOrderId === "string") {

@@ -87,7 +87,7 @@ export default function TestPaymentPage() {
     useEffect(() => {
         async function fetchOptions() {
             try {
-                const res = await fetch("/api/payments/test-options");
+                const res = await fetch("/api/payments/hdfc-test/options");
                 if (res.ok) {
                     const data = await res.json();
                     if (data.properties?.length > 0) {
@@ -128,15 +128,15 @@ export default function TestPaymentPage() {
 
         pollingRef.current = setInterval(async () => {
             try {
-                const res = await fetch(`/api/payments/test-status/${paymentId}`);
+                const res = await fetch(`/api/payments/hdfc-test/status/${paymentId}`);
                 if (!res.ok) return;
 
                 const data = await res.json();
                 setPaymentStatus(data.status);
                 setPaymentVerified(data.verified);
 
-                if (data.razorpayPaymentId) {
-                    setHdfcTxnId(data.razorpayPaymentId);
+                if (data.txnId) {
+                    setHdfcTxnId(data.txnId);
                 }
 
                 if (data.createdBookingRef) {
@@ -144,7 +144,7 @@ export default function TestPaymentPage() {
                 }
 
                 if (data.verified && data.status === "success") {
-                    addLog(`🎉 BACKEND CONFIRMED! System status turned TRUE! (Txn ID: ${data.razorpayPaymentId || "Captured"})`, "success");
+                    addLog(`🎉 BACKEND CONFIRMED! System status turned TRUE! (Txn ID: ${data.txnId || "Captured"})`, "success");
                     if (data.createdBookingRef) {
                         addLog(`🏆 REAL BOOKING CREATED IN DB: ${data.createdBookingRef}`, "success");
                         addLog(`Confirmation voucher & email sent to ${data.customerEmail}`, "success");

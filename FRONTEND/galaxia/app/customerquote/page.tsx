@@ -3,8 +3,8 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "../../lib/api";
-import { initiateRazorpayPayment } from "../../lib/razorpay";
-import { saveBookingSuccessData } from "@/lib/bookingSuccess";
+import { initiateHdfcStayCheckout } from "../../lib/hdfcCheckout";
+import PhoneAuthModal from "../components/PhoneAuthModal";
 import {
     CalendarDays, Users, User, Phone, Mail, Home, UtensilsCrossed,
     PartyPopper, PawPrint, IndianRupee, Loader2, Check, AlertTriangle,
@@ -208,11 +208,6 @@ function CustomerQuoteInner() {
     // Auth
     const [isLoggedIn, setIsLoggedIn] = useState(false);
     const [showLogin, setShowLogin] = useState(false);
-    const [loginPhone, setLoginPhone] = useState("");
-    const [loginOtp, setLoginOtp] = useState("");
-    const [loginStep, setLoginStep] = useState<"phone" | "otp">("phone");
-    const [loginLoading, setLoginLoading] = useState(false);
-    const [loginError, setLoginError] = useState("");
 
     // Booking
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -291,24 +286,26 @@ function CustomerQuoteInner() {
         })();
     }, [quoteId]);
 
-    // ── Check auth ──
+    // ── Check auth (customer profile endpoint, never admin /auth/me) ──
     useEffect(() => {
         const token = localStorage.getItem("galaxia_token");
-        if (token) {
-            setIsLoggedIn(true);
-            // Pre-fill from user profile (but not email — only fill if admin provided one)
-            (async () => {
-                try {
-                    const user = await api.get("/auth/me");
-                    if (user?.phone) setPhone(prev => prev || user.phone);
-                    if (user?.fullName) {
+        if (!token) return;
+        (async () => {
+            try {
+                const user = await api.get("/users/me");
+                if (user?.id) {
+                    setIsLoggedIn(true);
+                    if (user?.phone) setPhone(prev => prev || String(user.phone).replace(/^\+91/, ""));
+                    if (user?.fullName && user.fullName !== "Phone User" && user.fullName !== "Guest") {
                         const parts = user.fullName.split(" ");
                         setFirstName(prev => prev || parts[0] || "");
                         setLastName(prev => prev || parts.slice(1).join(" ") || "");
                     }
-                } catch { }
-            })();
-        }
+                }
+            } catch {
+                setIsLoggedIn(false);
+            }
+        })();
     }, []);
 
     // ── Fetch availability (used for metadata/pricing) ──
@@ -1002,41 +999,6 @@ function CustomerQuoteInner() {
         } finally { setCouponLoading(false); }
     };
 
-    // ── Login handlers ──
-    const handleSendOtp = async () => {
-        let cleanPhone = loginPhone.replace(/\D/g, '');
-        if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
-        if (cleanPhone.length !== 10) { setLoginError("Enter a valid 10-digit number"); return; }
-        setLoginLoading(true); setLoginError("");
-        try {
-            await api.post("/auth/send-otp", { phone: cleanPhone });
-            setLoginStep("otp");
-        } catch (err: any) { setLoginError(err?.message || "Failed to send OTP"); }
-        finally { setLoginLoading(false); }
-    };
-
-    const handleVerifyOtp = async () => {
-        let cleanPhone = loginPhone.replace(/\D/g, '');
-        if (cleanPhone.length === 12 && cleanPhone.startsWith('91')) cleanPhone = cleanPhone.slice(2);
-        setLoginLoading(true); setLoginError("");
-        try {
-            const res = await api.post("/auth/verify-otp", { phone: cleanPhone, otp: loginOtp });
-            if (res?.token) {
-                localStorage.setItem("galaxia_token", res.token);
-                if (res.user?.name) {
-                    const parts = res.user.name.split(" ");
-                    if (!firstName) setFirstName(parts[0] || "");
-                    if (!lastName) setLastName(parts.slice(1).join(" ") || "");
-                }
-                if (res.user?.email && !email && quoteData?.customerEmail) setEmail(res.user.email);
-                if (!phone) setPhone(cleanPhone);
-                setIsLoggedIn(true);
-                setShowLogin(false);
-            }
-        } catch (err: any) { setLoginError(err?.message || "Invalid OTP"); }
-        finally { setLoginLoading(false); }
-    };
-
     // ── Payment handler ──
     const handleBookNow = async () => {
         if (!isLoggedIn) { setShowLogin(true); return; }
@@ -1064,28 +1026,46 @@ function CustomerQuoteInner() {
                 ? addDaysToYmd(ciStr, 1)
                 : `${checkOut!.getFullYear()}-${String(checkOut!.getMonth() + 1).padStart(2, '0')}-${String(checkOut!.getDate()).padStart(2, '0')}`;
 
-            // Find DB property ID & subPropertyId
-            const { slug, subSlug } = resolvePropertySlug(propertyName, villaQuantities);
-            let fetchedPropId: number | null = dbPropertyId;
-            let resolvedSubId: number | null = subPropertyId;
+            // Resolve ALL active quoted units against live DB catalog
+            let liveProps: any[] = [];
             try {
-                const props = await api.get("/properties");
-                const prop = props.find((p: any) => p.slug === slug);
-                if (prop) {
-                    fetchedPropId = prop.id;
-                    if (!resolvedSubId && subSlug && prop.subProperties) {
-                        const sp = prop.subProperties.find((s: any) => s.slug === subSlug);
-                        if (sp) resolvedSubId = sp.id;
-                    }
-                }
+                liveProps = await api.get("/properties");
             } catch { }
-            if (!fetchedPropId) { throw new Error("Could not find property. Please contact support."); }
 
-            // Build addons
+            const resolvedUnits = customerCalUnits.map((u) => {
+                const slug = u.propertySlug;
+                const propRow = liveProps.find((p: any) => p.slug === slug) || dbCatalog[slug];
+                const propId = propRow?.id || u.propertyId || dbPropertyId;
+                let subId = u.subPropertyId;
+                if (!subId && u.spec.villaName && propRow?.subProperties?.length) {
+                    const targetSlug = u.spec.villaName.toLowerCase().replace(/\s+/g, "-");
+                    const targetUpper = u.spec.villaName.toUpperCase();
+                    const sp = propRow.subProperties.find((s: any) =>
+                        s.slug === targetSlug ||
+                        s.name.toUpperCase() === targetUpper ||
+                        (u.spec.amaraRoomType === "couple" && s.slug === "amaracouple") ||
+                        (u.spec.amaraRoomType === "family" && s.slug === "amarafamily")
+                    );
+                    if (sp) subId = sp.id;
+                }
+                return { ...u, resolvedPropertyId: propId, resolvedSubPropertyId: subId };
+            });
+
+            if (resolvedUnits.length === 0 || resolvedUnits.some((u) => !u.resolvedPropertyId)) {
+                throw new Error("Could not resolve property configuration. Please contact support.");
+            }
+
+            // Build addons (preserve exact decoration price from live pricing)
             const addons: any[] = [];
-            if (decoration) addons.push({ name: 'Celebration Add-on', price: 2000, description: 'Cake, balloons, and a banner' });
+            if (decoration) {
+                addons.push({
+                    name: 'Celebration Add-on',
+                    price: pricing.decorationCharge || 2000,
+                    description: 'Cake, balloons, and a banner',
+                });
+            }
             if (mudBath && isMudBathEligible) {
-                const mbPrice = mudBathPersons === 2 ? 2000 : 1500;
+                const mbPrice = pricing.mudBathCharge || (mudBathPersons === 2 ? 2000 : 1500);
                 addons.push({
                     name: 'Mud Bath',
                     price: mbPrice,
@@ -1107,8 +1087,9 @@ function CustomerQuoteInner() {
                 }
             }
 
-            const totalCottages = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || 1;
-            if (slug === "amara-farms") {
+            const totalCottages = Object.values(villaQuantities).reduce((s, q) => s + q, 0) || resolvedUnits.reduce((s, u) => s + u.requestedUnits, 0) || 1;
+            const { slug: primarySlug } = resolvePropertySlug(propertyName, villaQuantities);
+            if (resolvedUnits.every((u) => u.propertySlug === "amara-farms")) {
                 let coupleCnt = 0;
                 let familyCnt = 0;
                 for (const [k, q] of Object.entries(villaQuantities)) {
@@ -1131,92 +1112,44 @@ function CustomerQuoteInner() {
                     throw new Error(`Selected Amara Farms room(s) allow up to ${maxK} kids and ${maxT} total guests.`);
                 }
             }
-            const depositForBooking = slug === "amara-farms"
-                ? 2000 * totalCottages
-                : (slug === "amstel-nest" || slug === "hill-view") ? 2000 : 3000;
+
+            const getUnitDeposit = (propSlug: string, qty: number) =>
+                propSlug === "amara-farms" ? 2000 * qty : (propSlug === "amstel-nest" || propSlug === "hill-view") ? 2000 : 3000;
+
+            const depositForBooking = resolvedUnits.length === 1
+                ? getUnitDeposit(primarySlug || resolvedUnits[0].propertySlug, totalCottages)
+                : resolvedUnits.reduce((s, u) => s + getUnitDeposit(u.propertySlug, u.requestedUnits), 0);
 
             const hasCouponApplied = Boolean(couponData?.code);
             const manualDiscVal = pricing.manualDiscount || 0;
-            const bookingPayload = {
-                customerName, customerPhone: cleanPhone, customerEmail: email,
-                propertyId: fetchedPropId, subPropertyId: resolvedSubId,
-                numGuests: adults, numKids: kids, numPets: pets,
-                numCottages: totalCottages,
-                checkInDate: ciStr, checkOutDate: coStr,
-                ...(stayType === "one_day" ? { stayType: "one_day" as const } : {}),
-                nightlyRate: pricing.nights > 0 ? Math.round(pricing.roomTotal / pricing.nights) : 0,
-                basePrice: pricing.roomTotal,
-                extraPersonCharge: stayType === "one_day" ? 0 : (pricing.extraAdultCharge + pricing.extraKidsCharge),
-                extraAdultCharge: pricing.extraAdultCharge,
-                extraKidsCharge: pricing.extraKidsCharge,
-                gstAmount: pricing.gst,
-                totalAmount: pricing.totalAmount,
-                advanceAmount: pricing.advanceAmount,
-                balanceAmount: pricing.balanceAmount,
-                securityDeposit: depositForBooking,
-                advancePaid: true,
-                source: "quotation",
-                couponCode: couponData?.code || null,
-                discountAmount: hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal,
-                specialDiscount: hasCouponApplied
-                    ? ((pricing.specialDiscount || 0) + manualDiscVal)
-                    : (pricing.specialDiscount || 0),
-                addons: addons.length > 0 ? addons : null,
-            };
-
-            // Razorpay payment
-            let paymentResult;
-            try {
-                paymentResult = await initiateRazorpayPayment({
-                    amount: pricing.advanceAmount,
-                    customerName,
-                    customerEmail: email || undefined,
-                    customerPhone: cleanPhone,
-                    description: `Staycation - ${propertyName} (Quote: ${quoteId})`,
-                    type: "stay",
-                    notes: { bookingType: "staycation", property: propertyName, checkIn: ciStr, checkOut: coStr, quoteRef: quoteId },
-                    bookingPayload, // NEW: Stored by backend for webhook safety-net
-                });
-            } catch (payErr: any) {
-                if (payErr?.message === "Payment cancelled by user") { setIsSubmitting(false); return; }
-                throw payErr;
-            }
-
-            const token = localStorage.getItem("galaxia_token");
-            const payload = {
-                ...bookingPayload,
-                advanceMethod: `Razorpay: ${paymentResult.razorpay_payment_id}`,
-                razorpayOrderId: paymentResult.razorpay_order_id,
-            };
-
-            const createdBooking = await fetch("/api/bookings/staycation", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-                },
-                body: JSON.stringify(payload),
-            }).then(async r => {
-                if (!r.ok) {
-                    const err = await r.json();
-                    if (r.status === 409) throw new Error("409: These dates are no longer available.");
-                    throw new Error(err?.error || "Booking failed");
-                }
-                return r.json();
-            });
-
+            const totalDiscountVal =
+                (hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal) +
+                (pricing.specialDiscount || 0);
             const quoteAddonLabels = addons.map((a: any) =>
                 a.foodType
                     ? `Food Preference: ${a.foodType}${a.count ? ` (${a.count})` : ""}`
                     : (a.label || a.name)
             );
-            const totalDiscountVal =
-                (hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal) +
-                (pricing.specialDiscount || 0);
+            const extraTotal = (pricing.extraAdultCharge || 0) + (pricing.extraKidsCharge || 0);
 
-            saveBookingSuccessData("staycation", {
-                bookingRefs: createdBooking?.bookingRef ? [createdBooking.bookingRef] : [],
+            const splitEvenly = (total: number, weights: number[]): number[] => {
+                const wSum = weights.reduce((a, b) => a + b, 0) || 1;
+                const parts = weights.map((w) => Math.floor((total * w) / wSum));
+                let rem = total - parts.reduce((a, b) => a + b, 0);
+                for (let i = 0; i < parts.length && rem > 0; i++, rem--) parts[i] += 1;
+                return parts;
+            };
+
+            const weights = resolvedUnits.map((u) => u.requestedUnits || 1);
+            const splitTotals = splitEvenly(pricing.totalAmount, weights);
+            const splitAdvances = splitEvenly(pricing.advanceAmount, weights);
+            const splitBases = splitEvenly(pricing.roomTotal, weights);
+            const splitExtras = splitEvenly(extraTotal, weights);
+            const splitGsts = splitEvenly(pricing.gst, weights);
+
+            const successSummary = {
                 propertyName,
+                subPropertyName: resolvedUnits.length === 1 ? resolvedUnits[0].spec.villaName : undefined,
                 checkInDate: ciStr,
                 checkOutDate: coStr,
                 nights: pricing.nights,
@@ -1228,20 +1161,18 @@ function CustomerQuoteInner() {
                 customerName,
                 customerPhone: cleanPhone,
                 customerEmail: email || undefined,
-                items: [
-                    {
-                        propertyName,
-                        unitCount: totalCottages,
-                        numAdults: adults,
-                        numKids: kids,
-                        numPets: pets,
-                        bookingRef: createdBooking?.bookingRef,
-                        stayType,
-                        totalAmount: pricing.totalAmount,
-                    },
-                ],
+                items: resolvedUnits.map((u, idx) => ({
+                    propertyName: u.spec.propertyName,
+                    subPropertyName: u.spec.villaName,
+                    unitCount: u.requestedUnits,
+                    numAdults: idx === 0 ? adults : 0,
+                    numKids: idx === 0 ? kids : 0,
+                    numPets: idx === 0 ? pets : 0,
+                    stayType,
+                    totalAmount: splitTotals[idx],
+                })),
                 baseAmount: pricing.roomTotal,
-                extraCharges: stayType === "one_day" ? 0 : (pricing.extraAdultCharge + pricing.extraKidsCharge),
+                extraCharges: extraTotal,
                 petCharges: pricing.petCharge || 0,
                 addonsTotal: (pricing.decorationCharge || 0) + (pricing.mudBathCharge || 0),
                 gstAmount: pricing.gst,
@@ -1251,21 +1182,110 @@ function CustomerQuoteInner() {
                 paidNow: pricing.advanceAmount,
                 payAtVenue: pricing.balanceAmount,
                 securityDeposit: depositForBooking,
-                paymentId: paymentResult.razorpay_payment_id,
                 addons: quoteAddonLabels,
                 quoteId,
-                createdAt: new Date().toISOString(),
-            });
+            };
 
-            router.push("/staycation/booking-success");
+            const singleUnit = resolvedUnits[0];
+            const bookingPayload: Record<string, any> = resolvedUnits.length === 1
+                ? {
+                    customerName, customerPhone: cleanPhone, customerEmail: email || null,
+                    propertyId: singleUnit.resolvedPropertyId,
+                    subPropertyId: singleUnit.resolvedSubPropertyId || subPropertyId || null,
+                    propertySlug: singleUnit.propertySlug,
+                    propertyName: singleUnit.spec.propertyName,
+                    subPropertyName: singleUnit.spec.villaName,
+                    numGuests: adults, numKids: kids, numPets: pets,
+                    numCottages: totalCottages,
+                    checkInDate: ciStr, checkOutDate: coStr,
+                    ...(stayType === "one_day" ? { stayType: "one_day" as const, mealPlan } : {}),
+                    nightlyRate: pricing.nights > 0 ? Math.round(pricing.roomTotal / pricing.nights) : 0,
+                    basePrice: pricing.roomTotal,
+                    extraPersonCharge: stayType === "one_day" ? 0 : extraTotal,
+                    extraAdultCharge: pricing.extraAdultCharge,
+                    extraKidsCharge: pricing.extraKidsCharge,
+                    gstAmount: pricing.gst,
+                    totalAmount: pricing.totalAmount,
+                    advanceAmount: pricing.advanceAmount,
+                    balanceAmount: pricing.balanceAmount,
+                    securityDeposit: depositForBooking,
+                    advancePaid: true,
+                    source: "quotation",
+                    quoteId,
+                    couponCode: couponData?.code || null,
+                    discountAmount: hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal,
+                    specialDiscount: hasCouponApplied
+                        ? ((pricing.specialDiscount || 0) + manualDiscVal)
+                        : (pricing.specialDiscount || 0),
+                    addons: addons.length > 0 ? addons : null,
+                    successSummary,
+                }
+                : {
+                    isMulti: true,
+                    customerName, customerPhone: cleanPhone, customerEmail: email || null,
+                    checkInDate: ciStr, checkOutDate: coStr,
+                    propertyName,
+                    source: "quotation",
+                    quoteId,
+                    ...(stayType === "one_day" ? { stayType: "one_day" as const, mealPlan } : {}),
+                    couponCode: couponData?.code || null,
+                    discountAmount: hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal,
+                    specialDiscount: hasCouponApplied
+                        ? ((pricing.specialDiscount || 0) + manualDiscVal)
+                        : (pricing.specialDiscount || 0),
+                    addons: addons.length > 0 ? addons : null,
+                    successSummary,
+                    items: resolvedUnits.map((u, idx) => {
+                        const unitAddons = idx === 0
+                            ? addons
+                            : (stayType === "one_day"
+                                ? [buildStayTypeAddon(mealPlan, isBamboosaIdentifier(u.spec.villaName))]
+                                : []);
+                        return {
+                            propertyId: u.resolvedPropertyId,
+                            subPropertyId: u.resolvedSubPropertyId,
+                            propertySlug: u.propertySlug,
+                            propertyName: u.spec.propertyName,
+                            subPropertyName: u.spec.villaName,
+                            villaId: u.spec.villaName?.toLowerCase().replace(/\s+/g, "-"),
+                            unitCount: u.requestedUnits,
+                            numGuests: idx === 0 ? adults : 1,
+                            numKids: idx === 0 ? kids : 0,
+                            numPets: idx === 0 ? pets : 0,
+                            nightlyRate: pricing.nights > 0 ? Math.round(splitBases[idx] / pricing.nights) : 0,
+                            basePrice: splitBases[idx],
+                            extraPersonCharge: stayType === "one_day" ? 0 : splitExtras[idx],
+                            extraAdultCharge: idx === 0 ? pricing.extraAdultCharge : 0,
+                            extraKidsCharge: idx === 0 ? pricing.extraKidsCharge : 0,
+                            gstAmount: splitGsts[idx],
+                            totalAmount: splitTotals[idx],
+                            advanceAmount: splitAdvances[idx],
+                            balanceAmount: Math.max(0, splitTotals[idx] - splitAdvances[idx]),
+                            securityDeposit: getUnitDeposit(u.propertySlug, u.requestedUnits),
+                            couponCode: idx === 0 ? (couponData?.code || undefined) : undefined,
+                            discountAmount: idx === 0 ? (hasCouponApplied ? (pricing.couponDiscount || 0) : manualDiscVal) : 0,
+                            specialDiscount: idx === 0 ? (hasCouponApplied ? ((pricing.specialDiscount || 0) + manualDiscVal) : (pricing.specialDiscount || 0)) : 0,
+                            source: "quotation",
+                            ...(stayType === "one_day" ? { stayType: "one_day" as const, mealPlan } : {}),
+                            addons: unitAddons.length > 0 ? unitAddons : null,
+                        };
+                    }),
+                };
+
+            await initiateHdfcStayCheckout({
+                amount: pricing.advanceAmount,
+                bookingPayload,
+                returnPath: `/customerquote?quoteId=${encodeURIComponent(quoteId || "")}`,
+            });
         } catch (err: any) {
-            if (err?.message?.includes("409")) {
+            if (err?.message?.includes("409") || err?.message?.toLowerCase().includes("no longer available")) {
                 setDateConflict(true);
                 setBookingError("These dates are no longer available. Please select new dates or request a new quote.");
             } else {
-                setBookingError(err?.message || "Booking failed. Please try again.");
+                setBookingError(err?.message || "Payment initiation failed. Please try again.");
             }
-        } finally { setIsSubmitting(false); }
+            setIsSubmitting(false);
+        }
     };
 
     // ── Helpers ──
@@ -1758,42 +1778,24 @@ function CustomerQuoteInner() {
                 </div>
             </div>
 
-            {/* Login Modal */}
+            {/* Phone Auth Modal (matches site-wide 4-digit WhatsApp OTP flow without reloading quote edits) */}
             {showLogin && (
-                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-[#1a1a2e] rounded-2xl p-8 max-w-sm w-full shadow-2xl relative">
-                        <button onClick={() => { setShowLogin(false); setLoginError(""); setLoginStep("phone"); }}
-                            className="absolute top-4 right-4 text-white/50 hover:text-white transition-colors text-lg">✕</button>
-                        <h2 className="text-xl text-[#C4A265] font-bold mb-1" style={{ fontFamily: "'Playfair Display', serif" }}>Login to Book</h2>
-                        <p className="text-xs text-white/60 mb-6">Verify your phone number to continue</p>
-
-                        {loginStep === "phone" ? (
-                            <>
-                                <label className="block text-xs font-semibold text-[#C4A265]/70 mb-1.5">Phone Number</label>
-                                <input value={loginPhone} onChange={e => setLoginPhone(e.target.value)} placeholder="10-digit mobile"
-                                    className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 focus:border-[#C4A265] focus:outline-none" />
-                                {loginError && <p className="mt-2 text-xs text-red-400">{loginError}</p>}
-                                <button onClick={handleSendOtp} disabled={loginLoading}
-                                    className="w-full mt-4 py-3 rounded-xl text-sm font-bold bg-[#C4A265] text-[#1a1a2e] hover:bg-[#d4b275] transition-colors disabled:opacity-50">
-                                    {loginLoading ? "Sending..." : "Send OTP"}
-                                </button>
-                            </>
-                        ) : (
-                            <>
-                                <label className="block text-xs font-semibold text-[#C4A265]/70 mb-1.5">Enter OTP</label>
-                                <input value={loginOtp} onChange={e => setLoginOtp(e.target.value)} placeholder="6-digit OTP" maxLength={6}
-                                    className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-sm text-white placeholder-white/30 focus:border-[#C4A265] focus:outline-none tracking-[0.5em] text-center" />
-                                {loginError && <p className="mt-2 text-xs text-red-400">{loginError}</p>}
-                                <button onClick={handleVerifyOtp} disabled={loginLoading}
-                                    className="w-full mt-4 py-3 rounded-xl text-sm font-bold bg-[#C4A265] text-[#1a1a2e] hover:bg-[#d4b275] transition-colors disabled:opacity-50">
-                                    {loginLoading ? "Verifying..." : "Verify & Continue"}
-                                </button>
-                                <button onClick={() => { setLoginStep("phone"); setLoginError(""); }}
-                                    className="w-full mt-2 py-2 text-xs text-white/50 hover:text-white/80 transition-colors">Change Number</button>
-                            </>
-                        )}
-                    </div>
-                </div>
+                <PhoneAuthModal
+                    onClose={() => setShowLogin(false)}
+                    onSuccess={() => {
+                        setShowLogin(false);
+                        setIsLoggedIn(true);
+                        try {
+                            const stored = JSON.parse(localStorage.getItem("galaxia_user") || "{}");
+                            if (stored?.phone) setPhone(prev => prev || String(stored.phone).replace(/^\+91/, ""));
+                            if (stored?.fullName && stored.fullName !== "Phone User" && stored.fullName !== "Guest") {
+                                const parts = stored.fullName.split(" ");
+                                setFirstName(prev => prev || parts[0] || "");
+                                setLastName(prev => prev || parts.slice(1).join(" ") || "");
+                            }
+                        } catch { }
+                    }}
+                />
             )}
         </div>
     );
