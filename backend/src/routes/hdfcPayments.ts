@@ -11,6 +11,7 @@ import {
     generateReceiptToken,
     getHdfcConfig,
     getHdfcOrderStatus,
+    isHdfcResponseKeyMasked,
     mapHdfcNonChargedStatus,
     normalizeIndianPhone,
     parseHdfcAmountPaise,
@@ -366,8 +367,11 @@ router.post("/hdfc-test/verify-return", async (req: Request, res: Response) => {
 
         const signatureValid = verifyHdfcReturnSignature(params);
         if (!signatureValid) {
-            console.warn(`[HDFC Test] Signature verification FAILED for order ${orderId}`);
-            return res.status(403).json({ verified: false, status: "failed", signatureValid: false, error: "Invalid HDFC response signature" });
+            if (isHdfcResponseKeyMasked()) {
+                console.warn(`[HDFC Test] Return signature skipped for ${orderId} (HDFC_RESPONSE_KEY is masked/unset); verifying via authoritative S2S GET /orders`);
+            } else {
+                console.warn(`[HDFC Test] Return HMAC mismatch for ${orderId}; verifying via authoritative S2S GET /orders`);
+            }
         }
 
         const testRecord = await prisma.testPayment.findFirst({ where: { razorpayOrderId: orderId } });
@@ -712,8 +716,11 @@ router.post("/hdfc-stay/verify-return", async (req: Request, res: Response) => {
 
         const signatureValid = verifyHdfcReturnSignature(params);
         if (!signatureValid) {
-            console.warn(`[HDFC Stay] Signature verification FAILED for order ${orderId}`);
-            return res.status(403).json({ verified: false, status: "failed", signatureValid: false, error: "Invalid HDFC response signature" });
+            if (isHdfcResponseKeyMasked()) {
+                console.warn(`[HDFC Stay] Return signature skipped for ${orderId} (HDFC_RESPONSE_KEY is masked/unset); verifying via authoritative S2S GET /orders`);
+            } else {
+                console.warn(`[HDFC Stay] Return HMAC mismatch for ${orderId}; verifying via authoritative S2S GET /orders`);
+            }
         }
 
         const pendingRecord = await prisma.pendingDdPayment.findFirst({
@@ -967,5 +974,86 @@ async function handleHdfcWebhook(req: Request, res: Response) {
 
 router.post("/webhook/hdfc-stay", handleHdfcWebhook);
 router.post("/webhook/hdfc-test", handleHdfcWebhook);
+
+/**
+ * Background safety-net reconciliation: checks recent pending HDFC orders via S2S GET /orders/:id
+ * so bookings still fulfill automatically if a webhook is delayed or the guest closes the return tab.
+ */
+export async function reconcilePendingHdfcOrders(): Promise<void> {
+    const now = Date.now();
+    const minAge = new Date(now - 45 * 1000);
+    const maxAge = new Date(now - 2 * 60 * 60 * 1000);
+
+    const pendingStayOrders = await prisma.pendingDdPayment.findMany({
+        where: {
+            module: "stay",
+            razorpayOrderId: { startsWith: "ST" },
+            status: "pending",
+            createdAt: { gte: maxAge, lte: minAge },
+        },
+        take: 10,
+        orderBy: { createdAt: "asc" },
+    });
+
+    for (const pending of pendingStayOrders) {
+        try {
+            const orderData = await getHdfcOrderStatus(pending.razorpayOrderId, "reconcile");
+            if (orderData.status === "CHARGED") {
+                const outcome = await processChargedStayOrder(pending, orderData, "webhook");
+                if (outcome.verified) {
+                    console.log(`✅ [HDFC Reconcile] Fulfilled stay order ${pending.razorpayOrderId}: ${outcome.bookingRefs?.join(", ")}`);
+                }
+            } else if (mapHdfcNonChargedStatus(orderData.status) === "failed" && pending.createdAt < new Date(now - 10 * 60 * 1000)) {
+                await prisma.pendingDdPayment.updateMany({
+                    where: { id: pending.id, status: "pending" },
+                    data: { status: "failed" },
+                });
+            }
+        } catch (err: any) {
+            console.warn(`[HDFC Reconcile] Stay order ${pending.razorpayOrderId} check error:`, err?.message || err);
+        }
+    }
+
+    const pendingTestOrders = await prisma.testPayment.findMany({
+        where: {
+            verified: false,
+            status: "pending",
+            razorpayOrderId: { startsWith: "GX" },
+            createdAt: { gte: maxAge, lte: minAge },
+        },
+        take: 10,
+        orderBy: { createdAt: "asc" },
+    });
+
+    for (const testRec of pendingTestOrders) {
+        if (!testRec.razorpayOrderId) continue;
+        try {
+            const orderData = await getHdfcOrderStatus(testRec.razorpayOrderId, "reconcile_test");
+            if (orderData.status === "CHARGED") {
+                const txnId = orderData.txn_id || orderData.txn_uuid || testRec.razorpayOrderId;
+                const hdfcAmountPaise = parseHdfcAmountPaise(orderData);
+                const details: any = testRec.bookingDetails || {};
+                if (
+                    (hdfcAmountPaise !== null && hdfcAmountPaise !== testRec.amount) ||
+                    (details._amountHmac && !verifyAmountHmac(testRec.razorpayOrderId, testRec.amount, details._amountHmac))
+                ) {
+                    await prisma.testPayment.updateMany({
+                        where: { id: testRec.id, verified: false },
+                        data: { status: "failed" },
+                    });
+                    continue;
+                }
+                await fulfillTestPaymentRecord(testRec, txnId);
+            } else if (mapHdfcNonChargedStatus(orderData.status) === "failed" && testRec.createdAt < new Date(now - 10 * 60 * 1000)) {
+                await prisma.testPayment.updateMany({
+                    where: { id: testRec.id, verified: false },
+                    data: { status: "failed" },
+                });
+            }
+        } catch (err: any) {
+            console.warn(`[HDFC Reconcile] Test order ${testRec.razorpayOrderId} check error:`, err?.message || err);
+        }
+    }
+}
 
 export default router;

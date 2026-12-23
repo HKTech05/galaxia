@@ -188,13 +188,19 @@ function safeDecodeURIComponent(value: string): string {
     }
 }
 
+/** Check whether HDFC_RESPONSE_KEY is absent or masked (e.g. "********70" from portal export). */
+export function isHdfcResponseKeyMasked(): boolean {
+    const key = getHdfcConfig().responseKey;
+    return !key || key.includes("*");
+}
+
 /**
  * Verify HDFC SmartGateway return URL HMAC-SHA256 signature against RESPONSE_KEY.
- * Fails closed if RESPONSE_KEY or signature is missing/invalid.
+ * Returns false if RESPONSE_KEY is missing, masked, or signature does not match.
  */
 export function verifyHdfcReturnSignature(params: Record<string, any>): boolean {
     const cfg = getHdfcConfig();
-    if (!cfg.responseKey) return false;
+    if (!cfg.responseKey || cfg.responseKey.includes("*")) return false;
 
     const rawSig = params?.signature;
     if (!rawSig || typeof rawSig !== "string") return false;
@@ -313,7 +319,11 @@ export async function getHdfcOrderStatus(orderId: string, customerIdTag = "statu
         throw new Error(`HDFC status check failed (${response.status}): ${errText || "no body"}`);
     }
 
-    return (await response.json()) as HdfcOrderStatus;
+    const data = (await response.json()) as HdfcOrderStatus;
+    if (data?.order_id && String(data.order_id) !== orderId) {
+        throw new Error(`HDFC order_id mismatch: requested ${orderId}, received ${data.order_id}`);
+    }
+    return data;
 }
 
 /** Convert HDFC INR decimal string/number into exact integer paise (or null if absent/invalid). */

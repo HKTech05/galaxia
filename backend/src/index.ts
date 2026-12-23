@@ -168,7 +168,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 app.listen(PORT, () => {
     console.log(`🚀 Galaxia API running on http://localhost:${PORT}`);
 
-    // Periodic cleanup of expired booking holds (every 2 minutes)
+    // Periodic cleanup of expired booking holds & HDFC order reconciliation (every 2 minutes)
     setInterval(async () => {
         try {
             const { count } = await (await import("./lib/prisma")).default.bookingHold.deleteMany({
@@ -177,6 +177,13 @@ app.listen(PORT, () => {
             if (count > 0) console.log(`[Hold Cleanup] Removed ${count} expired holds`);
         } catch (err) {
             console.error("[Hold Cleanup] Error:", err);
+        }
+
+        try {
+            const { reconcilePendingHdfcOrders } = await import("./routes/hdfcPayments");
+            await reconcilePendingHdfcOrders();
+        } catch (err) {
+            console.error("[HDFC Reconcile] Error:", err);
         }
     }, 2 * 60 * 1000);
 });
