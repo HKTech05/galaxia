@@ -63,10 +63,12 @@ export function getHdfcConfig(): HdfcConfig {
     const webhookUsername = (process.env.HDFC_WEBHOOK_USERNAME || "").trim();
     const webhookPassword = (process.env.HDFC_WEBHOOK_PASSWORD || "").trim();
 
-    const frontendBase = (process.env.FRONTEND_URL || "https://galaxiaresorts.com")
+    const rawFrontend = (process.env.FRONTEND_URL || "https://www.galaxiaresorts.com")
         .trim()
-        .replace(/\/+$/, "")
-        .replace("://www.", "://");
+        .replace(/\/+$/, "");
+    const frontendBase = rawFrontend === "https://galaxiaresorts.com"
+        ? "https://www.galaxiaresorts.com"
+        : rawFrontend;
 
     const testReturnUrl = (
         process.env.HDFC_TEST_RETURN_URL ||

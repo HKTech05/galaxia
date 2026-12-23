@@ -922,11 +922,13 @@ export default function QuotationPage() {
 
         const res = await api.post("/quotations/generate", body);
         if (res?.pricing) setPricing(res.pricing);
-        const normalizedUrl = (res.bookingUrl || `https://galaxiaresorts.com/customerquote?quoteId=${res.quoteId}`)
-            .replace("://www.galaxiaresorts.com/", "://galaxiaresorts.com/");
+        const rawUrl = res.bookingUrl || `https://www.galaxiaresorts.com/customerquote?quoteId=${res.quoteId}`;
+        const canonicalUrl = rawUrl.includes("://galaxiaresorts.com/")
+            ? rawUrl.replace("://galaxiaresorts.com/", "://www.galaxiaresorts.com/")
+            : rawUrl;
         setLastQuoteId(res.quoteId);
-        setLastBookingUrl(normalizedUrl);
-        return { ...res, bookingUrl: normalizedUrl, cleanPhone: res.customerPhone || cleanPhone };
+        setLastBookingUrl(canonicalUrl);
+        return { ...res, bookingUrl: canonicalUrl, cleanPhone: res.customerPhone || cleanPhone };
     };
 
     const handleDownloadPDF = async () => {

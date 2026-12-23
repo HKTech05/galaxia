@@ -1018,7 +1018,7 @@ router.post("/generate", async (req: Request, res: Response) => {
 
         const pdfBuffer = await generateQuotationPDF(quoteData, pricing);
 
-        const bookingUrl = `https://galaxiaresorts.com/customerquote?quoteId=${quoteId}`;
+        const bookingUrl = `https://www.galaxiaresorts.com/customerquote?quoteId=${quoteId}`;
 
         await prisma.quotation.create({
             data: {
@@ -1080,8 +1080,10 @@ router.get("/:id/data", async (req: Request, res: Response) => {
         });
         if (!entry) return res.status(404).json({ error: "Quotation not found or expired" });
         const { pricing } = await recomputeStoredQuote(entry);
-        const normalizedBookingUrl = (entry.bookingUrl || `https://galaxiaresorts.com/customerquote?quoteId=${entry.quoteId}`).replace("://www.galaxiaresorts.com/", "://galaxiaresorts.com/");
-        res.json({ data: entry.data, pricing, bookingUrl: normalizedBookingUrl });
+        const canonicalBookingUrl = entry.bookingUrl && entry.bookingUrl.includes("://galaxiaresorts.com/")
+            ? entry.bookingUrl.replace("://galaxiaresorts.com/", "://www.galaxiaresorts.com/")
+            : (entry.bookingUrl || `https://www.galaxiaresorts.com/customerquote?quoteId=${entry.quoteId}`);
+        res.json({ data: entry.data, pricing, bookingUrl: canonicalBookingUrl });
     } catch (err: any) {
         console.error("[Quotation] Fetch data error:", err);
         res.status(500).json({ error: "Failed to fetch quotation" });
@@ -1194,7 +1196,9 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
             guestDesc += ` (${regularCount} Reg, ${jainCount} Jain)`;
         }
 
-        const normalizedBookingUrl = (entry.bookingUrl || `https://galaxiaresorts.com/customerquote?quoteId=${id}`).replace("://www.galaxiaresorts.com/", "://galaxiaresorts.com/");
+        const canonicalBookingUrl = entry.bookingUrl && entry.bookingUrl.includes("://galaxiaresorts.com/")
+            ? entry.bookingUrl.replace("://galaxiaresorts.com/", "://www.galaxiaresorts.com/")
+            : (entry.bookingUrl || `https://www.galaxiaresorts.com/customerquote?quoteId=${id}`);
         const linkSent = await sendWhatsAppTemplateMessage(
             "stay1",
             resolvedPhone.whatsappPhone,
@@ -1207,7 +1211,7 @@ router.post("/:id/send-whatsapp", async (req: Request, res: Response) => {
                 waCheckOut,
                 guestDesc,
                 fmtCurrency(pricing.totalAmount),
-                normalizedBookingUrl
+                canonicalBookingUrl
             ]
         );
 

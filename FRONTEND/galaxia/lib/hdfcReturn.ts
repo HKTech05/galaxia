@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 function resolveCanonicalRedirectUrl(request: NextRequest, callbackPath: string): URL {
     const reqUrl = new URL(request.url);
-    // Avoid www. <-> apex localStorage/sessionStorage split by keeping apex for galaxiaresorts.com
-    if (reqUrl.hostname === "www.galaxiaresorts.com") {
-        reqUrl.hostname = "galaxiaresorts.com";
+    // Keep canonical Vercel domain (www.galaxiaresorts.com) so 303 lands with zero 307 hops and preserves storage
+    if (reqUrl.hostname === "galaxiaresorts.com") {
+        reqUrl.hostname = "www.galaxiaresorts.com";
     }
     return new URL(callbackPath, reqUrl.origin);
 }
