@@ -39,9 +39,15 @@ test_mumbai_rds.js
 **/push_tokens.json
 **/file_indices.json
 apiKey*
+*apiKey*
+*bankemv*
 /config.json
+config*.json
+bank/
+/bank/
 
 # === Non-production folders (backups, old bots) ===
+/menu/
 GLX2CB2/
 GLX2CB3/
 GLX2CB_BACKUP_*/

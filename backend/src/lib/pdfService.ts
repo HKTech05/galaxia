@@ -1066,26 +1066,42 @@ export async function generateMenuPDF(
 
         let y = 145;
 
-        // Group menu items by category
+        // Group menu items by the 12 hospitality categories in display order
         const categories: Record<string, any[]> = {
-            "High Tea": [],
-            "Timepass": [],
-            "Normal": [],
-            "Add-ons": []
+            "Starters & Bar Bites": [],
+            "Quick Bites, Fries & Maggie": [],
+            "Soups, Salads & Raita": [],
+            "Indian Main Course": [],
+            "Rice, Biryani & Khichdi": [],
+            "Breads & Parathas": [],
+            "Pasta & Indo-Chinese": [],
+            "Cold Beverages & Mocktails": [],
+            "Hot Beverages": [],
+            "Desserts & Ice Cream": [],
+            "High Tea Specials": [],
+            "Experiences & Add-ons": [],
         };
 
         for (const item of menuItems) {
             if (item.hidden === true || item.visible === false) continue;
-            const cat = item.category || "Normal";
+            const cat = item.category || "Cold Beverages & Mocktails";
             if (!categories[cat]) categories[cat] = [];
             categories[cat].push(item);
         }
 
         const categoryTitles: Record<string, { label: string; icon: string }> = {
-            "High Tea": { label: "HIGH TEA & SNACKS", icon: "HIGH TEA" },
-            "Timepass": { label: "TIMEPASS & QUICK BITES", icon: "TIMEPASS" },
-            "Normal": { label: "BEVERAGES & REFRESHMENTS", icon: "BEVERAGES" },
-            "Add-ons": { label: "ADD-ONS & EXPERIENCES", icon: "EXPERIENCES" }
+            "Starters & Bar Bites": { label: "STARTERS & BAR BITES", icon: "STARTERS" },
+            "Quick Bites, Fries & Maggie": { label: "QUICK BITES, FRIES & MAGGIE", icon: "QUICK BITES" },
+            "Soups, Salads & Raita": { label: "SOUPS, SALADS & RAITA", icon: "SOUPS" },
+            "Indian Main Course": { label: "INDIAN MAIN COURSE", icon: "MAINS" },
+            "Rice, Biryani & Khichdi": { label: "RICE, BIRYANI & KHICHDI", icon: "RICE" },
+            "Breads & Parathas": { label: "BREADS & PARATHAS", icon: "BREADS" },
+            "Pasta & Indo-Chinese": { label: "PASTA & INDO-CHINESE", icon: "PASTA" },
+            "Cold Beverages & Mocktails": { label: "COLD BEVERAGES & MOCKTAILS", icon: "COLD DRINKS" },
+            "Hot Beverages": { label: "HOT BEVERAGES", icon: "HOT DRINKS" },
+            "Desserts & Ice Cream": { label: "DESSERTS & ICE CREAM", icon: "DESSERTS" },
+            "High Tea Specials": { label: "HIGH TEA SPECIALS", icon: "HIGH TEA" },
+            "Experiences & Add-ons": { label: "EXPERIENCES & ADD-ONS", icon: "EXPERIENCES" },
         };
 
         const categoryKeys = Object.keys(categories).filter(c => categories[c].length > 0);
@@ -1227,16 +1243,16 @@ export async function generateStockPDF(
             }
 
             const itemName = item.name || "Unknown Item";
-            const category = item.category || "Normal";
+            const category = item.category || "Cold Beverages & Mocktails";
             const stock = item.stock ?? 0;
             const stockStr = `${stock} Units`;
 
             // Draw text
             doc.fontSize(9).fill(TEXT_DARK).font("Helvetica-Bold");
-            doc.text(itemName, margin + 15, y);
+            doc.text(itemName, margin + 15, y, { width: 195 });
 
             doc.fontSize(9).fill(TEXT_MED).font("Helvetica");
-            doc.text(category, margin + 220, y);
+            doc.text(category, margin + 220, y, { width: 150 });
 
             // Color-code stock
             let stockColor = "#0f766e"; // Teal (In Stock)

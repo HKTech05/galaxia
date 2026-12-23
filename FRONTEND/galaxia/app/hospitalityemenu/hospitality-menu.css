@@ -1,0 +1,23 @@
+.hospitality-menu-scope {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-family: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  background-color: #f6efe4;
+  color: #1e1812;
+}
+
+.hospitality-menu-scope .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.hospitality-menu-scope .custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.hospitality-menu-scope .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #d5c6b3;
+  border-radius: 9999px;
+}
+.hospitality-menu-scope .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #b8a48c;
+}

@@ -3,12 +3,13 @@
 import { useState, useEffect } from "react";
 import { Package, RefreshCw, Eye, Download } from "lucide-react";
 import { api } from "../../../lib/api";
+import { MENU_CATEGORY_NAMES } from "../../../lib/hospitality";
 
 interface MenuItem {
     id: string;
     name: string;
     price: number;
-    category: "Normal" | "High Tea" | "Timepass";
+    category: string;
     stock: number;
     tracked: boolean;
     costPrice?: number;
@@ -66,7 +67,7 @@ export default function ReadOnlyInventoryPage() {
         }).catch(() => {});
     }, []);
 
-    const categories: MenuItem["category"][] = ["Normal", "High Tea", "Timepass"];
+    const categories: string[] = MENU_CATEGORY_NAMES;
 
     return (
         <div className="space-y-8 max-w-4xl mx-auto">

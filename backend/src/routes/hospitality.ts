@@ -63,64 +63,266 @@ function saveMenuItems(menuItems: any[], scope: InventoryScope = "ambrose"): voi
     fs.writeFileSync(getMenuFilePath(scope), JSON.stringify(menuItems, null, 2), "utf8");
 }
 
+export const NEW_MENU_CATEGORIES = [
+    "Starters & Bar Bites",
+    "Quick Bites, Fries & Maggie",
+    "Soups, Salads & Raita",
+    "Indian Main Course",
+    "Rice, Biryani & Khichdi",
+    "Breads & Parathas",
+    "Pasta & Indo-Chinese",
+    "Cold Beverages & Mocktails",
+    "Hot Beverages",
+    "Desserts & Ice Cream",
+    "High Tea Specials",
+    "Experiences & Add-ons",
+] as const;
+
+const NEW_MENU_CATEGORY_SET = new Set<string>(NEW_MENU_CATEGORIES);
+
+const CHEF_ORDER_CATEGORIES = new Set<string>([
+    "Starters & Bar Bites",
+    "Quick Bites, Fries & Maggie",
+    "Soups, Salads & Raita",
+    "Indian Main Course",
+    "Rice, Biryani & Khichdi",
+    "Breads & Parathas",
+    "Pasta & Indo-Chinese",
+    "Hot Beverages",
+    "Desserts & Ice Cream",
+    "High Tea Specials",
+    "High Tea",
+    "Timepass",
+]);
+
+const HOUSEKEEPING_ORDER_CATEGORIES = new Set<string>([
+    "Cold Beverages & Mocktails",
+    "Experiences & Add-ons",
+    "Normal",
+    "Add-ons",
+]);
+
+const LIME_SPLIT_CATEGORIES = new Set<string>([
+    "Cold Beverages & Mocktails",
+    "Normal",
+]);
+
+const ADDON_ORDER_CATEGORIES = new Set<string>([
+    "Experiences & Add-ons",
+    "Add-ons",
+]);
+
+// Deterministic 1-to-1 legacy category migration map for live menu_items.json items
+// (preserves live id, name, price, stock, tracked, costPrice, hidden, visible untouched)
+const LEGACY_ITEM_CATEGORY_MAP: Record<string, string> = {
+    // Cold Beverages & Mocktails
+    water: "Cold Beverages & Mocktails",
+    fresh_lime_soda: "Cold Beverages & Mocktails",
+    fresh_lime_water: "Cold Beverages & Mocktails",
+    lemon_ice_tea: "Cold Beverages & Mocktails",
+    special_mocktail: "Cold Beverages & Mocktails",
+    redbull: "Cold Beverages & Mocktails",
+    hell_energy: "Cold Beverages & Mocktails",
+    jimys_cocktail: "Cold Beverages & Mocktails",
+    cold_coffee: "Cold Beverages & Mocktails",
+    cold_coffee_vanilla: "Cold Beverages & Mocktails",
+    coca_cola_tin: "Cold Beverages & Mocktails",
+    nimboos_soda: "Cold Beverages & Mocktails",
+    nimboos_masala_soda: "Cold Beverages & Mocktails",
+    sprite: "Cold Beverages & Mocktails",
+    sprite_tin: "Cold Beverages & Mocktails",
+    thums_up: "Cold Beverages & Mocktails",
+    sweet_lassi: "Cold Beverages & Mocktails",
+    salted_lassi: "Cold Beverages & Mocktails",
+    diet_coke_time: "Cold Beverages & Mocktails",
+    mirinda_tin: "Cold Beverages & Mocktails",
+    thumps_up_tin: "Cold Beverages & Mocktails",
+    fanta: "Cold Beverages & Mocktails",
+    pepsi_tin: "Cold Beverages & Mocktails",
+    pepsi_zero_sugar_tin: "Cold Beverages & Mocktails",
+    appy_fizz_tin: "Cold Beverages & Mocktails",
+    natural_coconut_cola_zero_sugar: "Cold Beverages & Mocktails",
+    mountain_dew_tin: "Cold Beverages & Mocktails",
+    bisleri_soda: "Cold Beverages & Mocktails",
+    // Hot Beverages
+    tea: "Hot Beverages",
+    coffee: "Hot Beverages",
+    milk: "Hot Beverages",
+    black_coffee: "Hot Beverages",
+    // Quick Bites, Fries & Maggie
+    plain_maggie: "Quick Bites, Fries & Maggie",
+    masala_maggie: "Quick Bites, Fries & Maggie",
+    vegetable_masala_maggie: "Quick Bites, Fries & Maggie",
+    salty_french_fries: "Quick Bites, Fries & Maggie",
+    peri_peri_french_fries: "Quick Bites, Fries & Maggie",
+    cheese_french_fries: "Quick Bites, Fries & Maggie",
+    veg_toast_sandwich: "Quick Bites, Fries & Maggie",
+    cheese_toast_sandwich: "Quick Bites, Fries & Maggie",
+    cheese_chilly_toast: "Quick Bites, Fries & Maggie",
+    garlic_bread: "Quick Bites, Fries & Maggie",
+    italian_cheese_chilly_zig_zag_fries: "Quick Bites, Fries & Maggie",
+    bread_butter: "Quick Bites, Fries & Maggie",
+    veg_cheese_toast: "Quick Bites, Fries & Maggie",
+    masala_pav: "Quick Bites, Fries & Maggie",
+    masala_cheese_pav_2_pcs: "Quick Bites, Fries & Maggie",
+    // Starters & Bar Bites
+    peanut_masala: "Starters & Bar Bites",
+    chakna_special: "Starters & Bar Bites",
+    paneer_chilly_dry: "Starters & Bar Bites",
+    chinese_bhel: "Starters & Bar Bites",
+    cheese_chilly_samosa_5_pcs_: "Starters & Bar Bites",
+    patato_cheese_shots__10pcs_: "Starters & Bar Bites",
+    chilly_garlic_patato_bite__10_pcs_: "Starters & Bar Bites",
+    veggie_nuggets__8_pcs_: "Starters & Bar Bites",
+    chilly_garlic_potato_shots: "Starters & Bar Bites",
+    hara_bhara_kabab: "Starters & Bar Bites",
+    sabudana_wada: "Starters & Bar Bites",
+    honey_chilly_patato: "Starters & Bar Bites",
+    jain_roasted_masala_papad: "Starters & Bar Bites",
+    jain_fried_masala_papad: "Starters & Bar Bites",
+    masala_papad_roasted: "Starters & Bar Bites",
+    masala_papad_fried: "Starters & Bar Bites",
+    panner_pakoda_8_pcs: "Starters & Bar Bites",
+    khichiya_papad: "Starters & Bar Bites",
+    khichiya_fried: "Starters & Bar Bites",
+    khichiya_masala_jain: "Starters & Bar Bites",
+    khichiya_masala_regular: "Starters & Bar Bites",
+    khichiya_cheese_masala: "Starters & Bar Bites",
+    makkai_butta: "Starters & Bar Bites",
+    // Soups, Salads & Raita
+    green_salad: "Soups, Salads & Raita",
+    vegetable_raita: "Soups, Salads & Raita",
+    manchow_soup: "Soups, Salads & Raita",
+    lemon_coriander_soup: "Soups, Salads & Raita",
+    // Indian Main Course
+    channa_masala_jain: "Indian Main Course",
+    channa_masala_regular: "Indian Main Course",
+    dal: "Indian Main Course",
+    dal_tadka: "Indian Main Course",
+    mix_vegetable: "Indian Main Course",
+    mix_vegetable_jain: "Indian Main Course",
+    aloo_mutter: "Indian Main Course",
+    mutter_panner: "Indian Main Course",
+    panner_tikka_masala: "Indian Main Course",
+    panner_butter_masala: "Indian Main Course",
+    chana_masala: "Indian Main Course",
+    aloo_gobi: "Indian Main Course",
+    jeera_aloo: "Indian Main Course",
+    veg_kolhapuri: "Indian Main Course",
+    // Rice, Biryani & Khichdi
+    dal_khichdi: "Rice, Biryani & Khichdi",
+    steam_rice: "Rice, Biryani & Khichdi",
+    masala_bhat: "Rice, Biryani & Khichdi",
+    panner_tikka_biryani: "Rice, Biryani & Khichdi",
+    // Breads & Parathas
+    aloo_paratha: "Breads & Parathas",
+    cheese_aloo_paratha: "Breads & Parathas",
+    chapati: "Breads & Parathas",
+    roti_basket_8_pcs: "Breads & Parathas",
+    puri_basket_12_pcs: "Breads & Parathas",
+    panner_paratha_with_curd: "Breads & Parathas",
+    mix_vegetable_paratha: "Breads & Parathas",
+    plain_paratha: "Breads & Parathas",
+    lacha_paratha_2_pcs: "Breads & Parathas",
+    // Pasta & Indo-Chinese
+    pink_pasta: "Pasta & Indo-Chinese",
+    white_pasta: "Pasta & Indo-Chinese",
+    triple_schezwan_fried_rice: "Pasta & Indo-Chinese",
+    panner_sechzwan_fried_rice: "Pasta & Indo-Chinese",
+    chilly_garlic_fried_rice: "Pasta & Indo-Chinese",
+    hakka_noodles: "Pasta & Indo-Chinese",
+    veg_fried_rice: "Pasta & Indo-Chinese",
+    // Desserts & Ice Cream
+    gulab_jamun_2_pcs: "Desserts & Ice Cream",
+    chocolate_con_ice_cream: "Desserts & Ice Cream",
+    strawberry_ice_cream: "Desserts & Ice Cream",
+    vanilla: "Desserts & Ice Cream",
+    // High Tea Specials
+    kanda_bhaji: "High Tea Specials",
+    aloo_bhaji: "High Tea Specials",
+    corn_bhaji: "High Tea Specials",
+    mix_bhaji: "High Tea Specials",
+    curd_rice: "High Tea Specials",
+    masala_pav_2_pcs: "High Tea Specials",
+    cheese_masala_pav: "High Tea Specials",
+    // Experiences & Add-ons
+    mud_bath_1: "Experiences & Add-ons",
+    mud_bath_2: "Experiences & Add-ons",
+    mud_bath_3: "Experiences & Add-ons",
+    celebration_decor: "Experiences & Add-ons",
+};
+
+function migrateLegacyCategories(items: any[]): { items: any[]; changed: boolean } {
+    let changed = false;
+    const migrated = items.map((item) => {
+        if (!item || typeof item !== "object") return item;
+        if (NEW_MENU_CATEGORY_SET.has(item.category)) return item;
+
+        const idKey = String(item.id || "").trim().toLowerCase();
+        const nameSlug = String(item.name || "")
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, "_")
+            .replace(/[^a-z0-9_]/g, "");
+
+        let mappedCategory = LEGACY_ITEM_CATEGORY_MAP[idKey] || LEGACY_ITEM_CATEGORY_MAP[nameSlug];
+        if (!mappedCategory) {
+            if (item.category === "High Tea") mappedCategory = "High Tea Specials";
+            else if (item.category === "Add-ons") mappedCategory = "Experiences & Add-ons";
+            else if (item.category === "Timepass") mappedCategory = "Starters & Bar Bites";
+            else mappedCategory = "Cold Beverages & Mocktails";
+        }
+        changed = true;
+        return { ...item, category: mappedCategory };
+    });
+    return { items: migrated, changed };
+}
+
 const DEFAULT_MENU_ITEMS = [
-    { id: "water", name: "Water", price: 30, category: "Normal", stock: 90, tracked: true, costPrice: 10 },
-    { id: "fresh_lime_soda", name: "Fresh lime soda", price: 170, category: "Normal", stock: 100, tracked: false, costPrice: 40 },
-    { id: "fresh_lime_water", name: "Fresh Lime Water", price: 120, category: "Normal", stock: 99, tracked: false, costPrice: 25 },
-    { id: "lemon_ice_tea", name: "Lemon Ice tea", price: 100, category: "Normal", stock: 100, tracked: false, costPrice: 25 },
-    { id: "sprite", name: "Sprite", price: 70, category: "Normal", stock: 100, tracked: true, costPrice: 30 },
-    { id: "sprite_tin", name: "Sprite Tin", price: 150, category: "Normal", stock: 100, tracked: true, costPrice: 40 },
-    { id: "thums_up", name: "Thums Up", price: 70, category: "Normal", stock: 99, tracked: true, costPrice: 30 },
-    { id: "special_mocktail", name: "Special Mocktail", price: 1500, category: "Normal", stock: 100, tracked: true, costPrice: 400 },
-    { id: "redbull", name: "Red Bull", price: 220, category: "Normal", stock: 100, tracked: true, costPrice: 100 },
-    { id: "hell_energy", name: "Hell Energy", price: 110, category: "Normal", stock: 100, tracked: true, costPrice: 60 },
-    { id: "jimys_cocktail", name: "Jimy's Cocktail", price: 200, category: "Normal", stock: 100, tracked: true, costPrice: 400 },
-    { id: "tea", name: "Tea", price: 40, category: "High Tea", stock: 98, tracked: false, costPrice: 10 },
-    { id: "coffee", name: "Coffee", price: 44, category: "High Tea", stock: 96, tracked: false, costPrice: 12 },
-    { id: "milk", name: "Milk", price: 50, category: "High Tea", stock: 100, tracked: false, costPrice: 15 },
-    { id: "black_coffee", name: "Black coffee", price: 40, category: "High Tea", stock: 98, tracked: false, costPrice: 8 },
-    { id: "cold_coffee", name: "Cold Coffee", price: 90, category: "High Tea", stock: 100, tracked: false, costPrice: 25 },
-    { id: "cold_coffee_vanilla", name: "Cold Coffee with Vanilla", price: 250, category: "High Tea", stock: 100, tracked: false, costPrice: 50 },
-    { id: "plain_maggie", name: "Plain Maggie", price: 190, category: "High Tea", stock: 97, tracked: false, costPrice: 40 },
-    { id: "masala_maggie", name: "Masala Maggie", price: 220, category: "High Tea", stock: 100, tracked: false, costPrice: 50 },
-    { id: "vegetable_masala_maggie", name: "Vegetable Masala Maggie", price: 250, category: "High Tea", stock: 100, tracked: false, costPrice: 60 },
-    { id: "salty_french_fries", name: "Salty French Fries", price: 220, category: "High Tea", stock: 100, tracked: false, costPrice: 50 },
-    { id: "peri_peri_french_fries", name: "Peri peri French Fries", price: 250, category: "High Tea", stock: 100, tracked: false, costPrice: 60 },
-    { id: "cheese_french_fries", name: "Cheese French Fries", price: 280, category: "High Tea", stock: 100, tracked: false, costPrice: 70 },
-    { id: "kanda_bhaji", name: "Kanda Bhaji", price: 210, category: "High Tea", stock: 100, tracked: false, costPrice: 40 },
-    { id: "aloo_bhaji", name: "Aloo Bhaji", price: 210, category: "High Tea", stock: 100, tracked: false, costPrice: 50 },
-    { id: "corn_bhaji", name: "Corn Bhaji", price: 210, category: "High Tea", stock: 100, tracked: false, costPrice: 45 },
-    { id: "mix_bhaji", name: "Mix Bhaji", price: 280, category: "High Tea", stock: 100, tracked: false, costPrice: 70 },
-    { id: "veg_toast_sandwich", name: "Veg toast sandwich", price: 210, category: "High Tea", stock: 100, tracked: false, costPrice: 50 },
-    { id: "cheese_toast_sandwich", name: "Cheese Toast Sandwich", price: 210, category: "High Tea", stock: 100, tracked: false, costPrice: 55 },
-    { id: "cheese_chilly_toast", name: "Cheese Chilly Toast", price: 260, category: "High Tea", stock: 100, tracked: false, costPrice: 65 },
-    { id: "garlic_bread", name: "Garlic bread (4pcs)", price: 180, category: "High Tea", stock: 99, tracked: false, costPrice: 40 },
-    { id: "khichiya_papad", name: "Khichiya papad", price: 100, category: "High Tea", stock: 100, tracked: false, costPrice: 30 },
-    { id: "khichiya_fried", name: "Khichiya fried papad", price: 120, category: "High Tea", stock: 100, tracked: false, costPrice: 35 },
-    { id: "khichiya_masala_jain", name: "Khichiya masala papad jain", price: 160, category: "High Tea", stock: 100, tracked: false, costPrice: 45 },
-    { id: "khichiya_masala_regular", name: "Khichiya masala papad regular", price: 160, category: "High Tea", stock: 100, tracked: false, costPrice: 45 },
-    { id: "khichiya_cheese_masala", name: "Khichiya cheese masala papad", price: 180, category: "High Tea", stock: 100, tracked: false, costPrice: 55 },
-    { id: "channa_masala_jain", name: "Channa masala ( jain )", price: 160, category: "High Tea", stock: 100, tracked: false, costPrice: 40 },
-    { id: "channa_masala_regular", name: "Channa masala ( Regular )", price: 160, category: "High Tea", stock: 99, tracked: false, costPrice: 40 },
-    { id: "peanut_masala", name: "Peanut masala", price: 150, category: "High Tea", stock: 100, tracked: false, costPrice: 35 },
-    { id: "chakna_special", name: "Chakna Special", price: 260, category: "High Tea", stock: 100, tracked: false, costPrice: 80 },
-    { id: "paneer_chilly_dry", name: "Paneer chilly dry", price: 280, category: "High Tea", stock: 99, tracked: false, costPrice: 90 },
-    { id: "chinese_bhel", name: "Chinese bhel", price: 210, category: "High Tea", stock: 100, costPrice: 60, tracked: true },
-    { id: "coca_cola_tin", name: "Coca Cola tin", price: 150, category: "High Tea", stock: 100, costPrice: 40, tracked: true },
-    { id: "nimboos_masala_soda", name: "NIMBOOS MASALA SODA", price: 120, category: "High Tea", stock: 100, costPrice: 30, tracked: true },
-    { id: "makkai_butta", name: "Makkai butta", price: 100, category: "High Tea", stock: 100, costPrice: 25, tracked: true },
-    // Add-ons Items
-    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true }
+    { id: "water", name: "Mineral water ", price: 40, category: "Cold Beverages & Mocktails", stock: 100, tracked: true, costPrice: 10, hidden: false, visible: true },
+    { id: "fresh_lime_soda", name: "Fresh lime soda", price: 150, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 30 },
+    { id: "fresh_lime_water", name: "Fresh Lime Water", price: 120, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 25 },
+    { id: "lemon_ice_tea", name: "Lemon Ice tea", price: 100, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 25 },
+    { id: "special_mocktail", name: "Special Mocktail", price: 1500, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 400 },
+    { id: "redbull", name: "Red Bull", price: 220, category: "Cold Beverages & Mocktails", stock: 100, tracked: true, costPrice: 100 },
+    { id: "hell_energy", name: "Hell Energy", price: 150, category: "Cold Beverages & Mocktails", stock: 100, tracked: true, costPrice: 60 },
+    { id: "jimys_cocktail", name: "Jimy's Cocktail", price: 200, category: "Cold Beverages & Mocktails", stock: 100, tracked: true, costPrice: 400 },
+    { id: "tea", name: "Tea", price: 50, category: "Hot Beverages", stock: 100, tracked: false, costPrice: 10 },
+    { id: "coffee", name: "Coffee", price: 60, category: "Hot Beverages", stock: 100, tracked: false, costPrice: 12 },
+    { id: "milk", name: "Milk", price: 50, category: "Hot Beverages", stock: 100, tracked: false, costPrice: 15 },
+    { id: "black_coffee", name: "Black coffee", price: 60, category: "Hot Beverages", stock: 100, tracked: false, costPrice: 8 },
+    { id: "cold_coffee", name: "Cold Coffee", price: 190, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 25 },
+    { id: "cold_coffee_vanilla", name: "Cold Coffee with Vanilla", price: 250, category: "Cold Beverages & Mocktails", stock: 100, tracked: false, costPrice: 50 },
+    { id: "plain_maggie", name: "Plain Maggie", price: 190, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 40 },
+    { id: "masala_maggie", name: "Masala Maggie", price: 220, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 50 },
+    { id: "vegetable_masala_maggie", name: "Vegetable Masala Maggie", price: 250, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 60 },
+    { id: "salty_french_fries", name: "Salty French Fries", price: 220, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 50 },
+    { id: "peri_peri_french_fries", name: "Peri peri French Fries", price: 250, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 60 },
+    { id: "cheese_french_fries", name: "Cheese French Fries", price: 280, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 70 },
+    { id: "kanda_bhaji", name: "Kanda Bhaji", price: 210, category: "High Tea Specials", stock: 100, tracked: false, costPrice: 40 },
+    { id: "aloo_bhaji", name: "Aloo Bhaji", price: 210, category: "High Tea Specials", stock: 100, tracked: false, costPrice: 50 },
+    { id: "corn_bhaji", name: "Corn Bhaji", price: 210, category: "High Tea Specials", stock: 100, tracked: false, costPrice: 45 },
+    { id: "mix_bhaji", name: "Mix Bhaji", price: 280, category: "High Tea Specials", stock: 100, tracked: false, costPrice: 70 },
+    { id: "veg_toast_sandwich", name: "Veg toast sandwich", price: 210, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 50 },
+    { id: "cheese_toast_sandwich", name: "Cheese Toast Sandwich", price: 210, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 55 },
+    { id: "cheese_chilly_toast", name: "Cheese Chilly Toast", price: 260, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 65 },
+    { id: "garlic_bread", name: "Garlic bread (4pcs)", price: 180, category: "Quick Bites, Fries & Maggie", stock: 100, tracked: false, costPrice: 40 },
+    { id: "channa_masala_jain", name: "Channa masala ( jain )", price: 200, category: "Indian Main Course", stock: 100, tracked: false, costPrice: 40 },
+    { id: "channa_masala_regular", name: "Channa masala ( Regular )", price: 200, category: "Indian Main Course", stock: 100, tracked: false, costPrice: 40 },
+    { id: "peanut_masala", name: "Peanut masala", price: 150, category: "Starters & Bar Bites", stock: 100, tracked: false, costPrice: 35 },
+    { id: "chakna_special", name: "Chakna Special", price: 260, category: "Starters & Bar Bites", stock: 100, tracked: false, costPrice: 80 },
+    { id: "paneer_chilly_dry", name: "Paneer chilly dry", price: 280, category: "Starters & Bar Bites", stock: 100, tracked: false, costPrice: 90 },
+    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true }
 ];
 
 const REQUIRED_ADDONS = [
-    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
-    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true }
+    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true },
+    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Experiences & Add-ons", stock: 100, tracked: false, costPrice: 0, hidden: false, visible: true }
 ];
 
 export function getMenuItems(scope: InventoryScope = "ambrose") {
@@ -133,7 +335,12 @@ export function getMenuItems(scope: InventoryScope = "ambrose") {
             if (fs.existsSync(targetPath)) {
                 const content = fs.readFileSync(targetPath, "utf8");
                 const parsed = JSON.parse(content);
-                return Array.isArray(parsed) ? parsed : [];
+                if (!Array.isArray(parsed)) return [];
+                const { items: migrated, changed } = migrateLegacyCategories(parsed);
+                if (changed) {
+                    saveMenuItems(migrated, "amara");
+                }
+                return migrated;
             }
             saveMenuItems([], "amara");
             return [];
@@ -165,19 +372,23 @@ export function getMenuItems(scope: InventoryScope = "ambrose") {
         items = JSON.parse(JSON.stringify(DEFAULT_MENU_ITEMS));
     }
 
+    let fileChanged = false;
+    const migration = migrateLegacyCategories(items);
+    items = migration.items;
+    if (migration.changed) fileChanged = true;
+
     // Ensure required add-ons exist in items array
-    let addonsAdded = false;
     for (const addon of REQUIRED_ADDONS) {
         if (!items.some((i: any) => i.id === addon.id)) {
             items.push(addon);
-            addonsAdded = true;
+            fileChanged = true;
         }
     }
-    if (addonsAdded) {
+    if (fileChanged) {
         try {
             saveMenuItems(items, "ambrose");
         } catch (err) {
-            console.error("Failed to auto-append required addons to menu file:", err);
+            console.error("Failed to persist migrated menu items:", err);
         }
     }
 
@@ -451,27 +662,20 @@ router.post("/requests", async (req, res) => {
                     hour12: true, timeZone: "Asia/Kolkata"
                 });
 
-                const isAddOns = itemCategory === "Add-ons";
-                const isHighTea = itemCategory === "High Tea";
-                const isTimepass = itemCategory === "Timepass";
+                const isAddOns = ADDON_ORDER_CATEGORIES.has(itemCategory);
                 const hasChefItem = items.some((i: any) => isChefPreparedItem(i));
-                const isChefOrder = !isAddOns && (isHighTea || isTimepass || hasChefItem);
+                const isChefOrder = !isAddOns && (CHEF_ORDER_CATEGORIES.has(itemCategory) || hasChefItem);
 
                 const templateName = isChefOrder
                     ? "hospitality_hightea_order"
                     : "hospitality_housekeeping_order";
 
-                // Manager 1 (Ranjit): 7355630009, Manager 2 (Devidas): 9923500208, Chef: 9867677811, Mangesh: 8446564227, Rishab: 9296410050
-                // Rishu: 7488785199 & Chottu: 7307829276 get High Tea and Normal only (not Timepass)
-                const basePhones = ["7355630009", "9923500208", "8446564227", "9296410050"];
-                const chefPhone = "9867677811";
-                const highTeaAndNormalOnly = ["7488785199", "7307829276"];
-
+                // Manager 1 (Ranjit): 7355630009, Manager 2 (Devidas): 9923500208, Mangesh: 8446564227, Rishab: 9296410050, Rishu: 7488785199, Chottu: 7307829276
+                // Chef phone removed — all food/beverage orders go to all non-chef food staff; Add-ons go to Ranjit & Devidas.
+                const foodRecipientPhones = ["7355630009", "9923500208", "8446564227", "9296410050", "7488785199", "7307829276"];
                 const recipientPhones = isAddOns
                     ? ["7355630009", "9923500208"]
-                    : isChefOrder
-                        ? [...basePhones, chefPhone, ...(isTimepass ? [] : highTeaAndNormalOnly)]
-                        : [...basePhones, ...highTeaAndNormalOnly];
+                    : foodRecipientPhones;
 
                 for (const recipientPhone of recipientPhones) {
                     try {
@@ -507,20 +711,30 @@ router.post("/requests", async (req, res) => {
 // ───────────────────────────────────────────────────────────────
 router.use(authMiddleware);
 
-// 2. GET /api/hospitality/requests — Fetch hospitality requests (Normal, High Tea, Timepass, or Prepared Food Deliveries)
+// 2. GET /api/hospitality/requests — Fetch hospitality requests (supports portal=housekeeping|chef, category, status, foodDeliveries)
 router.get("/requests", async (req: AuthRequest, res) => {
     try {
-        const { category, status, bookingId, isBilled, date, chefOnly, excludeChefItems, foodDeliveries } = req.query;
+        const { category, portal, status, bookingId, isBilled, date, chefOnly, excludeChefItems, foodDeliveries } = req.query;
         const where: any = {};
+
+        const portalStr = portal ? String(portal).trim().toLowerCase() : "";
 
         if (foodDeliveries === "true") {
             // Housekeeping food delivery section fetches requests marked as "prepared" by chef
             where.status = "prepared";
         } else {
-            if (category) {
+            if (portalStr === "housekeeping") {
+                where.itemCategory = { in: Array.from(HOUSEKEEPING_ORDER_CATEGORIES) };
+            } else if (portalStr === "chef") {
+                where.itemCategory = { in: [...CHEF_ORDER_CATEGORIES, ...LIME_SPLIT_CATEGORIES] };
+            } else if (category) {
                 const catStr = String(category);
-                if (catStr.includes(",")) {
-                    where.itemCategory = { in: catStr.split(",").map(c => c.trim()) };
+                if (NEW_MENU_CATEGORY_SET.has(catStr)) {
+                    where.itemCategory = catStr;
+                } else if (catStr.includes("|")) {
+                    where.itemCategory = { in: catStr.split("|").map(c => c.trim()).filter(Boolean) };
+                } else if (catStr.includes(",")) {
+                    where.itemCategory = { in: catStr.split(",").map(c => c.trim()).filter(Boolean) };
                 } else {
                     where.itemCategory = catStr;
                 }
@@ -573,25 +787,30 @@ router.get("/requests", async (req: AuthRequest, res) => {
             return { ...req, items: parsedItems, bookedBy };
         });
 
-        // Additional Chef vs Housekeeping item filtering & segregation
-        if (category === "Normal" || (category && String(category).includes("Normal"))) {
-            if (chefOnly === "true") {
-                // Chef portal Normal tab: filter items array to ONLY contain Chef items (Fresh Lime Water/Soda)
-                parsedRequests = parsedRequests
-                    .map(r => ({
+        // Additional Chef vs Housekeeping item filtering & segregation on Cold Beverages & legacy Normal orders
+        const wantChefOnly = portalStr === "chef" || chefOnly === "true";
+        const wantExcludeChef = portalStr === "housekeeping" || excludeChefItems === "true";
+
+        if (wantChefOnly) {
+            parsedRequests = parsedRequests
+                .map(r => {
+                    if (!LIME_SPLIT_CATEGORIES.has(r.itemCategory)) return r;
+                    return {
                         ...r,
                         items: Array.isArray(r.items) ? r.items.filter((i: any) => isChefPreparedItem(i)) : []
-                    }))
-                    .filter(r => r.items.length > 0);
-            } else if (excludeChefItems === "true") {
-                // Housekeeping pending items: filter items array to ONLY contain non-Chef items (Water, Sprite, etc.)
-                parsedRequests = parsedRequests
-                    .map(r => ({
+                    };
+                })
+                .filter(r => Array.isArray(r.items) && r.items.length > 0);
+        } else if (wantExcludeChef) {
+            parsedRequests = parsedRequests
+                .map(r => {
+                    if (!LIME_SPLIT_CATEGORIES.has(r.itemCategory)) return r;
+                    return {
                         ...r,
                         items: Array.isArray(r.items) ? r.items.filter((i: any) => !isChefPreparedItem(i)) : []
-                    }))
-                    .filter(r => r.items.length > 0);
-            }
+                    };
+                })
+                .filter(r => Array.isArray(r.items) && r.items.length > 0);
         }
 
         if (req.query.property !== undefined) {
@@ -630,18 +849,18 @@ router.put("/requests/:id", async (req: AuthRequest, res) => {
         const cat = itemCategory || existing.itemCategory;
         const username = req.admin?.username || "";
         
-        // Restriction: Ranjit and Devi/Devidas cannot edit housekeeping (Normal) or Add-ons orders (except status updates)
-        if (["ranjit", "devi", "devidas"].includes(username.toLowerCase()) && (["Normal", "Add-ons"].includes(existing.itemCategory) || ["Normal", "Add-ons"].includes(cat))) {
+        // Restriction: Ranjit and Devi/Devidas cannot edit housekeeping or Add-ons orders (except status updates)
+        if (["ranjit", "devi", "devidas"].includes(username.toLowerCase()) && (HOUSEKEEPING_ORDER_CATEGORIES.has(existing.itemCategory) || HOUSEKEEPING_ORDER_CATEGORIES.has(cat))) {
             if (villaName !== undefined || itemCategory !== undefined || items !== undefined) {
                 return res.status(403).json({ error: "Ranjit and Devidas profiles are not permitted to edit housekeeping or add-on orders." });
             }
         }
         
-        // Restriction: Only chef/owner/dev (and Kittu) can edit/modify items in active High Tea or Timepass requests
-        if ((cat === "High Tea" || cat === "Timepass") && status !== "fulfilled") {
+        // Restriction: Only chef/owner/dev (and Kittu) can edit/modify items in active Chef requests
+        if (CHEF_ORDER_CATEGORIES.has(cat) && status !== "fulfilled") {
             const isKittu = username.trim().toLowerCase() === "kittu";
             if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer" && !isKittu) {
-                return res.status(403).json({ error: "Only chef profile can modify active High Tea / Timepass requests." });
+                return res.status(403).json({ error: "Only chef profile can modify active kitchen/high-tea requests." });
             }
         }
 
@@ -849,15 +1068,15 @@ router.delete("/requests/:id", async (req: AuthRequest, res) => {
         const userRole = req.admin?.role || "";
         const username = req.admin?.username || "";
         
-        // Restriction: Ranjit and Devi/Devidas cannot delete housekeeping (Normal) or Add-ons orders
-        if (["Normal", "Add-ons"].includes(existing.itemCategory) && ["ranjit", "devi", "devidas"].includes(username.toLowerCase())) {
+        // Restriction: Ranjit and Devi/Devidas cannot delete housekeeping or Add-ons orders
+        if (HOUSEKEEPING_ORDER_CATEGORIES.has(existing.itemCategory) && ["ranjit", "devi", "devidas"].includes(username.toLowerCase())) {
             return res.status(403).json({ error: "Ranjit and Devidas profiles are not permitted to delete housekeeping or add-on orders." });
         }
         
-        if ((existing.itemCategory === "High Tea" || existing.itemCategory === "Timepass") && existing.status !== "fulfilled") {
+        if (CHEF_ORDER_CATEGORIES.has(existing.itemCategory) && existing.status !== "fulfilled") {
             const isKittu = username.trim().toLowerCase() === "kittu";
             if (userRole !== "chef" && userRole !== "owner" && userRole !== "developer" && !isKittu) {
-                return res.status(403).json({ error: "Only chef profile can cancel/delete active High Tea / Timepass requests." });
+                return res.status(403).json({ error: "Only chef profile can cancel/delete active kitchen/high-tea requests." });
             }
         }
 
@@ -977,12 +1196,10 @@ router.get("/insights", async (req: AuthRequest, res) => {
         // Aggregate from fulfilled requests
         let totalOrders = 0;
         let totalRevenue = 0;
-        const categoryStats: Record<string, { orders: number; revenue: number; cost: number }> = {
-            "Normal": { orders: 0, revenue: 0, cost: 0 },
-            "High Tea": { orders: 0, revenue: 0, cost: 0 },
-            "Timepass": { orders: 0, revenue: 0, cost: 0 },
-            "Add-ons": { orders: 0, revenue: 0, cost: 0 }
-        };
+        const categoryStats: Record<string, { orders: number; revenue: number; cost: number }> = {};
+        for (const catName of NEW_MENU_CATEGORIES) {
+            categoryStats[catName] = { orders: 0, revenue: 0, cost: 0 };
+        }
 
         for (const req of allRequests) {
             let parsedItems = req.items as any;
@@ -1004,7 +1221,7 @@ router.get("/insights", async (req: AuthRequest, res) => {
 
                 if (!itemStats[itemId]) {
                     itemStats[itemId] = {
-                        id: itemId, name: item.name || itemId, price, category: req.itemCategory || "Normal",
+                        id: itemId, name: item.name || itemId, price, category: item.category || req.itemCategory || "Cold Beverages & Mocktails",
                         totalOrdered: 0, totalRevenue: 0, estimatedCost: 0, orderDates: [], costPrice: 0
                     };
                 }
@@ -1017,12 +1234,13 @@ router.get("/insights", async (req: AuthRequest, res) => {
                 }
 
                 totalRevenue += revenue;
-                const cat = req.itemCategory || "Normal";
-                if (categoryStats[cat]) {
-                    categoryStats[cat].orders += qty;
-                    categoryStats[cat].revenue += revenue;
-                    categoryStats[cat].cost += cost;
+                const cat = req.itemCategory || "Cold Beverages & Mocktails";
+                if (!categoryStats[cat]) {
+                    categoryStats[cat] = { orders: 0, revenue: 0, cost: 0 };
                 }
+                categoryStats[cat].orders += qty;
+                categoryStats[cat].revenue += revenue;
+                categoryStats[cat].cost += cost;
             }
         }
 

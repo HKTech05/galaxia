@@ -24,6 +24,7 @@ import {
     Moon
 } from "lucide-react";
 import { api } from "../../../lib/api";
+import { CHEF_MENU_CATEGORIES, getCategoryBadgeStyle, isLimeItem } from "../../../lib/hospitality";
 import CustomDatePicker from "../../components/CustomDatePicker";
 
 interface Ingredient {
@@ -114,27 +115,16 @@ export default function ChefPortalPage() {
     const [chefActiveTab, setChefActiveTab] = useState<"active" | "fulfilled">("active");
     const [chefFulfilledDate, setChefFulfilledDate] = useState<Date>(new Date());
 
-    // High Tea Requests
-    const [highTeaRequests, setHighTeaRequests] = useState<any[]>([]);
-    const [loadingHighTea, setLoadingHighTea] = useState(false);
-    const [highTeaTab, setHighTeaTab] = useState<"active" | "fulfilled">("active");
-
-    // Timepass Requests
-    const [timepassRequests, setTimepassRequests] = useState<any[]>([]);
-    const [loadingTimepass, setLoadingTimepass] = useState(false);
-    const [timepassTab, setTimepassTab] = useState<"active" | "fulfilled">("active");
-
-    // Normal Requests (Fresh Lime Water & Soda)
-    const [normalRequests, setNormalRequests] = useState<any[]>([]);
-    const [loadingNormal, setLoadingNormal] = useState(false);
-    const [normalTab, setNormalTab] = useState<"active" | "fulfilled">("active");
+    // Chef Hospitality Orders (all cooked food, hot drinks, desserts, high tea & fresh lime items)
+    const [chefRequests, setChefRequests] = useState<any[]>([]);
+    const [loadingChefRequests, setLoadingChefRequests] = useState(false);
 
     // Chef New Request Modal state
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState<"create" | "edit">("create");
     const [editingRequestId, setEditingRequestId] = useState<number | null>(null);
     const [formVilla, setFormVilla] = useState(VILLAS_LIST[0].value);
-    const [formCategory, setFormCategory] = useState<"High Tea" | "Timepass" | "Normal">("High Tea");
+    const [formCategory, setFormCategory] = useState<string>(CHEF_MENU_CATEGORIES[0]);
     const [formQuantities, setFormQuantities] = useState<Record<string, number>>({});
     const [formComments, setFormComments] = useState<Record<string, string>>({});
     const [menuItems, setMenuItems] = useState<any[]>([]);
@@ -315,9 +305,7 @@ export default function ChefPortalPage() {
             setFormVilla(VILLAS_LIST[0].value);
             setFormQuantities({});
             setFormComments({});
-            fetchHighTeaRequests();
-            fetchTimepassRequests();
-            fetchNormalRequests();
+            fetchAllRequests();
         } catch (err: any) {
             alert(err.message || "Failed to submit request.");
         } finally {
@@ -353,9 +341,7 @@ export default function ChefPortalPage() {
         if (!confirm("Are you sure you want to delete this request?")) return;
         try {
             await api.delete(`/hospitality/requests/${id}`);
-            fetchHighTeaRequests();
-            fetchTimepassRequests();
-            fetchNormalRequests();
+            fetchAllRequests();
             alert("Request deleted successfully.");
         } catch (err: any) {
             alert(err.message || "Failed to delete request.");
@@ -433,47 +419,19 @@ export default function ChefPortalPage() {
         }
     }, [userRole]);
 
-    const fetchHighTeaRequests = async () => {
-        setLoadingHighTea(true);
+    const fetchAllRequests = useCallback(async () => {
+        setLoadingChefRequests(true);
         try {
-            const data = await api.get<any[]>("/hospitality/requests?category=High Tea");
+            const data = await api.get<any[]>("/hospitality/requests?portal=chef");
             if (Array.isArray(data)) {
-                setHighTeaRequests(data);
+                setChefRequests(data);
             }
         } catch (err) {
-            console.error("Error fetching high tea requests:", err);
+            console.error("Error fetching chef hospitality requests:", err);
         } finally {
-            setLoadingHighTea(false);
+            setLoadingChefRequests(false);
         }
-    };
-
-    const fetchTimepassRequests = async () => {
-        setLoadingTimepass(true);
-        try {
-            const data = await api.get<any[]>("/hospitality/requests?category=Timepass");
-            if (Array.isArray(data)) {
-                setTimepassRequests(data);
-            }
-        } catch (err) {
-            console.error("Error fetching timepass requests:", err);
-        } finally {
-            setLoadingTimepass(false);
-        }
-    };
-
-    const fetchNormalRequests = async () => {
-        setLoadingNormal(true);
-        try {
-            const data = await api.get<any[]>("/hospitality/requests?category=Normal&chefOnly=true");
-            if (Array.isArray(data)) {
-                setNormalRequests(data);
-            }
-        } catch (err) {
-            console.error("Error fetching normal chef requests:", err);
-        } finally {
-            setLoadingNormal(false);
-        }
-    };
+    }, []);
     const [mealCounter, setMealCounter] = useState<{
         date: string;
         totalGuests: number;
@@ -513,15 +471,11 @@ export default function ChefPortalPage() {
 
     useEffect(() => {
         if (hasChefPortalAccess) {
-            fetchHighTeaRequests();
-            fetchTimepassRequests();
-            fetchNormalRequests();
+            fetchAllRequests();
         }
-    }, [hasChefPortalAccess]);
+    }, [hasChefPortalAccess, fetchAllRequests]);
 
-    const combinedRequests = useMemo(() => {
-        return [...highTeaRequests, ...timepassRequests, ...normalRequests];
-    }, [highTeaRequests, timepassRequests, normalRequests]);
+    const combinedRequests = chefRequests;
 
     const matchDate = (dateStr: string, selectedDate: Date) => {
         if (!dateStr) return false;
@@ -539,57 +493,19 @@ export default function ChefPortalPage() {
         return `${datePart} ${timePart}`;
     };
 
-    const fetchAllRequests = () => {
-        fetchHighTeaRequests();
-        fetchTimepassRequests();
-        fetchNormalRequests();
-    };
-
-    const handleFulfilHighTea = async (id: number, targetStatus: string = "prepared") => {
+    const handleMarkPrepared = async (id: number) => {
         if (isTestViewer) return;
         try {
             const res = await api.put<{ success: boolean }>(`/hospitality/requests/${id}`, {
-                status: targetStatus
+                status: "prepared"
             });
             if (res.success) {
-                setHighTeaRequests(prev => 
-                    prev.map(r => r.id === id ? { ...r, status: targetStatus } : r)
+                setChefRequests(prev =>
+                    prev.map(r => r.id === id ? { ...r, status: "prepared" } : r)
                 );
             }
         } catch (err: any) {
-            alert(err.message || "Failed to update high tea request.");
-        }
-    };
-
-    const handleFulfilTimepass = async (id: number, targetStatus: string = "prepared") => {
-        if (isTestViewer) return;
-        try {
-            const res = await api.put<{ success: boolean }>(`/hospitality/requests/${id}`, {
-                status: targetStatus
-            });
-            if (res.success) {
-                setTimepassRequests(prev => 
-                    prev.map(r => r.id === id ? { ...r, status: targetStatus } : r)
-                );
-            }
-        } catch (err: any) {
-            alert(err.message || "Failed to update timepass request.");
-        }
-    };
-
-    const handleFulfilNormal = async (id: number, targetStatus: string = "prepared") => {
-        if (isTestViewer) return;
-        try {
-            const res = await api.put<{ success: boolean }>(`/hospitality/requests/${id}`, {
-                status: targetStatus
-            });
-            if (res.success) {
-                setNormalRequests(prev => 
-                    prev.map(r => r.id === id ? { ...r, status: targetStatus } : r)
-                );
-            }
-        } catch (err: any) {
-            alert(err.message || "Failed to update normal chef request.");
+            alert(err.message || "Failed to update request.");
         }
     };
 
@@ -1066,11 +982,11 @@ export default function ChefPortalPage() {
                                 <ChefHat className="text-purple-600" size={22} />
                                 Hospitality Orders Dashboard
                             </h2>
-                            <p className="text-xs text-slate-400 mt-1 font-medium">View and manage all guest requests for High Tea, Timepass, and Normal menu items.</p>
+                            <p className="text-xs text-slate-400 mt-1 font-medium">View and manage all kitchen, beverage &amp; High Tea guest orders.</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-3">
                             <button
-                                onClick={() => { if (isTestViewer) return; setModalMode("create"); setFormCategory("Normal"); setFormVilla(VILLAS_LIST[0].value); setFormQuantities({}); setFormComments({}); setIsCreateModalOpen(true); }}
+                                onClick={() => { if (isTestViewer) return; setModalMode("create"); setFormCategory(CHEF_MENU_CATEGORIES[0]); setFormVilla(VILLAS_LIST[0].value); setFormQuantities({}); setFormComments({}); setIsCreateModalOpen(true); }}
                                 disabled={isTestViewer}
                                 title={isTestViewer ? "Action disabled in test verification mode" : undefined}
                                 className={`bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition-colors shadow-sm shadow-purple-100 hover:shadow ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}
@@ -1080,10 +996,10 @@ export default function ChefPortalPage() {
                             </button>
                             <button
                                 onClick={fetchAllRequests}
-                                disabled={loadingHighTea || loadingTimepass || loadingNormal}
+                                disabled={loadingChefRequests}
                                 className="bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold px-3 py-2.5 rounded-xl flex items-center gap-1.5 transition-colors text-slate-700 disabled:opacity-50"
                             >
-                                <RefreshCw size={12} className={loadingHighTea || loadingTimepass || loadingNormal ? "animate-spin" : ""} />
+                                <RefreshCw size={12} className={loadingChefRequests ? "animate-spin" : ""} />
                                 Refresh Orders
                             </button>
                         </div>
@@ -1126,7 +1042,7 @@ export default function ChefPortalPage() {
                     </div>
 
                     {/* Orders List */}
-                    {loadingHighTea || loadingTimepass || loadingNormal ? (
+                    {loadingChefRequests ? (
                         <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3">
                             <RefreshCw size={32} className="animate-spin text-purple-600" />
                             <p className="text-sm font-semibold">Loading hospitality orders...</p>
@@ -1145,13 +1061,9 @@ export default function ChefPortalPage() {
                                                 <div>
                                                     <h3 className="font-extrabold text-slate-800 text-sm flex items-center gap-1.5 flex-wrap">
                                                         {req.villaName}
-                                                        {req.itemCategory === "High Tea" ? (
-                                                            <span className="text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-100 px-1.5 py-0.5 rounded uppercase">High Tea</span>
-                                                        ) : req.itemCategory === "Timepass" ? (
-                                                            <span className="text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded uppercase">Timepass</span>
-                                                        ) : (
-                                                            <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-1.5 py-0.5 rounded uppercase">Normal</span>
-                                                        )}
+                                                        <span className={`text-[9px] font-bold border px-1.5 py-0.5 rounded uppercase ${getCategoryBadgeStyle(req.itemCategory).badgeClass}`}>
+                                                            {req.itemCategory}
+                                                        </span>
                                                         {req.bookedBy && req.bookedBy !== "Direct" ? (
                                                             <span className="text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded uppercase">
                                                                 {req.bookedBy}
@@ -1192,7 +1104,7 @@ export default function ChefPortalPage() {
 
                                         <div className="pt-3 flex justify-between items-center border-t border-slate-200/40 mt-1">
                                              <div className="flex gap-2">
-                                                 {(!["ranjit", "devi"].includes(adminUsername.toLowerCase()) || req.itemCategory !== "Normal") && (
+                                                 {(!["ranjit", "devi", "devidas"].includes(adminUsername.toLowerCase()) || !["Cold Beverages & Mocktails", "Experiences & Add-ons", "Normal", "Add-ons"].includes(req.itemCategory)) && (
                                                      <>
                                                          <button
                                                              onClick={() => { if (isTestViewer) return; handleOpenEditModal(req); }}
@@ -1216,13 +1128,7 @@ export default function ChefPortalPage() {
                                             <button
                                                 onClick={() => {
                                                     if (isTestViewer) return;
-                                                    if (req.itemCategory === "High Tea") {
-                                                        handleFulfilHighTea(req.id);
-                                                    } else if (req.itemCategory === "Timepass") {
-                                                        handleFulfilTimepass(req.id);
-                                                    } else {
-                                                        handleFulfilNormal(req.id, "prepared");
-                                                    }
+                                                    handleMarkPrepared(req.id);
                                                 }}
                                                 disabled={isTestViewer}
                                                 title={isTestViewer ? "Action disabled in test verification mode" : undefined}
@@ -1249,13 +1155,9 @@ export default function ChefPortalPage() {
                                             <div className="flex items-center justify-between text-slate-400 font-semibold border-b border-slate-200/60 pb-2.5">
                                                 <span className="text-slate-800 font-extrabold text-sm flex items-center gap-1.5 flex-wrap">
                                                     {req.villaName}
-                                                    {req.itemCategory === "High Tea" ? (
-                                                        <span className="text-[9px] font-bold bg-purple-50 text-purple-700 border border-purple-100 px-1.5 py-0.5 rounded uppercase">High Tea</span>
-                                                    ) : req.itemCategory === "Timepass" ? (
-                                                        <span className="text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded uppercase">Timepass</span>
-                                                    ) : (
-                                                        <span className="text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-1.5 py-0.5 rounded uppercase">Normal</span>
-                                                    )}
+                                                    <span className={`text-[9px] font-bold border px-1.5 py-0.5 rounded uppercase ${getCategoryBadgeStyle(req.itemCategory).badgeClass}`}>
+                                                        {req.itemCategory}
+                                                    </span>
                                                     {req.bookedBy && req.bookedBy !== "Direct" ? (
                                                         <span className="text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded uppercase">
                                                             {req.bookedBy}
@@ -1300,7 +1202,7 @@ export default function ChefPortalPage() {
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-1">
-                                                {(!["ranjit", "devi"].includes(adminUsername.toLowerCase()) || req.itemCategory !== "Normal") && (
+                                                {(!["ranjit", "devi", "devidas"].includes(adminUsername.toLowerCase()) || !["Cold Beverages & Mocktails", "Experiences & Add-ons", "Normal", "Add-ons"].includes(req.itemCategory)) && (
                                                     <>
                                                         <button
                                                             onClick={() => { if (isTestViewer) return; handleOpenEditModal(req); }}
@@ -1865,19 +1767,31 @@ export default function ChefPortalPage() {
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Category</label>
                                 <select
                                     value={formCategory}
-                                    onChange={e => setFormCategory(e.target.value as any)}
+                                    onChange={e => setFormCategory(e.target.value)}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-purple-600"
                                 >
-                                    <option value="High Tea">High Tea</option>
-                                    <option value="Timepass">Timepass</option>
-                                    <option value="Normal">Normal</option>
+                                    {!CHEF_MENU_CATEGORIES.includes(formCategory) && formCategory !== "Cold Beverages & Mocktails" && (
+                                        <option value={formCategory}>{formCategory}</option>
+                                    )}
+                                    {CHEF_MENU_CATEGORIES.map((cat) => (
+                                        <option key={cat} value={cat}>{cat}</option>
+                                    ))}
+                                    <option value="Cold Beverages & Mocktails">Cold Beverages &amp; Mocktails (Fresh Lime)</option>
                                 </select>
                             </div>
 
                             <div className="space-y-2">
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Select Items & Quantities</label>
                                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                                    {menuItems.filter(m => m.category === formCategory || formCategory === "Normal").map(item => (
+                                    {menuItems.filter(m => {
+                                        if (formCategory === "Cold Beverages & Mocktails") {
+                                            return m.category === "Cold Beverages & Mocktails" && isLimeItem(m);
+                                        }
+                                        if (formCategory === "Normal") {
+                                            return isLimeItem(m) || m.category === "Normal";
+                                        }
+                                        return m.category === formCategory;
+                                    }).map(item => (
                                         <div key={item.id} className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                                             <div>
                                                 <p className="text-xs font-bold text-slate-800">{item.name}</p>

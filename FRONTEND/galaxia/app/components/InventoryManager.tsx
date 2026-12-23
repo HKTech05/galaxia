@@ -28,8 +28,11 @@ import { api } from "../../lib/api";
 import {
     MenuItem,
     MenuCategory,
+    MENU_CATEGORIES,
+    MENU_CATEGORY_NAMES,
     InsightsData,
     InventoryScope,
+    getCategoryBadgeStyle,
     getPropertyQuery,
     downloadHospitalityPdf,
 } from "../../lib/hospitality";
@@ -46,7 +49,7 @@ export interface InventoryManagerProps {
     ownerOnly?: boolean;
 }
 
-const CATEGORIES: MenuCategory[] = ["Normal", "High Tea", "Timepass", "Add-ons"];
+const CATEGORIES: string[] = MENU_CATEGORY_NAMES;
 const fmt = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const getErrorMessage = (err: unknown, fallback: string) =>
     err instanceof Error && err.message ? err.message : fallback;
@@ -93,7 +96,7 @@ export default function InventoryManager({
     const [showAddModal, setShowAddModal] = useState(false);
     const [newItemName, setNewItemName] = useState("");
     const [newItemPrice, setNewItemPrice] = useState("");
-    const [newItemCategory, setNewItemCategory] = useState<MenuCategory>("Normal");
+    const [newItemCategory, setNewItemCategory] = useState<MenuCategory>(MENU_CATEGORY_NAMES[0]);
     const [newItemStock, setNewItemStock] = useState("100");
     const [newItemCostPrice, setNewItemCostPrice] = useState("");
     const [modalError, setModalError] = useState("");
@@ -669,8 +672,8 @@ export default function InventoryManager({
                             return (
                                 <div key={cat} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
                                     <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2 pb-2 border-b border-slate-100">
-                                        {cat === "Normal" ? <ShoppingBag size={20} className="text-amber-500" /> : cat === "High Tea" ? <Coffee size={20} className="text-purple-500" /> : <Coffee size={20} className="text-teal-500" />}
-                                        {cat === "Normal" ? "Beverages & Refreshments" : cat} Items
+                                        {cat === "Cold Beverages & Mocktails" ? <ShoppingBag size={20} className="text-amber-500" /> : cat === "High Tea Specials" ? <Coffee size={20} className="text-purple-500" /> : cat === "Experiences & Add-ons" ? <Sparkles size={20} className="text-emerald-500" /> : <Coffee size={20} className="text-teal-500" />}
+                                        {cat} Items
                                         <span className="ml-auto text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{catItems.length} items</span>
                                     </h2>
 
@@ -817,32 +820,32 @@ export default function InventoryManager({
                                             </span>
                                         )}
 
-                                        <div className="relative inline-flex items-center">
-                                            <select
-                                                value={item.category}
-                                                onChange={(e) => handleCategoryChange(item.id, e.target.value as MenuCategory)}
-                                                className={`text-[10px] font-bold pl-2.5 pr-6 py-1 rounded-full border uppercase tracking-wider cursor-pointer outline-none appearance-none transition-all shadow-xs ${
-                                                    item.category === "Normal"
-                                                        ? "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100/80"
-                                                        : item.category === "High Tea"
-                                                        ? "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100/80"
-                                                        : item.category === "Add-ons"
-                                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/80"
-                                                        : "bg-teal-50 text-teal-700 border-teal-200 hover:bg-teal-100/80"
-                                                }`}
-                                                title="Click to change category"
-                                            >
-                                                <option value="Normal" className="text-slate-800 bg-white font-semibold normal-case">Normal</option>
-                                                <option value="High Tea" className="text-slate-800 bg-white font-semibold normal-case">High Tea</option>
-                                                {item.category === "Timepass" && (
-                                                    <option value="Timepass" className="text-slate-800 bg-white font-semibold normal-case">Timepass</option>
-                                                )}
-                                                <option value="Add-ons" className="text-slate-800 bg-white font-semibold normal-case">Add-ons</option>
-                                            </select>
-                                            <ChevronDown size={11} className={`absolute right-2 pointer-events-none opacity-60 ${
-                                                item.category === "Normal" ? "text-amber-700" : item.category === "High Tea" ? "text-purple-700" : item.category === "Add-ons" ? "text-emerald-700" : "text-teal-700"
-                                            }`} />
-                                        </div>
+                                        {(() => {
+                                            const badge = getCategoryBadgeStyle(item.category);
+                                            const isKnown = MENU_CATEGORY_NAMES.includes(item.category);
+                                            return (
+                                                <div className="relative inline-flex items-center">
+                                                    <select
+                                                        value={item.category}
+                                                        onChange={(e) => handleCategoryChange(item.id, e.target.value as MenuCategory)}
+                                                        className={`text-[10px] font-bold pl-2.5 pr-6 py-1 rounded-full border uppercase tracking-wider cursor-pointer outline-none appearance-none transition-all shadow-xs ${badge.badgeClass}`}
+                                                        title="Click to change category"
+                                                    >
+                                                        {!isKnown && (
+                                                            <option value={item.category} className="text-slate-800 bg-white font-semibold normal-case">
+                                                                {item.category}
+                                                            </option>
+                                                        )}
+                                                        {MENU_CATEGORY_NAMES.map((catName) => (
+                                                            <option key={catName} value={catName} className="text-slate-800 bg-white font-semibold normal-case">
+                                                                {catName}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <ChevronDown size={11} className={`absolute right-2 pointer-events-none opacity-60 ${badge.chevronClass}`} />
+                                                </div>
+                                            );
+                                        })()}
 
                                         <button
                                             type="button"
@@ -1043,7 +1046,7 @@ export default function InventoryManager({
                                                     <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
                                                         <td className="py-3 px-3 font-bold text-slate-800">{item.name}</td>
                                                         <td className="py-3 px-3">
-                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.category === "Normal" ? "bg-amber-50 text-amber-700 border-amber-200" : item.category === "High Tea" ? "bg-purple-50 text-purple-700 border-purple-200" : item.category === "Add-ons" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-teal-50 text-teal-700 border-teal-200"}`}>
+                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getCategoryBadgeStyle(item.category).badgeClass}`}>
                                                                 {item.category}
                                                             </span>
                                                         </td>
@@ -1094,7 +1097,7 @@ export default function InventoryManager({
                             </div>
                         }
                     >
-                        <EMenuContent isOwnerMode={ownerMode} disableTimers={true} propertyScope={propertyScope} />
+                        <EMenuContent isOwnerMode={ownerMode} disableTimers={true} propertyScope={propertyScope} embedded={true} />
                     </Suspense>
                 </div>
             )}
@@ -1165,31 +1168,19 @@ export default function InventoryManager({
                             </div>
                             <div className="space-y-1.5">
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Category</label>
-                                <div className="grid grid-cols-3 gap-2">
-                                    {[
-                                        { id: "Normal" as const, name: "Normal", timing: "8:30 AM to 12:00 AM" },
-                                        { id: "High Tea" as const, name: "High Tea", timing: "4:30 PM to 6:30 PM" },
-                                        { id: "Add-ons" as const, name: "Add-ons", timing: "8:30 AM to 12:00 AM" },
-                                    ].map((cat) => {
-                                        const isSelected = newItemCategory === cat.id;
-                                        return (
-                                            <button
-                                                key={cat.id}
-                                                type="button"
-                                                onClick={() => setNewItemCategory(cat.id)}
-                                                className={`py-2.5 px-3 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all border cursor-pointer ${
-                                                    isSelected
-                                                        ? "bg-purple-600 text-white border-purple-700 shadow-sm ring-2 ring-purple-500/20"
-                                                        : "bg-white text-slate-600 border-slate-200 hover:border-purple-300 hover:bg-purple-50/30"
-                                                }`}
-                                            >
-                                                <span className="text-xs font-bold uppercase tracking-wider">{cat.name}</span>
-                                                <span className={`text-[10px] font-semibold leading-tight ${isSelected ? "text-purple-100" : "text-slate-400"}`}>
-                                                    {cat.timing}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
+                                <div className="relative">
+                                    <select
+                                        value={newItemCategory}
+                                        onChange={(e) => setNewItemCategory(e.target.value as MenuCategory)}
+                                        className="w-full appearance-none border border-slate-200 bg-white rounded-xl pl-4 pr-10 py-2.5 text-sm font-semibold text-slate-800 focus:border-purple-500 focus:outline-none cursor-pointer"
+                                    >
+                                        {MENU_CATEGORIES.map((cat) => (
+                                            <option key={cat.id} value={cat.name}>
+                                                {cat.name} ({cat.timingNote})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                 </div>
                             </div>
                         </div>

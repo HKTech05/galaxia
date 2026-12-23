@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { api } from "../../../lib/api";
 import { getStayMetaFromBooking } from "@/lib/stayPricing";
+import { HOUSEKEEPING_MENU_CATEGORIES, isLimeItem } from "../../../lib/hospitality";
 
 interface MealCounterBooking {
     bookingId: number;
@@ -174,40 +175,13 @@ const VILLAS_LIST = [
 ];
 
 const DEFAULT_MENU_ITEMS = [
-    // Normal Items
-    { id: "water", name: "Water", price: 30, category: "Normal" },
-    { id: "limbu_pani", name: "Limbu Pani", price: 50, category: "Normal" },
-    { id: "limbu_soda", name: "Limbu Soda", price: 90, category: "Normal" },
-    { id: "sprite", name: "Sprite", price: 70, category: "Normal" },
-    { id: "thums_up", name: "Thums Up", price: 70, category: "Normal" },
-    { id: "special_mocktail", name: "Special Mocktail", price: 1500, category: "Normal" },
-    // High Tea Items
-    { id: "tea", name: "Tea", price: 40, category: "High Tea" },
-    { id: "coffee", name: "Coffee", price: 44, category: "High Tea" },
-    { id: "milk", name: "Milk", price: 40, category: "High Tea" },
-    { id: "maggi", name: "Maggi", price: 84, category: "High Tea" },
-    { id: "fries", name: "French Fries", price: 147, category: "High Tea" },
-    { id: "kanda_bhaji", name: "Kanda Bhaji", price: 147, category: "High Tea" },
-    { id: "aloo_bhaji", name: "Aloo Bhaji", price: 147, category: "High Tea" },
-    { id: "corn_bhaji", name: "Corn Bhaji", price: 147, category: "High Tea" },
-    { id: "black_coffee", name: "Black Coffee", price: 35, category: "High Tea" },
-    { id: "cold_coffee", name: "Cold Coffee", price: 90, category: "High Tea" },
-    // Timepass Items
-    { id: "khichiya_papad", name: "Khichiya papad", price: 100, category: "High Tea" },
-    { id: "khichiya_fried", name: "Khichiya fried papad", price: 120, category: "High Tea" },
-    { id: "khichiya_masala_jain", name: "Khichiya masala papad jain", price: 160, category: "High Tea" },
-    { id: "khichiya_masala_regular", name: "Khichiya masala papad regular", price: 160, category: "High Tea" },
-    { id: "khichiya_cheese_masala", name: "Khichiya cheese masala papad", price: 180, category: "High Tea" },
-    { id: "channa_masala_jain", name: "Channa masala ( jain )", price: 160, category: "High Tea" },
-    { id: "channa_masala_regular", name: "Channa masala ( Regular )", price: 160, category: "High Tea" },
-    { id: "peanut_masala", name: "Peanut masala", price: 150, category: "High Tea" },
-    { id: "chakna_special", name: "Chakna Special", price: 260, category: "High Tea" },
-    { id: "paneer_chilly_dry", name: "Paneer chilly dry", price: 280, category: "High Tea" },
-    // Add-ons Items
-    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Add-ons" },
-    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Add-ons" },
-    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Add-ons" },
-    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Add-ons" }
+    { id: "water", name: "Mineral water ", price: 40, category: "Cold Beverages & Mocktails" },
+    { id: "fresh_lime_soda", name: "Fresh lime soda", price: 150, category: "Cold Beverages & Mocktails" },
+    { id: "fresh_lime_water", name: "Fresh Lime Water", price: 120, category: "Cold Beverages & Mocktails" },
+    { id: "mud_bath_1", name: "Mud Bath (1 Person)", price: 1500, category: "Experiences & Add-ons" },
+    { id: "mud_bath_2", name: "Mud Bath (2 Persons)", price: 2000, category: "Experiences & Add-ons" },
+    { id: "mud_bath_3", name: "Mud Bath (3 Persons)", price: 3000, category: "Experiences & Add-ons" },
+    { id: "celebration_decor", name: "Celebration decoration", price: 2000, category: "Experiences & Add-ons" }
 ];
 
 export default function HousekeepingPortalPage() {
@@ -341,7 +315,7 @@ export default function HousekeepingPortalPage() {
     const [modalMode, setModalMode] = useState<"create" | "edit">("create");
     const [editingRequestId, setEditingRequestId] = useState<number | null>(null);
     const [formVilla, setFormVilla] = useState(VILLAS_LIST[0].value);
-    const [formCategory, setFormCategory] = useState<"Normal" | "High Tea" | "Timepass" | "Add-ons">("Normal");
+    const [formCategory, setFormCategory] = useState<string>(HOUSEKEEPING_MENU_CATEGORIES[0]);
     const [formQuantities, setFormQuantities] = useState<Record<string, number>>({});
     const [formStatus, setFormStatus] = useState("pending");
     const [formComments, setFormComments] = useState<Record<string, string>>({});
@@ -351,7 +325,7 @@ export default function HousekeepingPortalPage() {
         setModalMode("create");
         setEditingRequestId(null);
         setFormVilla(VILLAS_LIST[0].value);
-        setFormCategory("Normal");
+        setFormCategory(HOUSEKEEPING_MENU_CATEGORIES[0]);
         setFormQuantities({});
         setFormComments({});
         setFormStatus("pending");
@@ -526,7 +500,7 @@ export default function HousekeepingPortalPage() {
         setError("");
         try {
             const data = await api.get<HospitalityRequest[]>(
-                `/hospitality/requests?category=Normal,Add-ons&excludeChefItems=true&date=${selectedDate}`
+                `/hospitality/requests?portal=housekeeping&date=${selectedDate}`
             );
             if (Array.isArray(data)) {
                 setRequests(data);
@@ -542,7 +516,7 @@ export default function HousekeepingPortalPage() {
         setLoadingFulfilled(true);
         try {
             const data = await api.get<HospitalityRequest[]>(
-                `/hospitality/requests?category=Normal,Add-ons&excludeChefItems=true&date=${targetDate}&status=fulfilled`
+                `/hospitality/requests?portal=housekeeping&date=${targetDate}&status=fulfilled`
             );
             if (Array.isArray(data)) {
                 setFulfilledRequestsList(data);
@@ -1634,60 +1608,18 @@ export default function HousekeepingPortalPage() {
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                                     Category
                                 </label>
-                                <div className="grid grid-cols-4 gap-2 bg-slate-100 p-1 rounded-xl">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFormCategory("Normal");
-                                        }}
-                                        className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
-                                            formCategory === "Normal"
-                                                ? "bg-white text-blue-600 shadow-sm"
-                                                : "text-slate-500 hover:text-slate-800"
-                                        }`}
-                                    >
-                                        Normal
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFormCategory("High Tea");
-                                        }}
-                                        className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
-                                            formCategory === "High Tea"
-                                                ? "bg-white text-indigo-600 shadow-sm"
-                                                : "text-slate-500 hover:text-slate-800"
-                                        }`}
-                                    >
-                                        High Tea
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFormCategory("Timepass");
-                                        }}
-                                        className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
-                                            formCategory === "Timepass"
-                                                ? "bg-white text-emerald-600 shadow-sm"
-                                                : "text-slate-500 hover:text-slate-800"
-                                        }`}
-                                    >
-                                        Timepass
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setFormCategory("Add-ons");
-                                        }}
-                                        className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
-                                            formCategory === "Add-ons"
-                                                ? "bg-white text-amber-600 shadow-sm"
-                                                : "text-slate-500 hover:text-slate-800"
-                                        }`}
-                                    >
-                                        Add-ons
-                                    </button>
-                                </div>
+                                <select
+                                    value={formCategory}
+                                    onChange={(e) => setFormCategory(e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                >
+                                    {!HOUSEKEEPING_MENU_CATEGORIES.includes(formCategory) && (
+                                        <option value={formCategory}>{formCategory}</option>
+                                    )}
+                                    {HOUSEKEEPING_MENU_CATEGORIES.map((cat) => (
+                                        <option key={cat} value={cat}>{cat}</option>
+                                    ))}
+                                </select>
                             </div>
 
                             {/* Status Selector (Only in Edit Mode) */}
@@ -1713,7 +1645,20 @@ export default function HousekeepingPortalPage() {
                                     Items Menu
                                 </label>
                                 <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-[220px] overflow-y-auto bg-slate-50/50 p-2 space-y-1.5 scroll-smooth overscroll-contain touch-pan-y [scrollbar-width:thin]">
-                                    {menuItems.filter(m => m.category === formCategory).map((item) => {
+                                    {menuItems
+                                        .filter((m) => {
+                                            if (formCategory === "Normal") {
+                                                return (m.category === "Cold Beverages & Mocktails" && !isLimeItem(m)) || m.category === "Normal";
+                                            }
+                                            if (formCategory === "Add-ons") {
+                                                return m.category === "Experiences & Add-ons" || m.category === "Add-ons";
+                                            }
+                                            if (formCategory === "Cold Beverages & Mocktails") {
+                                                return m.category === "Cold Beverages & Mocktails" && !isLimeItem(m);
+                                            }
+                                            return m.category === formCategory;
+                                        })
+                                        .map((item) => {
                                         const qty = formQuantities[item.id] || 0;
                                         return (
                                             <div key={item.id} className="py-2 border-b border-slate-100 last:border-0">
