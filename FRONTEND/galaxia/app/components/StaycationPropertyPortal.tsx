@@ -79,7 +79,69 @@ const getUnitOptions = (booking: any) => {
     return [booking.property || ""];
 };
 
-export default function StaycationPropertyPortal({ properties, portalName }: { properties: string[], portalName: string }) {
+type AddonEntry = {
+    name?: string;
+    quantity?: number | string;
+};
+
+type HospitalityAddonRequest = {
+    status?: string;
+    villaName?: string;
+    items?: unknown;
+    booking?: {
+        property?: {
+            slug?: string;
+            name?: string;
+        } | null;
+    } | null;
+};
+
+/** Flatten booking addons JSON (handles nested transfer arrays, strings, or single objects). */
+const flattenAddons = (raw: unknown): AddonEntry[] => {
+    if (!raw) return [];
+    let parsed: unknown = raw;
+    if (typeof parsed === "string") {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            return [];
+        }
+    }
+    if (Array.isArray(parsed)) {
+        const result: AddonEntry[] = [];
+        for (const item of parsed) {
+            if (!item) continue;
+            if (Array.isArray(item) || typeof item === "string") {
+                result.push(...flattenAddons(item));
+            } else if (typeof item === "object") {
+                result.push(item as AddonEntry);
+            }
+        }
+        return result;
+    }
+    if (typeof parsed === "object") return [parsed as AddonEntry];
+    return [];
+};
+
+/** Identify hospitality add-on requests belonging to Amstel Nest cottages. */
+const isAmstelHospitalityRequest = (req: HospitalityAddonRequest): boolean => {
+    const propSlug = String(req?.booking?.property?.slug || "").toLowerCase();
+    const propName = String(req?.booking?.property?.name || "").toLowerCase();
+    if (propSlug) return propSlug === "amstel-nest";
+    if (propName) return propName.includes("amstel");
+    const villa = String(req?.villaName || "").toLowerCase();
+    return villa.includes("cottage") || villa.includes("amstel");
+};
+
+export default function StaycationPropertyPortal({
+    properties,
+    portalName,
+    showAddonSummary = false,
+}: {
+    properties: string[];
+    portalName: string;
+    showAddonSummary?: boolean;
+}) {
     const [bookings, setBookings] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [userRole, setUserRole] = useState<string>("");
@@ -98,6 +160,25 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
     const [startDate, setStartDate] = useState(new Date());
     const [endDate, setEndDate] = useState(new Date());
     const [receptionistMode, setReceptionistMode] = useState<"checkin" | "checkout">("checkin");
+    const [hospitalityAddons, setHospitalityAddons] = useState<HospitalityAddonRequest[]>([]);
+    const activeDateStr = formatYmdLocal(startDate);
+
+    useEffect(() => {
+        if (!showAddonSummary || !activeDateStr) return;
+        let cancelled = false;
+        api.get(`/hospitality/requests?category=${encodeURIComponent("Experiences & Add-ons,Add-ons")}&date=${activeDateStr}`)
+            .then((data: unknown) => {
+                if (!cancelled) {
+                    setHospitalityAddons(Array.isArray(data) ? (data as HospitalityAddonRequest[]) : []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setHospitalityAddons([]);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [showAddonSummary, activeDateStr]);
 
     // Fetch bookings from API
     const fetchBookings = useCallback(async () => {
@@ -1074,16 +1155,102 @@ export default function StaycationPropertyPortal({ properties, portalName }: { p
     
     const checkinBlocked = isManagerRestricted && (isFutureDate || pendingPastCheckouts.length > 0);
 
+    // Compute selected-date Mud Bath & Decoration totals (booking add-ons + hospitality e-menu add-ons)
+    const { mudBathCount, decorationCount } = (() => {
+        if (!showAddonSummary) return { mudBathCount: 0, decorationCount: 0 };
+
+        let mudBath = 0;
+        let decoration = 0;
+
+        for (const b of bookings) {
+            const matchesProperty = properties.some(
+                (p) => b.property.includes(p) || (b.parentProperty && b.parentProperty === p)
+            );
+            if (!matchesProperty) continue;
+
+            const normStatus = (b.status || "").toLowerCase();
+            if (
+                normStatus === "cancelled" ||
+                normStatus === "transferred" ||
+                normStatus === "no_show" ||
+                normStatus === "no-show"
+            ) {
+                continue;
+            }
+
+            const rawCID = b.rawCheckInDate ? b.rawCheckInDate.slice(0, 10) : "";
+            const rawCOD = b.rawCheckOutDate ? b.rawCheckOutDate.slice(0, 10) : "";
+            const isActiveOnDate =
+                (rawCID <= selectedDateStr && rawCOD > selectedDateStr) ||
+                (b.isOneDayStay && rawCID === selectedDateStr);
+            if (!isActiveOnDate) continue;
+
+            for (const addon of flattenAddons(b.addons)) {
+                const name = String(addon?.name || "").trim().toLowerCase();
+                if (name === "mud bath") {
+                    mudBath += Math.max(1, Number(addon?.quantity ?? 1) || 1);
+                } else if (name === "celebration add-on") {
+                    decoration += Math.max(1, Number(addon?.quantity ?? 1) || 1);
+                }
+            }
+        }
+
+        for (const req of hospitalityAddons) {
+            if (!isAmstelHospitalityRequest(req)) continue;
+            if (String(req?.status || "").toLowerCase() === "cancelled") continue;
+            let items = req?.items;
+            if (typeof items === "string") {
+                try {
+                    items = JSON.parse(items);
+                } catch {
+                    items = [];
+                }
+            }
+            if (!Array.isArray(items)) continue;
+            for (const item of items) {
+                const qty = Math.max(0, Number(item?.quantity ?? 1) || 0);
+                if (qty <= 0) continue;
+                const itemId = String(item?.id || "").trim().toLowerCase();
+                const itemName = String(item?.name || "").trim().toLowerCase();
+                if (itemId.startsWith("mud_bath") || itemName.includes("mud bath")) {
+                    mudBath += qty;
+                } else if (
+                    itemId === "celebration_decor" ||
+                    itemName.includes("decoration") ||
+                    itemName.includes("celebration decor")
+                ) {
+                    decoration += qty;
+                }
+            }
+        }
+
+        return { mudBathCount: mudBath, decorationCount: decoration };
+    })();
+
     return (
         <>
         <div className="max-w-7xl mx-auto space-y-6 animate-in fade-in duration-300">
             {/* Header Info */}
             <div className="flex flex-col gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-800 tracking-tight">
-                        {portalName.replace(" | Owner View", "")}
-                    </h1>
-                    <p className="text-sm font-medium text-slate-500 mt-1">Bookings dashboard filtered by checkin/checkout mode.</p>
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div>
+                        <h1 className="text-3xl font-bold text-slate-800 tracking-tight">
+                            {portalName.replace(" | Owner View", "")}
+                        </h1>
+                        <p className="text-sm font-medium text-slate-500 mt-1">Bookings dashboard filtered by checkin/checkout mode.</p>
+                    </div>
+                    {showAddonSummary && (
+                        <div className="grid grid-cols-2 gap-3 sm:min-w-[280px] shrink-0">
+                            <div className="bg-amber-50 border-amber-200 text-amber-800 border rounded-xl p-3 text-center">
+                                <p className="text-[10px] font-bold uppercase tracking-wider opacity-70">Mud Bath</p>
+                                <p className="text-2xl font-black mt-0.5">{mudBathCount}</p>
+                            </div>
+                            <div className="bg-purple-50 border-purple-200 text-purple-700 border rounded-xl p-3 text-center">
+                                <p className="text-[10px] font-bold uppercase tracking-wider opacity-70">Decoration</p>
+                                <p className="text-2xl font-black mt-0.5">{decorationCount}</p>
+                            </div>
+                        </div>
+                    )}
                 </div>
                 <div className="flex flex-col md:flex-row items-start md:items-center gap-3">
                     <button
