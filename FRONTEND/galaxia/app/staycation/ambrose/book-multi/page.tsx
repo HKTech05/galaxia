@@ -1286,13 +1286,14 @@ export default function BookMultiPage() {
 
     let discountAmount = 0;
     if (appliedCoupon) {
+        const discVal = Number(appliedCoupon.discountValue) || 0;
         if (appliedCoupon.discountType === "percentage") {
-            discountAmount = Math.round(preDiscountTotal * appliedCoupon.discountValue / 100);
+            discountAmount = Math.round(preDiscountTotal * discVal / 100);
         } else {
-            discountAmount = appliedCoupon.discountValue;
+            discountAmount = Math.round(discVal);
         }
     }
-    const grandTotal = Math.round((preDiscountTotal - discountAmount) / 10) * 10;
+    const grandTotal = Math.max(0, Math.round((preDiscountTotal - discountAmount) / 10) * 10);
     const payNow = Math.round(Math.round(grandTotal * 0.8) / 10) * 10;
     const payAtVenue = grandTotal - payNow;
 
@@ -1654,6 +1655,37 @@ export default function BookMultiPage() {
                         });
                     }
                 }
+            }
+
+            // Keep persisted per-item totalAmount / advanceAmount / balanceAmount reconciled with discounted grandTotal & payNow
+            const rawSumTotals = bookingPayloadItems.reduce((s, it) => s + (Number(it.totalAmount) || 0), 0);
+            const rawSumAdv = bookingPayloadItems.reduce((s, it) => s + (Number(it.advanceAmount) || 0), 0);
+            if (bookingPayloadItems.length === 1) {
+                bookingPayloadItems[0].totalAmount = grandTotal;
+                bookingPayloadItems[0].advanceAmount = payNow;
+                bookingPayloadItems[0].balanceAmount = payAtVenue;
+                bookingPayloadItems[0].discountAmount = Number(discountAmount) || 0;
+                bookingPayloadItems[0].specialDiscount = Number(specialDiscount) || 0;
+                if (summaryItems[0]) summaryItems[0].totalAmount = grandTotal;
+            } else if (bookingPayloadItems.length > 1 && (rawSumTotals !== grandTotal || rawSumAdv !== payNow)) {
+                const weights = bookingPayloadItems.map((it) => Math.max(1, Number(it.totalAmount) || 1));
+                const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+                const alloc = (target: number) => {
+                    const parts = weights.map((w) => Math.floor((target * w) / weightSum));
+                    let rem = target - parts.reduce((a, b) => a + b, 0);
+                    for (let i = 0; i < parts.length && rem > 0; i++, rem--) parts[i] += 1;
+                    return parts;
+                };
+                const totalsAlloc = alloc(grandTotal);
+                const advAlloc = alloc(payNow);
+                bookingPayloadItems.forEach((it, idx) => {
+                    it.totalAmount = totalsAlloc[idx];
+                    it.advanceAmount = Math.min(totalsAlloc[idx], advAlloc[idx]);
+                    it.balanceAmount = Math.max(0, it.totalAmount - it.advanceAmount);
+                    if (summaryItems[idx]) summaryItems[idx].totalAmount = it.totalAmount;
+                });
+                bookingPayloadItems[0].discountAmount = Number(discountAmount) || 0;
+                bookingPayloadItems[0].specialDiscount = Number(specialDiscount) || 0;
             }
 
             const totalAdultsAll = summaryItems.reduce((s, it) => s + it.numAdults, 0);
