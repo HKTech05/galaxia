@@ -217,7 +217,8 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
     const isDailyCheckinsActive = admin3DailyCheckinItems.some(item => pathname.startsWith(item.href));
 
     const handleLogout = () => {
-        localStorage.removeItem("galaxia_token");
+        localStorage.removeItem("galaxia_admin_token");
+        localStorage.removeItem("galaxia_admin");
         document.cookie = "admin_token=; path=/; max-age=0; samesite=strict";
         router.push("/login");
     };

@@ -12,20 +12,20 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string) {
-    localStorage.setItem("galaxia_token", token);
-    // Also store as admin token when on admin pages
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
         localStorage.setItem("galaxia_admin_token", token);
+        return;
     }
+    localStorage.setItem("galaxia_token", token);
 }
 
 export function clearToken() {
-    localStorage.removeItem("galaxia_token");
-    localStorage.removeItem("galaxia_admin");
-    // Clear admin token only when on admin pages
     if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
         localStorage.removeItem("galaxia_admin_token");
+        localStorage.removeItem("galaxia_admin");
+        return;
     }
+    localStorage.removeItem("galaxia_token");
 }
 
 export function getAdmin(): { id: number; username: string; displayName: string; role: string } | null {

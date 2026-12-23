@@ -20,10 +20,26 @@ router.get("/me/bookings", customerAuthMiddleware, async (req: CustomerAuthReque
             return res.json({ stayBookings: [], ddBookings: [] });
         }
 
+        // Gather sibling user accounts that share the same verified email or +91/10-digit phone
+        const cleanDigits = String(user.phone || "").replace(/\D/g, "");
+        const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
+        const phoneVariants = Array.from(
+            new Set([user.phone, last10, last10.length === 10 ? `+91${last10}` : ""].filter(Boolean) as string[])
+        );
+
+        const siblingOr: any[] = [];
+        if (user.email) siblingOr.push({ email: user.email });
+        if (phoneVariants.length > 0) siblingOr.push({ phone: { in: phoneVariants } });
+
+        const siblingUsers = siblingOr.length > 0
+            ? await prisma.user.findMany({ where: { OR: siblingOr }, select: { id: true } })
+            : [];
+        const allUserIds = Array.from(new Set([user.id, ...siblingUsers.map((u) => u.id)]));
+
         // Build matching conditions for staycation bookings
-        const stayWhereConditions: any[] = [{ userId: user.id }];
+        const stayWhereConditions: any[] = [{ userId: { in: allUserIds } }];
         if (user.email) stayWhereConditions.push({ customerEmail: user.email });
-        if (user.phone) stayWhereConditions.push({ customerPhone: user.phone });
+        if (phoneVariants.length > 0) stayWhereConditions.push({ customerPhone: { in: phoneVariants } });
 
         const rawStayBookings = await prisma.staycationBooking.findMany({
             where: { OR: stayWhereConditions },
@@ -41,8 +57,9 @@ router.get("/me/bookings", customerAuthMiddleware, async (req: CustomerAuthReque
         }
 
         // Build matching conditions for DD bookings
-        const ddWhereConditions: any[] = [{ userId: user.id }];
+        const ddWhereConditions: any[] = [{ userId: { in: allUserIds } }];
         if (user.email) ddWhereConditions.push({ customerEmail: user.email });
+        if (phoneVariants.length > 0) ddWhereConditions.push({ customerPhone: { in: phoneVariants } });
 
         const rawDdBookings = await prisma.ddBooking.findMany({
             where: { OR: ddWhereConditions },

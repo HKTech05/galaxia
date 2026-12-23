@@ -10,7 +10,7 @@ interface IdProofModalProps {
 
 function getToken() {
     if (typeof window === "undefined") return null;
-    return localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken") || localStorage.getItem("ownerToken") || localStorage.getItem("token");
+    return localStorage.getItem("galaxia_admin_token") || localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken") || localStorage.getItem("ownerToken") || localStorage.getItem("token");
 }
 
 // Map MIME type to proper file extension and descriptions

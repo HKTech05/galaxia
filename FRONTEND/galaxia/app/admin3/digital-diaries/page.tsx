@@ -1473,7 +1473,7 @@ export default function Admin1Dashboard() {
                                                     const file = e.target.files?.[0];
                                                     if (!file || !activeEvent) return;
                                                     try {
-                                                        const token = localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken");
+                                                        const token = localStorage.getItem("galaxia_admin_token") || localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken");
                                                         const formData = new FormData();
                                                         formData.append("file", file);
                                                         formData.append("ddBookingId", activeEvent.id);
@@ -1794,7 +1794,7 @@ export default function Admin1Dashboard() {
                         guestId={previewGuestId}
                         onClose={() => setPreviewGuestId(null)}
                         onDelete={async (id) => {
-                            const token = localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken");
+                            const token = localStorage.getItem("galaxia_admin_token") || localStorage.getItem("galaxia_token") || localStorage.getItem("adminToken");
                             const res = await fetch(`/api/uploads/guest-id/${id}`, {
                                 method: "DELETE",
                                 headers: { Authorization: `Bearer ${token}` },

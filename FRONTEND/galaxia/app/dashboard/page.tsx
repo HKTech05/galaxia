@@ -320,8 +320,15 @@ function DashboardContent() {
             });
             
             setBookings([...formattedStay, ...formattedDd].sort((a, b) => b.id.localeCompare(a.id)));
-        } catch (err) {
+        } catch (err: any) {
             console.error("Error fetching my bookings:", err);
+            if (err?.message === "Unauthorized" && typeof window !== "undefined") {
+                localStorage.removeItem("galaxia_token");
+                localStorage.removeItem("galaxia_user");
+                const redirectUri = `${window.location.origin}/auth/callback`;
+                const cognitoUrl = `https://ap-south-1diugx2q6b.auth.ap-south-1.amazoncognito.com/login?client_id=2elbrrrn0rcabd58aapdet82ht&response_type=code&scope=email+openid&redirect_uri=${encodeURIComponent(redirectUri)}`;
+                window.location.href = cognitoUrl;
+            }
         } finally {
             setIsLoading(false);
         }

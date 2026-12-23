@@ -20,8 +20,8 @@ export default function AdminLoginPage() {
         try {
             const res = await api.post("/auth/login", { username, password });
             if (res.token) {
-                // Store token consistently
-                localStorage.setItem("galaxia_token", res.token);
+                // Keep admin session isolated from customer galaxia_token so both can stay signed in across tabs
+                localStorage.setItem("galaxia_admin_token", res.token);
                 // Store admin data for sidebar/header
                 if (res.admin) {
                     localStorage.setItem("galaxia_admin", JSON.stringify(res.admin));
