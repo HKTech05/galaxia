@@ -19,11 +19,20 @@ import {
     CheckCircle,
     ShoppingBag,
     Sun,
-    Moon
+    Moon,
+    Search
 } from "lucide-react";
 import { api } from "../../../lib/api";
 import { getStayMetaFromBooking } from "@/lib/stayPricing";
-import { HOUSEKEEPING_MENU_CATEGORIES, isLimeItem } from "../../../lib/hospitality";
+import {
+    MENU_CATEGORY_NAMES,
+    HOUSEKEEPING_MENU_CATEGORIES,
+    AMBROSE_AMSTEL_VILLAS,
+    AMARA_ROOMS,
+    inferScopeFromVilla,
+    getCategoryBadgeStyle,
+    isLimeItem,
+} from "../../../lib/hospitality";
 
 interface MealCounterBooking {
     bookingId: number;
@@ -56,6 +65,7 @@ interface VillaAllocation {
     assignedUnit?: string | null;
     subPropertyName?: string;
     propertyName?: string;
+    propertySlug?: string;
     checkInDate: string | Date;
     checkOutDate: string | Date;
     numGuests?: number;
@@ -150,28 +160,8 @@ interface HospitalityRequest {
 }
 
 const VILLAS_LIST = [
-    // Ambrose
-    { name: "Ambrose — TAKE-1", value: "TAKE-1" },
-    { name: "Ambrose — ALTA", value: "ALTA" },
-    { name: "Ambrose — SANTORINI", value: "SANTORINI" },
-    { name: "Ambrose — BAMBOOSA", value: "BAMBOOSA" },
-    { name: "Ambrose — CYPRESS", value: "CYPRESS" },
-    // Amstel Nest
-    { name: "Amstel Nest — Cottage 1", value: "Cottage 1" },
-    { name: "Amstel Nest — Cottage 2", value: "Cottage 2" },
-    { name: "Amstel Nest — Cottage 3", value: "Cottage 3" },
-    { name: "Amstel Nest — Cottage 4", value: "Cottage 4" },
-    { name: "Amstel Nest — Cottage 5", value: "Cottage 5" },
-    { name: "Amstel Nest — Cottage 6", value: "Cottage 6" },
-    { name: "Amstel Nest — Cottage 7", value: "Cottage 7" },
-    { name: "Amstel Nest — Cottage 8", value: "Cottage 8" },
-    { name: "Amstel Nest — Cottage 9", value: "Cottage 9" },
-    { name: "Amstel Nest — Cottage 11", value: "Cottage 11" },
-    { name: "Amstel Nest — Cottage 12", value: "Cottage 12" },
-    { name: "Amstel Nest — Cottage 13", value: "Cottage 13" },
-    { name: "Amstel Nest — Cottage 14", value: "Cottage 14" },
-    { name: "Amstel Nest — Cottage 15", value: "Cottage 15" },
-    { name: "Amstel Nest — Family Cottage", value: "Family Cottage" },
+    ...AMBROSE_AMSTEL_VILLAS,
+    ...AMARA_ROOMS,
 ];
 
 const DEFAULT_MENU_ITEMS = [
@@ -219,6 +209,7 @@ export default function HousekeepingPortalPage() {
 
     // Dynamic menu state
     const [menuItems, setMenuItems] = useState<any[]>(DEFAULT_MENU_ITEMS);
+    const [amaraMenuItems, setAmaraMenuItems] = useState<any[]>([]);
     const [isHousekeepingMenuOpen, setIsHousekeepingMenuOpen] = useState(false);
     const [isHighTeaMenuOpen, setIsHighTeaMenuOpen] = useState(false);
     const [isTimepassMenuOpen, setIsTimepassMenuOpen] = useState(false);
@@ -301,9 +292,15 @@ export default function HousekeepingPortalPage() {
 
     const fetchMenu = async () => {
         try {
-            const data = await api.get<any[]>("/hospitality/menu");
-            if (Array.isArray(data) && data.length > 0) {
-                setMenuItems(data);
+            const [ambroseData, amaraData] = await Promise.all([
+                api.get<any[]>("/hospitality/menu"),
+                api.get<any[]>("/hospitality/menu?property=amara").catch(() => []),
+            ]);
+            if (Array.isArray(ambroseData) && ambroseData.length > 0) {
+                setMenuItems(ambroseData);
+            }
+            if (Array.isArray(amaraData)) {
+                setAmaraMenuItems(amaraData);
             }
         } catch (err) {
             console.error("Error fetching menu items:", err);
@@ -314,18 +311,25 @@ export default function HousekeepingPortalPage() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState<"create" | "edit">("create");
     const [editingRequestId, setEditingRequestId] = useState<number | null>(null);
+    const [editingOriginalCategory, setEditingOriginalCategory] = useState<string>("");
     const [formVilla, setFormVilla] = useState(VILLAS_LIST[0].value);
-    const [formCategory, setFormCategory] = useState<string>(HOUSEKEEPING_MENU_CATEGORIES[0]);
+    const [formCategory, setFormCategory] = useState<string>("All");
+    const [formSearch, setFormSearch] = useState<string>("");
     const [formQuantities, setFormQuantities] = useState<Record<string, number>>({});
     const [formStatus, setFormStatus] = useState("pending");
     const [formComments, setFormComments] = useState<Record<string, string>>({});
     const [modalSubmitting, setModalSubmitting] = useState(false);
 
+    const activeModalScope = inferScopeFromVilla(formVilla);
+    const activeModalMenuItems = activeModalScope === "amara" ? amaraMenuItems : menuItems;
+
     const handleOpenCreateModal = () => {
         setModalMode("create");
         setEditingRequestId(null);
+        setEditingOriginalCategory("");
         setFormVilla(VILLAS_LIST[0].value);
-        setFormCategory(HOUSEKEEPING_MENU_CATEGORIES[0]);
+        setFormCategory("All");
+        setFormSearch("");
         setFormQuantities({});
         setFormComments({});
         setFormStatus("pending");
@@ -335,15 +339,22 @@ export default function HousekeepingPortalPage() {
     const handleOpenEditModal = (req: HospitalityRequest) => {
         setModalMode("edit");
         setEditingRequestId(req.id);
+        setEditingOriginalCategory(req.itemCategory || "");
         setFormVilla(req.villaName);
         setFormCategory(req.itemCategory as any);
+        setFormSearch("");
         setFormStatus(req.status);
-        
+
+        const reqScopePool = inferScopeFromVilla(req.villaName) === "amara" ? amaraMenuItems : menuItems;
         // Parse items back to record
         const parsedQuantities: Record<string, number> = {};
         const parsedComments: Record<string, string> = {};
         req.items.forEach(item => {
-            const menuItem = menuItems.find(m => m.name === item.name);
+            const targetName = item.name.trim().toLowerCase();
+            const menuItem =
+                reqScopePool.find(m => m.name.trim().toLowerCase() === targetName) ||
+                menuItems.find(m => m.name.trim().toLowerCase() === targetName) ||
+                amaraMenuItems.find(m => m.name.trim().toLowerCase() === targetName);
             if (menuItem) {
                 parsedQuantities[menuItem.id] = item.quantity;
                 parsedComments[menuItem.id] = item.comment || "";
@@ -392,16 +403,22 @@ export default function HousekeepingPortalPage() {
 
     const handleFormSubmit = async () => {
         if (isTestViewer) return;
-        const selectedItems = Object.entries(formQuantities).map(([itemId, qty]) => {
-            const item = menuItems.find(m => m.id === itemId);
-            return {
-                name: item?.name || "",
-                quantity: qty,
-                price: item?.price || 0,
-                category: item?.category || "Normal",
-                comment: formComments[itemId] || ""
-            };
-        });
+        const selectedItems = Object.entries(formQuantities)
+            .filter(([, qty]) => qty > 0)
+            .map(([itemId, qty]) => {
+                const item =
+                    activeModalMenuItems.find(m => m.id === itemId) ||
+                    menuItems.find(m => m.id === itemId) ||
+                    amaraMenuItems.find(m => m.id === itemId);
+                return {
+                    id: item?.id || itemId,
+                    name: item?.name || "",
+                    quantity: qty,
+                    price: item?.price || 0,
+                    category: item?.category || (formCategory !== "All" ? formCategory : "Normal"),
+                    comment: formComments[itemId] || ""
+                };
+            });
 
         if (selectedItems.length === 0) {
             alert("Please select at least one item.");
@@ -417,22 +434,56 @@ export default function HousekeepingPortalPage() {
                     userName.toLowerCase() === "chef" ? "Chef" :
                     (userName || "Staff");
 
-                await api.post("/hospitality/requests", {
-                    villaName: formVilla,
-                    itemCategory: formCategory,
-                    items: selectedItems,
-                    createdBy: staffIdentity
+                // Split requests by routed category (Fresh Lime and kitchen items -> Chef; non-lime cold drinks & add-ons -> Housekeeping)
+                const groupedBatches: Record<string, { itemCategory: string; items: { name: string; quantity: number; price: number; category: string; comment: string }[] }> = {};
+                selectedItems.forEach((selected) => {
+                    const cat = selected.category || "Normal";
+                    let batchKey = cat;
+                    if (cat === "Cold Beverages & Mocktails" || cat === "Normal") {
+                        batchKey = isLimeItem(selected) ? `${cat}__lime` : `${cat}__housekeeping`;
+                    }
+                    if (!groupedBatches[batchKey]) {
+                        groupedBatches[batchKey] = { itemCategory: cat, items: [] };
+                    }
+                    groupedBatches[batchKey].items.push({
+                        name: selected.name,
+                        quantity: selected.quantity,
+                        price: selected.price,
+                        category: selected.category,
+                        comment: selected.comment,
+                    });
                 });
+
+                const requestQuery = activeModalScope === "amara" ? "?property=amara" : "";
+                for (const batch of Object.values(groupedBatches)) {
+                    await api.post(`/hospitality/requests${requestQuery}`, {
+                        villaName: formVilla,
+                        itemCategory: batch.itemCategory,
+                        items: batch.items,
+                        createdBy: staffIdentity
+                    });
+                }
             } else {
+                const resolvedEditCategory =
+                    formCategory === "All"
+                        ? (editingOriginalCategory || selectedItems[0]?.category || "Normal")
+                        : formCategory;
                 await api.put(`/hospitality/requests/${editingRequestId}`, {
                     villaName: formVilla,
-                    itemCategory: formCategory,
+                    itemCategory: resolvedEditCategory,
                     status: formStatus,
-                    items: selectedItems
+                    items: selectedItems.map(({ name, quantity, price, category, comment }) => ({
+                        name,
+                        quantity,
+                        price,
+                        category,
+                        comment,
+                    }))
                 });
             }
             setIsModalOpen(false);
             fetchRequests();
+            fetchFoodDeliveries();
             if (fulfilledDate !== selectedDate) {
                 fetchFulfilledRequests(fulfilledDate);
             }
@@ -1237,8 +1288,16 @@ export default function HousekeepingPortalPage() {
                                         const isEditing = editingAllocationId === alloc.bookingId;
                                         const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
                                         const meta = getAllocationStayMeta(alloc, mealBooking, alloc.villaName);
+                                        const isAmaraAllocation = alloc.propertySlug === "amara-farms" || String(alloc.propertyName || "").toLowerCase().includes("amara");
 
                                         const renderMealCounterCell = (mealKey: "breakfast" | "lunch" | "dinner") => {
+                                            if (isAmaraAllocation) {
+                                                return (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-600 border-slate-200">
+                                                        Without Food
+                                                    </span>
+                                                );
+                                            }
                                             if (!mealBooking) {
                                                 return <span className="text-[10px] text-slate-400 font-semibold italic">Not Checked-In</span>;
                                             }
@@ -1395,8 +1454,19 @@ export default function HousekeepingPortalPage() {
                                 const isEditing = editingAllocationId === alloc.bookingId;
                                 const mealBooking = mealCounter?.bookings?.find(mb => mb.bookingId === alloc.bookingId);
                                 const meta = getAllocationStayMeta(alloc, mealBooking, alloc.villaName);
+                                const isAmaraAllocation = alloc.propertySlug === "amara-farms" || String(alloc.propertyName || "").toLowerCase().includes("amara");
 
                                 const renderMobileMealCounter = (mealKey: "breakfast" | "lunch" | "dinner", label: string) => {
+                                    if (isAmaraAllocation) {
+                                        return (
+                                            <div className="flex justify-between items-center text-xs py-2 border-b border-slate-100/50">
+                                                <span className="font-bold text-slate-500">{label}</span>
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-600 border-slate-200">
+                                                    Without Food
+                                                </span>
+                                            </div>
+                                        );
+                                    }
                                     if (!mealBooking) {
                                         return (
                                             <div className="flex justify-between items-center text-xs py-2 border-b border-slate-100/50">
@@ -1588,11 +1658,18 @@ export default function HousekeepingPortalPage() {
                             {/* Villa Selection */}
                             <div className="space-y-1.5">
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                                    Villa / Cottage
+                                    Villa / Cottage / Room
                                 </label>
                                 <select
                                     value={formVilla}
-                                    onChange={(e) => setFormVilla(e.target.value)}
+                                    onChange={(e) => {
+                                        const nextVilla = e.target.value;
+                                        if (modalMode === "create" && inferScopeFromVilla(nextVilla) !== inferScopeFromVilla(formVilla)) {
+                                            setFormQuantities({});
+                                            setFormComments({});
+                                        }
+                                        setFormVilla(nextVilla);
+                                    }}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                 >
                                     {VILLAS_LIST.map((villa) => (
@@ -1613,10 +1690,11 @@ export default function HousekeepingPortalPage() {
                                     onChange={(e) => setFormCategory(e.target.value)}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                 >
-                                    {!HOUSEKEEPING_MENU_CATEGORIES.includes(formCategory) && (
+                                    <option value="All">All Categories (Full Hospitality Menu)</option>
+                                    {!MENU_CATEGORY_NAMES.includes(formCategory) && formCategory !== "All" && (
                                         <option value={formCategory}>{formCategory}</option>
                                     )}
-                                    {HOUSEKEEPING_MENU_CATEGORIES.map((cat) => (
+                                    {MENU_CATEGORY_NAMES.map((cat) => (
                                         <option key={cat} value={cat}>{cat}</option>
                                     ))}
                                 </select>
@@ -1641,24 +1719,57 @@ export default function HousekeepingPortalPage() {
 
                             {/* Items Selection list */}
                             <div className="space-y-2">
-                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                                    Items Menu
-                                </label>
-                                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-[220px] overflow-y-auto bg-slate-50/50 p-2 space-y-1.5 scroll-smooth overscroll-contain touch-pan-y [scrollbar-width:thin]">
-                                    {menuItems
-                                        .filter((m) => {
-                                            if (formCategory === "Normal") {
-                                                return (m.category === "Cold Beverages & Mocktails" && !isLimeItem(m)) || m.category === "Normal";
+                                <div className="flex items-center justify-between gap-2">
+                                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
+                                        Items Menu
+                                    </label>
+                                    {Object.values(formQuantities).reduce((s, q) => s + q, 0) > 0 && (
+                                        <span className="text-[11px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                                            {Object.values(formQuantities).reduce((s, q) => s + q, 0)} Selected
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="relative">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search any food, beverage, or add-on item..."
+                                        value={formSearch}
+                                        onChange={(e) => setFormSearch(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                    />
+                                </div>
+                                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-[260px] overflow-y-auto bg-slate-50/50 p-2 space-y-1.5 scroll-smooth overscroll-contain touch-pan-y [scrollbar-width:thin]">
+                                    {(() => {
+                                        const query = formSearch.trim().toLowerCase();
+                                        const filteredItems = activeModalMenuItems.filter((m) => {
+                                            let matchesCategory = true;
+                                            if (formCategory === "All") {
+                                                matchesCategory = true;
+                                            } else if (formCategory === "Normal") {
+                                                matchesCategory = m.category === "Cold Beverages & Mocktails" || m.category === "Normal";
+                                            } else if (formCategory === "Add-ons") {
+                                                matchesCategory = m.category === "Experiences & Add-ons" || m.category === "Add-ons";
+                                            } else {
+                                                matchesCategory = m.category === formCategory;
                                             }
-                                            if (formCategory === "Add-ons") {
-                                                return m.category === "Experiences & Add-ons" || m.category === "Add-ons";
-                                            }
-                                            if (formCategory === "Cold Beverages & Mocktails") {
-                                                return m.category === "Cold Beverages & Mocktails" && !isLimeItem(m);
-                                            }
-                                            return m.category === formCategory;
-                                        })
-                                        .map((item) => {
+                                            if (!matchesCategory) return false;
+                                            if (!query) return true;
+                                            return (
+                                                String(m.name || "").toLowerCase().includes(query) ||
+                                                String(m.category || "").toLowerCase().includes(query)
+                                            );
+                                        });
+                                        if (filteredItems.length === 0) {
+                                            return (
+                                                <div className="py-8 text-center text-xs font-semibold text-slate-400">
+                                                    {activeModalScope === "amara" && activeModalMenuItems.length === 0
+                                                        ? "No Amara Farms menu items configured yet."
+                                                        : "No matching items found."}
+                                                </div>
+                                            );
+                                        }
+                                        return filteredItems.map((item) => {
                                         const qty = formQuantities[item.id] || 0;
                                         return (
                                             <div key={item.id} className="py-2 border-b border-slate-100 last:border-0">
@@ -1669,9 +1780,16 @@ export default function HousekeepingPortalPage() {
                                                             : "bg-transparent border-transparent hover:bg-white/60"
                                                     }`}
                                                 >
-                                                    <div>
+                                                    <div className="min-w-0 pr-2">
                                                         <p className="text-xs font-bold text-slate-800">{item.name}</p>
-                                                        <p className="text-[10px] font-semibold text-slate-400">₹{item.price}</p>
+                                                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                                            <span className="text-[10px] font-semibold text-slate-400">₹{item.price}</span>
+                                                            {item.category && (
+                                                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${getCategoryBadgeStyle(item.category)}`}>
+                                                                    {item.category}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                     <div className="flex items-center gap-2">
                                                         {qty > 0 && (
@@ -1714,7 +1832,8 @@ export default function HousekeepingPortalPage() {
                                                 )}
                                             </div>
                                         );
-                                    })}
+                                        });
+                                    })()}
                                 </div>
                             </div>
                         </div>

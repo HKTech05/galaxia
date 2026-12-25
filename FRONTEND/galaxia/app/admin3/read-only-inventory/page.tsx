@@ -21,12 +21,17 @@ export default function ReadOnlyInventoryPage() {
     const [downloadingPdf, setDownloadingPdf] = useState(false);
     const [error, setError] = useState("");
     const [adminUsername, setAdminUsername] = useState<string>("");
+    const [propertyScope, setPropertyScope] = useState<"ambrose" | "amara">("ambrose");
 
-    const fetchMenu = async () => {
+    const normalizedAdminUsername = (adminUsername || "").trim().toLowerCase();
+    const canViewAmara = normalizedAdminUsername !== "devi" && normalizedAdminUsername !== "devidas";
+
+    const fetchMenu = async (scope: "ambrose" | "amara" = propertyScope) => {
         setLoading(true);
         setError("");
         try {
-            const data = await api.get<MenuItem[]>("/hospitality/menu");
+            const query = scope === "amara" ? "?property=amara" : "";
+            const data = await api.get<MenuItem[]>(`/hospitality/menu${query}`);
             setMenuItems(data || []);
         } catch (err: any) {
             console.error("Failed to fetch menu items:", err);
@@ -40,7 +45,8 @@ export default function ReadOnlyInventoryPage() {
         try {
             setDownloadingPdf(true);
             const token = localStorage.getItem("galaxia_admin_token") || localStorage.getItem("galaxia_token") || "";
-            const res = await fetch("/api/hospitality/menu/download-stock-pdf", {
+            const query = propertyScope === "amara" ? "?property=amara" : "";
+            const res = await fetch(`/api/hospitality/menu/download-stock-pdf${query}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             if (!res.ok) throw new Error("Failed to download stock PDF");
@@ -48,7 +54,7 @@ export default function ReadOnlyInventoryPage() {
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = "Galaxia_Resorts_Stock.pdf";
+            a.download = propertyScope === "amara" ? "Galaxia_Amara_Farms_Stock.pdf" : "Galaxia_Resorts_Stock.pdf";
             document.body.appendChild(a);
             a.click();
             a.remove();
@@ -61,13 +67,19 @@ export default function ReadOnlyInventoryPage() {
     };
 
     useEffect(() => {
-        fetchMenu();
+        fetchMenu(propertyScope);
+    }, [propertyScope]);
+
+    useEffect(() => {
         api.get("/auth/me").then(data => {
             setAdminUsername(data?.username || "");
         }).catch(() => {});
     }, []);
 
     const categories: string[] = MENU_CATEGORY_NAMES;
+    const hasTrackedItems = categories.some(category =>
+        menuItems.some(i => i.category === category && i.tracked === true)
+    );
 
     return (
         <div className="space-y-8 max-w-4xl mx-auto">
@@ -85,7 +97,7 @@ export default function ReadOnlyInventoryPage() {
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                     <button
                         onClick={handleDownloadPdf}
                         disabled={downloadingPdf}
@@ -94,9 +106,9 @@ export default function ReadOnlyInventoryPage() {
                         <Download size={16} className={downloadingPdf ? "animate-bounce" : ""} />
                         Download PDF
                     </button>
-                    {adminUsername !== "ranjit" && adminUsername !== "devidas" && (
+                    {normalizedAdminUsername !== "ranjit" && normalizedAdminUsername !== "devidas" && (
                         <button
-                            onClick={fetchMenu}
+                            onClick={() => fetchMenu(propertyScope)}
                             disabled={loading}
                             className="flex items-center justify-center gap-2 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold px-5 py-3 rounded-2xl border border-slate-200 transition-all duration-200 text-sm disabled:opacity-50 cursor-pointer"
                         >
@@ -106,6 +118,33 @@ export default function ReadOnlyInventoryPage() {
                     )}
                 </div>
             </div>
+
+            {canViewAmara && (
+                <div className="inline-flex bg-white border border-slate-200 rounded-2xl p-1 shadow-xs gap-1">
+                    <button
+                        type="button"
+                        onClick={() => setPropertyScope("ambrose")}
+                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                            propertyScope === "ambrose"
+                                ? "bg-purple-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                    >
+                        Ambrose &amp; Amstel
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPropertyScope("amara")}
+                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+                            propertyScope === "amara"
+                                ? "bg-purple-600 text-white shadow-xs"
+                                : "text-slate-600 hover:bg-slate-50"
+                        }`}
+                    >
+                        Amara Farms
+                    </button>
+                </div>
+            )}
 
             {error && (
                 <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-sm font-semibold text-red-700">
@@ -118,6 +157,10 @@ export default function ReadOnlyInventoryPage() {
                 <div className="flex flex-col items-center justify-center py-20 text-slate-400 gap-3">
                     <RefreshCw size={36} className="animate-spin text-purple-600" />
                     <p className="text-sm font-semibold">Loading stock records...</p>
+                </div>
+            ) : !hasTrackedItems ? (
+                <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-slate-500 font-semibold text-sm shadow-xs">
+                    No tracked inventory items found for {propertyScope === "amara" ? "Amara Farms" : "Ambrose & Amstel"}.
                 </div>
             ) : (
                 <div className="space-y-8">

@@ -1558,6 +1558,11 @@ router.post("/:id/cancel", authMiddleware, async (req: AuthRequest, res) => {
             return res.status(404).json({ error: "Booking not found" });
         }
 
+        const isRanjit = (req.admin?.username || "").trim().toLowerCase() === "ranjit";
+        if (isRanjit && booking.property?.slug === "amara-farms") {
+            return res.status(403).json({ error: "Ranjit profile is not permitted to cancel Amara Farms bookings." });
+        }
+
         if (booking.status === "cancelled") {
             return res.status(400).json({ error: "Booking is already cancelled" });
         }

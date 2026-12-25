@@ -445,7 +445,8 @@ router.get("/menu/download-pdf", async (req, res) => {
 router.get("/menu/download-stock-pdf", authMiddleware, async (req: AuthRequest, res) => {
     try {
         const scope = resolveInventoryScope(req.query.property);
-        if (scope === "amara" && req.admin?.role !== "owner" && req.admin?.role !== "developer") {
+        const isRanjit = (req.admin?.username || "").trim().toLowerCase() === "ranjit";
+        if (scope === "amara" && req.admin?.role !== "owner" && req.admin?.role !== "developer" && !isRanjit) {
             return res.status(403).json({ error: "Insufficient permissions" });
         }
         const menuItems = getMenuItems(scope);
@@ -562,15 +563,15 @@ router.post("/requests", async (req, res) => {
             else createdBy = raw;
         }
 
-        // Find active checked-in booking for this villa within the target property scope
-        // (Amara public links are not linked to check-ins yet)
+        // Find active checked-in booking for this villa/room within the target property scope
+        // (Amara public links still succeed without an active check-in, while linking when checked in)
         let activeBooking: any = null;
-        if (!isOwnerMode && scope !== "amara") {
+        if (!isOwnerMode) {
             const activeBookings = await prisma.staycationBooking.findMany({
                 where: {
                     status: "checked_in",
                     property: {
-                        slug: { in: ["ambrose", "amstel-nest"] }
+                        slug: scope === "amara" ? "amara-farms" : { in: ["ambrose", "amstel-nest"] }
                     }
                 },
                 include: {
@@ -583,12 +584,12 @@ router.post("/requests", async (req, res) => {
                     const units = booking.assignedUnit.split(",").map(u => u.trim().toLowerCase());
                     if (units.includes(villaName.toLowerCase())) return true;
                 }
-                if (booking.subProperty?.name.toLowerCase() === villaName.toLowerCase()) return true;
+                if (scope !== "amara" && booking.subProperty?.name.toLowerCase() === villaName.toLowerCase()) return true;
                 return false;
             });
 
-            // Strict enforcement: Direct guest orders MUST have an active checked-in booking
-            if (createdBy === "Direct" && !activeBooking) {
+            // Strict enforcement for Ambrose / Amstel Nest: Direct guest orders MUST have an active checked-in booking
+            if (scope !== "amara" && createdBy === "Direct" && !activeBooking) {
                 return res.status(403).json({
                     error: "This villa does not have an active check-in. Complete your check-in in order to view this page and place orders."
                 });
@@ -838,7 +839,10 @@ router.put("/requests/:id", async (req: AuthRequest, res) => {
         }
 
         const existing = await prisma.hospitalityRequest.findUnique({
-            where: { id }
+            where: { id },
+            include: {
+                booking: { select: { property: { select: { slug: true } } } }
+            }
         });
 
         if (!existing) {
@@ -848,6 +852,12 @@ router.put("/requests/:id", async (req: AuthRequest, res) => {
         const userRole = req.admin?.role || "";
         const cat = itemCategory || existing.itemCategory;
         const username = req.admin?.username || "";
+        const isRanjit = username.trim().toLowerCase() === "ranjit";
+        const isAmaraReq = isAmaraRequestRecord(existing);
+
+        if (isRanjit && isAmaraReq && (villaName !== undefined || itemCategory !== undefined || items !== undefined)) {
+            return res.status(403).json({ error: "Ranjit profile is not permitted to edit Amara Farms hospitality orders." });
+        }
         
         // Restriction: Ranjit and Devi/Devidas cannot edit housekeeping or Add-ons orders (except status updates)
         if (["ranjit", "devi", "devidas"].includes(username.toLowerCase()) && (HOUSEKEEPING_ORDER_CATEGORIES.has(existing.itemCategory) || HOUSEKEEPING_ORDER_CATEGORIES.has(cat))) {
@@ -997,14 +1007,14 @@ router.get("/allocations", async (req: AuthRequest, res) => {
         const startOfDay = new Date(filterDate.getFullYear(), filterDate.getMonth(), filterDate.getDate());
         const endOfDay = new Date(filterDate.getFullYear(), filterDate.getMonth(), filterDate.getDate(), 23, 59, 59, 999);
 
-        // Only show allocations for Ambrose and Amstel Nest where checkin is complete and villa is allotted
+        // Only show allocations for Ambrose, Amstel Nest, and Amara Farms where checkin is complete and unit is allotted
         const bookings = await prisma.staycationBooking.findMany({
             where: {
                 status: "checked_in",
                 checkInDate: { lte: endOfDay },
                 checkOutDate: { gte: startOfDay },
                 property: {
-                    slug: { in: ["ambrose", "amstel-nest"] }
+                    slug: { in: ["ambrose", "amstel-nest", "amara-farms"] }
                 },
                 assignedUnit: { not: null }
             },
@@ -1039,6 +1049,8 @@ router.get("/allocations", async (req: AuthRequest, res) => {
                     ? { id: b.subProperty.id, slug: b.subProperty.slug, name: b.subProperty.name }
                     : null,
                 assignedUnit: b.assignedUnit || null,
+                propertySlug: b.property?.slug || null,
+                propertyName: b.property?.name || null,
                 stayDisplay: stayInfo
             }));
 
@@ -1058,7 +1070,10 @@ router.delete("/requests/:id", async (req: AuthRequest, res) => {
         }
 
         const existing = await prisma.hospitalityRequest.findUnique({
-            where: { id }
+            where: { id },
+            include: {
+                booking: { select: { property: { select: { slug: true } } } }
+            }
         });
 
         if (!existing) {
@@ -1067,6 +1082,10 @@ router.delete("/requests/:id", async (req: AuthRequest, res) => {
 
         const userRole = req.admin?.role || "";
         const username = req.admin?.username || "";
+
+        if (username.trim().toLowerCase() === "ranjit" && isAmaraRequestRecord(existing)) {
+            return res.status(403).json({ error: "Ranjit profile is not permitted to delete Amara Farms hospitality orders." });
+        }
         
         // Restriction: Ranjit and Devi/Devidas cannot delete housekeeping or Add-ons orders
         if (HOUSEKEEPING_ORDER_CATEGORIES.has(existing.itemCategory) && ["ranjit", "devi", "devidas"].includes(username.toLowerCase())) {

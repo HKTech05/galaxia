@@ -24,7 +24,7 @@ import {
     Moon
 } from "lucide-react";
 import { api } from "../../../lib/api";
-import { CHEF_MENU_CATEGORIES, getCategoryBadgeStyle, isLimeItem } from "../../../lib/hospitality";
+import { CHEF_MENU_CATEGORIES, AMBROSE_AMSTEL_VILLAS, AMARA_ROOMS, inferScopeFromVilla, getCategoryBadgeStyle, isLimeItem } from "../../../lib/hospitality";
 import CustomDatePicker from "../../components/CustomDatePicker";
 
 interface Ingredient {
@@ -50,28 +50,8 @@ interface ChefLog {
 }
 
 const VILLAS_LIST = [
-    // Ambrose
-    { name: "Ambrose — TAKE-1", value: "TAKE-1" },
-    { name: "Ambrose — ALTA", value: "ALTA" },
-    { name: "Ambrose — SANTORINI", value: "SANTORINI" },
-    { name: "Ambrose — BAMBOOSA", value: "BAMBOOSA" },
-    { name: "Ambrose — CYPRESS", value: "CYPRESS" },
-    // Amstel Nest
-    { name: "Amstel Nest — Cottage 1", value: "Cottage 1" },
-    { name: "Amstel Nest — Cottage 2", value: "Cottage 2" },
-    { name: "Amstel Nest — Cottage 3", value: "Cottage 3" },
-    { name: "Amstel Nest — Cottage 4", value: "Cottage 4" },
-    { name: "Amstel Nest — Cottage 5", value: "Cottage 5" },
-    { name: "Amstel Nest — Cottage 6", value: "Cottage 6" },
-    { name: "Amstel Nest — Cottage 7", value: "Cottage 7" },
-    { name: "Amstel Nest — Cottage 8", value: "Cottage 8" },
-    { name: "Amstel Nest — Cottage 9", value: "Cottage 9" },
-    { name: "Amstel Nest — Cottage 11", value: "Cottage 11" },
-    { name: "Amstel Nest — Cottage 12", value: "Cottage 12" },
-    { name: "Amstel Nest — Cottage 13", value: "Cottage 13" },
-    { name: "Amstel Nest — Cottage 14", value: "Cottage 14" },
-    { name: "Amstel Nest — Cottage 15", value: "Cottage 15" },
-    { name: "Amstel Nest — Family Cottage", value: "Family Cottage" },
+    ...AMBROSE_AMSTEL_VILLAS,
+    ...AMARA_ROOMS,
 ];
 
 export default function ChefPortalPage() {
@@ -128,7 +108,11 @@ export default function ChefPortalPage() {
     const [formQuantities, setFormQuantities] = useState<Record<string, number>>({});
     const [formComments, setFormComments] = useState<Record<string, string>>({});
     const [menuItems, setMenuItems] = useState<any[]>([]);
+    const [amaraMenuItems, setAmaraMenuItems] = useState<any[]>([]);
     const [modalSubmitting, setModalSubmitting] = useState(false);
+
+    const activeChefModalScope = inferScopeFromVilla(formVilla);
+    const activeChefModalMenuItems = activeChefModalScope === "amara" ? amaraMenuItems : menuItems;
 
     // E-menu Stock/Inventory management inside Chef portal
     const [currentChefView, setCurrentChefView] = useState<"checklist" | "inventory">("checklist");
@@ -216,7 +200,10 @@ export default function ChefPortalPage() {
     }, [counterDate, fetchMealCounts]);
 
     useEffect(() => {
-        api.get<any[]>("/hospitality/menu").then(data => {
+        Promise.all([
+            api.get<any[]>("/hospitality/menu"),
+            api.get<any[]>("/hospitality/menu?property=amara").catch(() => []),
+        ]).then(([data, amaraData]) => {
             if (Array.isArray(data)) {
                 setMenuItems(data);
                 const stocks: Record<string, string> = {};
@@ -224,6 +211,9 @@ export default function ChefPortalPage() {
                     stocks[item.id] = item.stock != null ? String(item.stock) : "100";
                 });
                 setEditStocks(stocks);
+            }
+            if (Array.isArray(amaraData)) {
+                setAmaraMenuItems(amaraData);
             }
         }).catch(() => {});
     }, []);
@@ -261,7 +251,10 @@ export default function ChefPortalPage() {
             return;
         }
         const selectedItems = Object.entries(formQuantities).map(([itemId, qty]) => {
-            const item = menuItems.find(m => m.id === itemId);
+            const item =
+                activeChefModalMenuItems.find(m => m.id === itemId) ||
+                menuItems.find(m => m.id === itemId) ||
+                amaraMenuItems.find(m => m.id === itemId);
             return {
                 name: item?.name || "",
                 quantity: qty,
@@ -293,7 +286,8 @@ export default function ChefPortalPage() {
                     adminUsername.trim().toLowerCase() === "kittu" ? "Kittu" :
                     (userName || adminUsername || "Chef");
 
-                await api.post("/hospitality/requests", {
+                const requestQuery = activeChefModalScope === "amara" ? "?property=amara" : "";
+                await api.post(`/hospitality/requests${requestQuery}`, {
                     villaName: formVilla,
                     itemCategory: formCategory,
                     items: selectedItems,
@@ -322,8 +316,12 @@ export default function ChefPortalPage() {
         const qtys: Record<string, number> = {};
         const cmts: Record<string, string> = {};
         
+        const reqPool = inferScopeFromVilla(req.villaName) === "amara" ? amaraMenuItems : menuItems;
         req.items.forEach((item: any) => {
-            const menuItem = menuItems.find(m => m.name.toLowerCase() === item.name.toLowerCase());
+            const menuItem =
+                reqPool.find(m => m.name.toLowerCase() === item.name.toLowerCase()) ||
+                menuItems.find(m => m.name.toLowerCase() === item.name.toLowerCase()) ||
+                amaraMenuItems.find(m => m.name.toLowerCase() === item.name.toLowerCase());
             if (menuItem) {
                 qtys[menuItem.id] = item.quantity;
                 if (item.comment) {
@@ -1752,7 +1750,14 @@ export default function ChefPortalPage() {
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">Villa / Screen Name</label>
                                 <select
                                     value={formVilla}
-                                    onChange={e => setFormVilla(e.target.value)}
+                                    onChange={e => {
+                                        const nextVilla = e.target.value;
+                                        if (modalMode === "create" && inferScopeFromVilla(nextVilla) !== activeChefModalScope) {
+                                            setFormQuantities({});
+                                            setFormComments({});
+                                        }
+                                        setFormVilla(nextVilla);
+                                    }}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:border-purple-600"
                                 >
                                     {VILLAS_LIST.map((villa) => (
@@ -1783,7 +1788,7 @@ export default function ChefPortalPage() {
                             <div className="space-y-2">
                                 <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">Select Items & Quantities</label>
                                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                                    {menuItems.filter(m => {
+                                    {activeChefModalMenuItems.filter(m => {
                                         if (formCategory === "Cold Beverages & Mocktails") {
                                             return m.category === "Cold Beverages & Mocktails" && isLimeItem(m);
                                         }

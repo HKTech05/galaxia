@@ -108,6 +108,7 @@ export default function EmployeesClient() {
         })();
     }, []);
 
+    const isRanjit = (currentUsername || "").trim().toLowerCase() === "ranjit";
     const isReadOnlyManager = ["ranjit", "devi", "devidas"].includes((currentUsername || "").toLowerCase());
     const canDelete = !isReadOnlyManager && ["owner", "developer"].includes((currentUserRole || "").toLowerCase());
 
@@ -150,14 +151,15 @@ export default function EmployeesClient() {
     // Filters
     const ALL_PROPERTIES = ["Digital Diaries", "Ambrose", "Amstel Nest", "Amara Farms", "La Paraiso", "Mount View", "Hill View", "Heavenly Villa"];
     const MANAGER_PROPERTIES = ["Ambrose", "Amstel Nest"];
+    const RANJIT_PROPERTIES = ["Ambrose", "Amstel Nest", "Amara Farms"];
     const [selectedProperties, setSelectedProperties] = useState<string[]>(ALL_PROPERTIES);
 
-    // Force Ambrose + Amstel Nest filter for read-only managers
+    // Force Ambrose + Amstel Nest (plus Amara Farms for Ranjit) filter for read-only managers
     useEffect(() => {
         if (isReadOnlyManager) {
-            setSelectedProperties(MANAGER_PROPERTIES);
+            setSelectedProperties(isRanjit ? RANJIT_PROPERTIES : MANAGER_PROPERTIES);
         }
-    }, [isReadOnlyManager]);
+    }, [isReadOnlyManager, isRanjit]);
 
     // UI State
     const [editingEmployee, setEditingEmployee] = useState<number | null>(null);
@@ -426,7 +428,7 @@ export default function EmployeesClient() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-800 tracking-tight">{isReadOnlyManager ? 'Cash Logs' : 'Cash Management'}</h1>
-                    <p className="text-sm font-medium text-slate-500 mt-1">{isReadOnlyManager ? 'View cash collection logs for Ambrose & Amstel Nest.' : 'Manage staff, track collections, and view detailed histories.'}</p>
+                    <p className="text-sm font-medium text-slate-500 mt-1">{isReadOnlyManager ? (isRanjit ? 'View cash collection logs for Ambrose, Amstel Nest & Amara Farms.' : 'View cash collection logs for Ambrose & Amstel Nest.') : 'Manage staff, track collections, and view detailed histories.'}</p>
                 </div>
                 <div className="bg-purple-50 text-purple-700 px-4 py-2 rounded-xl flex items-center gap-2 border border-purple-100">
                     <IndianRupee size={18} />

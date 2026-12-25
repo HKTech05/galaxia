@@ -188,6 +188,11 @@ router.delete("/:id", authMiddleware, async (req: AuthRequest, res) => {
         });
         if (!bill) return res.status(404).json({ error: "Food bill not found" });
 
+        const isRanjit = (req.admin?.username || "").trim().toLowerCase() === "ranjit";
+        if (isRanjit && bill.booking?.property?.slug === "amara-farms") {
+            return res.status(403).json({ error: "Ranjit profile is not permitted to delete Amara Farms food bills." });
+        }
+
         const employee = await prisma.employee.findFirst({
             where: { propertyId: bill.booking.propertyId, isActive: true },
         });

@@ -211,10 +211,22 @@ router.delete("/guest-id/:id", authMiddleware, async (req: AuthRequest, res) => 
     try {
         const guestId = await prisma.guestId.findUnique({
             where: { id: parseInt(req.params.id as string) },
+            include: {
+                stayBooking: {
+                    select: {
+                        property: { select: { slug: true } },
+                    },
+                },
+            },
         });
 
         if (!guestId) {
             return res.status(404).json({ error: "Guest ID not found" });
+        }
+
+        const isRanjit = (req.admin?.username || "").trim().toLowerCase() === "ranjit";
+        if (isRanjit && guestId.stayBooking?.property?.slug === "amara-farms") {
+            return res.status(403).json({ error: "Ranjit profile is not permitted to delete Amara Farms ID proofs." });
         }
 
         const realUrl = decrypt(guestId.fileUrl);

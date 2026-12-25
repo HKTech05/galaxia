@@ -201,6 +201,7 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
     const isTestViewer = adminRole === "test_viewer" || adminUsername === "test";
     const isCallManager = adminRole === "staycation_call_manager" || adminUsername === "stay123";
 
+    const normalizedAdminUsername = (adminUsername || "").trim().toLowerCase();
     // Full access = owner or developer ONLY (not sub-admins, test viewer, or call manager)
     const hasFullAccess = !isTestViewer && ((adminRole === "owner" || adminRole === "developer") || (!assignedProperties && !isCallManager && !["housekeeping", "chef", "accountant", "ddadmin", "srd", "M&L", "amara"].includes(adminUsername)));
 
@@ -209,7 +210,11 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
         ? admin3ReceptionistItems
         : admin3ReceptionistItems.filter(item =>
             assignedProperties
-                ? (item.slugs.some(s => assignedProperties.includes(s)) || (assignedProperties.includes("ambrose") && item.slugs.includes("amstel-nest")))
+                ? (
+                    item.slugs.some(s => assignedProperties.includes(s)) ||
+                    (assignedProperties.includes("ambrose") && item.slugs.includes("amstel-nest")) ||
+                    (normalizedAdminUsername === "ranjit" && item.slugs.includes("amara-farms"))
+                )
                 : true
         );
 
@@ -453,8 +458,8 @@ export default function AdminSidebar({ isAdmin3 = false }: { isAdmin3?: boolean 
                                             {visibleReceptionistItems.map(item => renderNavItem(item))}
                                             {!["ddadmin", "srd", "M&L", "amara"].includes(adminUsername) && renderNavItem({ name: "Housekeeping", href: "/admin3/housekeeping", icon: ClipboardList })}
                                             {!["ddadmin", "srd", "M&L", "amara"].includes(adminUsername) && renderNavItem({ name: "Food Bill History", href: "/admin3/food-bill-history", icon: UtensilsCrossed })}
-                                            {["ranjit", "devi"].includes(adminUsername) && renderNavItem({ name: "Inventory", href: "/admin3/read-only-inventory", icon: Package })}
-                                            {["ranjit", "devi"].includes(adminUsername) && renderNavItem({ name: "Cash Logs", href: "/admin3/employees", icon: ScrollText })}
+                                            {["ranjit", "devi"].includes(normalizedAdminUsername) && renderNavItem({ name: "Inventory", href: "/admin3/read-only-inventory", icon: Package })}
+                                            {["ranjit", "devi"].includes(normalizedAdminUsername) && renderNavItem({ name: "Cash Logs", href: "/admin3/employees", icon: ScrollText })}
                                             {/* Security hidden for ranjit for now */}
                                         </>
                                     )}

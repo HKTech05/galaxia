@@ -155,6 +155,9 @@ export default function StaycationPropertyPortal({
     }, []);
 
     const isTestViewer = userRole === "test_viewer" || username === "test";
+    const normalizedUsername = (username || "").trim().toLowerCase();
+    const isRanjit = normalizedUsername === "ranjit";
+    const isAmaraPortal = portalName.toLowerCase().includes("amara");
 
     // Date Range Filters
     const [startDate, setStartDate] = useState(new Date());
@@ -650,9 +653,9 @@ export default function StaycationPropertyPortal({
         }
 
         const isManagerRestricted = ["ranjit", "devi", "devidas"].includes((username || "").toLowerCase());
-        const isAmbroseOrAmstel = portalName.toLowerCase().includes("ambrose") || portalName.toLowerCase().includes("amstel");
+        const isAmbroseOrAmstelOrAmara = portalName.toLowerCase().includes("ambrose") || portalName.toLowerCase().includes("amstel") || portalName.toLowerCase().includes("amara");
 
-        if (!isManagerRestricted || !isAmbroseOrAmstel) {
+        if (!isManagerRestricted || !isAmbroseOrAmstelOrAmara) {
             // Owners/other roles or non-food bill portals: proceed directly
             setSelectedBooking(booking);
             setModalType('checkout');
@@ -1497,7 +1500,7 @@ export default function StaycationPropertyPortal({
                                         <MessageSquare size={14} className="text-slate-400" />
                                         Comments / Notes
                                     </h4>
-                                    {(["H&H", "devi", "ranjit", "M&L", "amara"].includes(username) || userRole === "receptionist") ? (
+                                    {(["h&h", "devi", "ranjit", "m&l", "amara"].includes(normalizedUsername) || userRole === "receptionist") ? (
                                         booking.comments ? (
                                             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm font-bold text-red-700 leading-relaxed whitespace-pre-wrap">
                                                 {booking.comments}
@@ -1629,6 +1632,7 @@ export default function StaycationPropertyPortal({
                                                 className={`w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 border border-slate-200 ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}>
                                                 <Users size={18} className="text-purple-600" /> Add Extra Guest / Kid / Pet
                                             </button>
+                                            {!(isRanjit && (isAmaraPortal || isAmaraBooking(booking))) && (
                                             <button
                                                 onClick={isTestViewer ? undefined : () => setCancelModalBooking(booking)}
                                                 disabled={isTestViewer}
@@ -1636,6 +1640,7 @@ export default function StaycationPropertyPortal({
                                                 className={`w-full bg-white hover:bg-red-50 text-red-600 font-bold py-3 rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 border border-red-200 ${isTestViewer ? "opacity-50 cursor-not-allowed" : ""}`}>
                                                 <Ban size={18} /> Cancel Booking
                                             </button>
+                                            )}
                                             {(portalName.includes('Ambrose') || portalName.includes('Amstel') || portalName.includes('Amara')) && (
                                             <button
                                                 onClick={isTestViewer ? undefined : () => { setFoodBillBooking(booking); setFoodBillForm({ description: '', amount: '', paymentMethod: 'cash' }); setFoodBillUpiProof(null); setIsFoodBillModalOpen(true); }}
@@ -2225,7 +2230,7 @@ export default function StaycationPropertyPortal({
             )}
 
             {/* Custom UI Warning Cancel Modal */}
-            {cancelModalBooking && (
+            {cancelModalBooking && !(isRanjit && (isAmaraPortal || isAmaraBooking(cancelModalBooking))) && (
                 <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm px-4">
                     <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                         <div className="p-6 text-center">
@@ -2450,7 +2455,7 @@ export default function StaycationPropertyPortal({
                 <IdProofModal
                     guestId={previewGuestId}
                     onClose={() => setPreviewGuestId(null)}
-                    onDelete={async (id) => {
+                    onDelete={isRanjit && isAmaraPortal ? undefined : async (id) => {
                         const token = localStorage.getItem("galaxia_admin_token") || localStorage.getItem("galaxia_token") || "";
                         const res = await fetch(`/api/uploads/guest-id/${id}`, {
                             method: "DELETE",
@@ -2554,7 +2559,7 @@ export default function StaycationPropertyPortal({
                                                  updated[index].amount = parseInt(e.target.value) || 0;
                                                  setFoodBillItems(updated);
                                              }}
-                                             disabled={["ranjit", "devi", "devidas"].includes(username)}
+                                             disabled={["ranjit", "devi", "devidas"].includes(normalizedUsername)}
                                              placeholder="Price"
                                              className="w-20 bg-white border border-slate-200 text-slate-800 rounded px-2 py-1 text-xs font-bold focus:outline-none focus:border-amber-500 disabled:opacity-75 disabled:cursor-not-allowed"
                                         />
@@ -2618,7 +2623,7 @@ export default function StaycationPropertyPortal({
                             <div>
                                 <div className="flex justify-between items-center mb-1">
                                     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Final Amount (₹) *</label>
-                                    {!["ranjit", "devi", "devidas"].includes(username) && customTotalAmount !== null && (
+                                    {!["ranjit", "devi", "devidas"].includes(normalizedUsername) && customTotalAmount !== null && (
                                         <button
                                             type="button"
                                             onClick={() => setCustomTotalAmount(null)}
@@ -2632,7 +2637,7 @@ export default function StaycationPropertyPortal({
                                     type="number"
                                     value={customTotalAmount !== null ? customTotalAmount : foodBillItems.reduce((sum, item) => sum + (parseInt(item.amount as any) || 0), 0)}
                                     onChange={(e) => setCustomTotalAmount(parseInt(e.target.value) || 0)}
-                                    disabled={["ranjit", "devi", "devidas"].includes(username)}
+                                    disabled={["ranjit", "devi", "devidas"].includes(normalizedUsername)}
                                     placeholder="Final total amount"
                                     className="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm font-bold text-slate-800 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-75 disabled:cursor-not-allowed"
                                 />
