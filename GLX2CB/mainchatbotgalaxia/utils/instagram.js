@@ -1,5 +1,36 @@
 const axios = require("axios");
 
+const IG_BOT_CONFIG = {
+  ambrose_ig: { pageIdEnv: "IG_ACCOUNT_ID_AMBROSE", tokenEnv: "IG_TOKEN_AMBROSE", phoneNumberId: "ig_ambrose" },
+  amstelnest_ig: { pageIdEnv: "IG_ACCOUNT_ID_AMSTELNEST", tokenEnv: "IG_TOKEN_AMSTELNEST", phoneNumberId: "ig_amstelnest" },
+  laparaiso_ig: { pageIdEnv: "IG_ACCOUNT_ID_LAPARAISO", tokenEnv: "IG_TOKEN_LAPARAISO", phoneNumberId: "ig_laparaiso" },
+  mountview_ig: { pageIdEnv: "IG_ACCOUNT_ID_MOUNTVIEW", tokenEnv: "IG_TOKEN_MOUNTVIEW", phoneNumberId: "ig_mountview" },
+  heavenlyvilla_ig: { pageIdEnv: "IG_ACCOUNT_ID_HEAVENLYVILLA", tokenEnv: "IG_TOKEN_HEAVENLYVILLA", phoneNumberId: "ig_heavenlyvilla" },
+  hillview_ig: { pageIdEnv: "IG_ACCOUNT_ID_HILLVIEW", tokenEnv: "IG_TOKEN_HILLVIEW", phoneNumberId: "ig_hillview" },
+};
+
+function getBotTypeForPage(recipientPageId) {
+  const pageId = recipientPageId?.toString();
+  if (pageId) {
+    for (const [botType, cfg] of Object.entries(IG_BOT_CONFIG)) {
+      const configuredId = process.env[cfg.pageIdEnv];
+      if (configuredId && configuredId === pageId) {
+        return botType;
+      }
+    }
+  }
+  return "celebration";
+}
+
+function getPhoneNumberIdForBot(botType) {
+  return IG_BOT_CONFIG[botType]?.phoneNumberId || "instagram";
+}
+
+function getTokenForBot(botType) {
+  const tokenEnv = IG_BOT_CONFIG[botType]?.tokenEnv;
+  return (tokenEnv && process.env[tokenEnv]) || process.env.INSTAGRAM_TOKEN;
+}
+
 // Instagram Graph API enforces a 1,000-byte/char limit on message.text.
 // 900 leaves safe headroom for multi-byte UTF-8 characters (₹, emojis, Hindi).
 const MAX_IG_BYTES = 900;
@@ -181,4 +212,11 @@ async function sendInstagramText(recipientId, text, accessToken) {
   return sendInstagramReply(recipientId, { message: text, options: [] }, "custom", accessToken);
 }
 
-module.exports = { sendInstagramReply, sendInstagramText, splitInstagramMessage };
+module.exports = {
+  sendInstagramReply,
+  sendInstagramText,
+  splitInstagramMessage,
+  getBotTypeForPage,
+  getPhoneNumberIdForBot,
+  getTokenForBot,
+};

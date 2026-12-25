@@ -11,10 +11,16 @@
 const express = require("express");
 const router = express.Router();
 const { getResponse, getMainMenu, IG_BOT_TYPES } = require("../services/menuEngine");
-const { sendInstagramReply } = require("../utils/instagram");
+const {
+  sendInstagramReply,
+  getBotTypeForPage,
+  getPhoneNumberIdForBot,
+  getTokenForBot,
+} = require("../utils/instagram");
 const { createMessageDeduplicator } = require("../utils/messageDedup");
 const db = require("../services/db");
 const chatbotService = require("../services/ai/ChatbotService");
+const followUpService = require("../services/followUpService");
 
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const axios = require("axios");
@@ -51,59 +57,7 @@ function isRateLimited(sessionId) {
   return timestamps.length > MAX_MSG_IN_WINDOW;
 }
 
-/* ── IG Page → Bot Type Mapping ──────────────────────────
-   Each Instagram page has a unique Page ID. The webhook payload
-   contains the recipient page ID so we can route to the right bot.
-   
-   Env vars: IG_ACCOUNT_ID_AMBROSE, IG_ACCOUNT_ID_AMSTELNEST, etc.
-   Until these are configured, we fall back to "celebration" (DD).
-   ────────────────────────────────────────────────────────── */
-function getBotTypeForPage(recipientPageId) {
-  const mapping = {
-    [process.env.IG_ACCOUNT_ID_AMBROSE]: "ambrose_ig",
-    [process.env.IG_ACCOUNT_ID_AMSTELNEST]: "amstelnest_ig",
-    [process.env.IG_ACCOUNT_ID_LAPARAISO]: "laparaiso_ig",
-    [process.env.IG_ACCOUNT_ID_MOUNTVIEW]: "mountview_ig",
-    [process.env.IG_ACCOUNT_ID_HEAVENLYVILLA]: "heavenlyvilla_ig",
-    [process.env.IG_ACCOUNT_ID_HILLVIEW]: "hillview_ig",
-  };
-
-  // Remove undefined keys
-  const pageId = recipientPageId?.toString();
-  if (pageId && mapping[pageId]) {
-    return mapping[pageId];
-  }
-
-  // Default: Digital Diaries
-  return "celebration";
-}
-
-/* ── IG Page → phone_number_id for dashboard routing ───── */
-function getPhoneNumberIdForBot(botType) {
-  const map = {
-    ambrose_ig: "ig_ambrose",
-    amstelnest_ig: "ig_amstelnest",
-    laparaiso_ig: "ig_laparaiso",
-    mountview_ig: "ig_mountview",
-    heavenlyvilla_ig: "ig_heavenlyvilla",
-    hillview_ig: "ig_hillview",
-    celebration: "instagram",
-  };
-  return map[botType] || "instagram";
-}
-
-/* ── Get the correct Instagram token for each bot ──────── */
-function getTokenForBot(botType) {
-  const tokenMap = {
-    ambrose_ig: process.env.IG_TOKEN_AMBROSE,
-    amstelnest_ig: process.env.IG_TOKEN_AMSTELNEST,
-    laparaiso_ig: process.env.IG_TOKEN_LAPARAISO,
-    mountview_ig: process.env.IG_TOKEN_MOUNTVIEW,
-    heavenlyvilla_ig: process.env.IG_TOKEN_HEAVENLYVILLA,
-    hillview_ig: process.env.IG_TOKEN_HILLVIEW,
-  };
-  return tokenMap[botType] || process.env.INSTAGRAM_TOKEN;
-}
+/* ── IG Page/Bot routing helpers imported from ../utils/instagram ── */
 
 /**
  * Fetch Instagram username for an IGSID.
@@ -268,6 +222,7 @@ async function processInstagramMessagingEvent(messaging, userText, senderId, rec
     console.log(`[Instagram] Human mode active for ${sessionId} — skipping bot reply.`);
     // Save user message so admin sees it on dashboard (ChatbotService won't run)
     await db.saveMessage(sessionId, "user", userText, false);
+    await followUpService.onUserMessage(sessionId, userText);
     return;
   }
 
@@ -301,6 +256,7 @@ async function processInstagramMessagingEvent(messaging, userText, senderId, rec
     // If human mode was caught inside ChatbotService, don't send a reply
     if (aiResult.humanModeSkipped) {
       console.log(`[Instagram] Human mode caught by ChatbotService for ${sessionId} — no reply sent.`);
+      await followUpService.onUserMessage(sessionId, userText);
       if (io) io.emit("session_updated", await db.getSession(sessionId));
       return;
     }
@@ -356,6 +312,9 @@ async function processInstagramMessagingEvent(messaging, userText, senderId, rec
       io.emit("session_updated", updatedSession);
     }
   }
+
+  // Schedule 4-hour single follow-up (after collab tag check so collab chats are skipped)
+  await followUpService.onUserMessage(sessionId, userText);
 
   // 6. Save bot reply to DB (only for non-AI menu bots)
   if (!isAiBot) {

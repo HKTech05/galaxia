@@ -81,6 +81,21 @@ If a customer says any of the following **WITHOUT using explicit family/child wo
   - NEVER refer to Love Nest as "Baywatch" (customer-facing name is strictly *Love Nest*).
   - NEVER guess or fabricate details about recording retention, monitoring, or camera angles not stated above; if asked for extra operational details, direct them to call **+91 98922 94042** during office hours (10 AM to 12 AM midnight).
 
+## 9. Automated 4-Hour Single Follow-Up Templates (Digital Diaries WA & IG Bots)
+- **Rule**: Sent **once** exactly **4 hours after the customer's last message** across both Bot-mode and Human-mode chats (excluding `collab` sessions). Never resent in the same conversation; a fresh conversation returning after `>= 24 hours` receives 1 follow-up after 4 hours.
+- **Digital Diaries WhatsApp (`wa_dd`)**:
+  > Hi! Still planning your private screening at *Digital Diaries (Wadala)*? Complete your booking here: https://www.galaxiaresorts.com/celebration
+  >
+  > Stuck on something or need help choosing a screen or slot? Call us on *+91 98922 94042* (10 AM - 12 AM).
+  >
+  > _If you have already booked, please ignore this message as it is system generated._
+- **Digital Diaries Instagram (`ig_dd`)**:
+  > Hi! Planning your celebration or movie date at Digital Diaries, Wadala? Complete your booking anytime here: https://www.galaxiaresorts.com/celebration
+  >
+  > Stuck on something or have a question about packages or timings? Call us at +91 98922 94042 (10 AM - 12 AM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+
 ---
 ## Related Notes & Navigation
 - [[Pricing|Screening Packages & Rates]]

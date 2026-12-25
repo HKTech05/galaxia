@@ -1,5 +1,93 @@
 const configManager = require("./ConfigManager");
 
+const EXCLUDED_PHONE_IDS = new Set([
+  "1015208551685641",
+  "widget_id",
+  "test_phone_id",
+  "1012378455295754",
+]);
+
+// Canonical 4-hour single follow-up templates — unique per WhatsApp & Instagram chatbot.
+const FOLLOW_UP_TEMPLATES = {
+  wa_dd:
+    "Hi! Still planning your private screening at *Digital Diaries (Wadala)*? Complete your booking here: https://www.galaxiaresorts.com/celebration\n\nStuck on something or need help choosing a screen or slot? Call us on *+91 98922 94042* (10 AM - 12 AM).\n\n_If you have already booked, please ignore this message as it is system generated._",
+  wa_amstel_nest:
+    "Hi! Looking to lock in your *Amstel Nest (Karjat)* private pool cottage getaway? Complete your booking online here: https://www.galaxiaresorts.com/staycation/amstel-nest\n\nStuck on something or need quick help with dates or cottages? Call our team on *+91 99877 34458* (10 AM - 8 PM).\n\n_If you have already booked, please ignore this message as it is system generated._",
+  wa_staycation:
+    "Hi! Ready to finalize your *Galaxia Staycation (Karjat)* villa or farmhouse stay? Complete your booking here: https://www.galaxiaresorts.com/staycation\n\nStuck on something or need help picking a property or dates? Call us on *+91 81695 19564* (10 AM - 8 PM).\n\n_If you have already booked, please ignore this message as it is system generated._",
+  ig_dd:
+    "Hi! Planning your celebration or movie date at Digital Diaries, Wadala? Complete your booking anytime here: https://www.galaxiaresorts.com/celebration\n\nStuck on something or have a question about packages or timings? Call us at +91 98922 94042 (10 AM - 12 AM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_amstel_nest:
+    "Hi! Still deciding on your Amstel Nest Karjat cottage stay? You can check live availability and complete your booking here: https://www.galaxiaresorts.com/staycation/amstel-nest\n\nStuck on something or want help with cottage options? Call us at +91 99877 34458 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_ambrose:
+    "Hi! Ready to reserve your private pool theme villa at Ambrose Villas, Karjat? Complete your booking directly here: https://www.galaxiaresorts.com/staycation/ambrose\n\nStuck on something or need help choosing between Take-1, Alta, Santorini, Cypress, or Bamboosa? Call us at +91 81695 19564 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_la_paraiso:
+    "Hi! Thinking about booking your private pool villa getaway at La Paraiso, Karjat? Complete your booking here: https://www.galaxiaresorts.com/staycation/la-paraiso\n\nStuck on something or need help with dates or stay options? Call us at +91 81695 19564 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_mount_view:
+    "Hi! Still planning your stay at Mount View, Karjat (private balcony bathtub and mountain views)? Complete your booking here: https://www.galaxiaresorts.com/staycation/mount-view\n\nStuck on something or want quick assistance? Call us at +91 81695 19564 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_heavenly_villa:
+    "Hi! Looking to book your romantic private indoor pool escape at Heavenly Villa, Karjat? Complete your booking here: https://www.galaxiaresorts.com/staycation/heavenly-villa\n\nStuck on something or need help finalizing your dates? Call us at +91 81695 19564 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+  ig_hill_view:
+    "Hi! Planning your budget mountain-view getaway at Hill View, Karjat? Complete your booking directly here: https://www.galaxiaresorts.com/staycation/hill-view\n\nStuck on something or have a quick question? Call us at +91 81695 19564 (10 AM - 8 PM).\n\n(If you have already booked, please ignore this message as it is system generated.)",
+};
+
+const IG_FOLLOW_UP_BY_PHONE_ID = {
+  instagram: "ig_dd",
+  ig_amstelnest: "ig_amstel_nest",
+  ig_ambrose: "ig_ambrose",
+  ig_laparaiso: "ig_la_paraiso",
+  ig_mountview: "ig_mount_view",
+  ig_heavenlyvilla: "ig_heavenly_villa",
+  ig_hillview: "ig_hill_view",
+};
+
+const IG_FOLLOW_UP_BY_BOT_TYPE = {
+  celebration: "ig_dd",
+  digital_diaries: "ig_dd",
+  diaries: "ig_dd",
+  amstelnest_ig: "ig_amstel_nest",
+  amstel_nest: "ig_amstel_nest",
+  ambrose_ig: "ig_ambrose",
+  ambrose: "ig_ambrose",
+  laparaiso_ig: "ig_la_paraiso",
+  la_paraiso: "ig_la_paraiso",
+  mountview_ig: "ig_mount_view",
+  mount_view: "ig_mount_view",
+  heavenlyvilla_ig: "ig_heavenly_villa",
+  heavenly_villa: "ig_heavenly_villa",
+  hillview_ig: "ig_hill_view",
+  hill_view: "ig_hill_view",
+};
+
+/**
+ * Resolve which unique follow-up template key owns a chat session, or null if excluded.
+ */
+function resolveFollowUpBotKey(session = {}) {
+  const cleanPlatform = String(session.platform || "").toLowerCase().trim();
+  const cleanBotType = String(session.botType || session.bot_type || "").toLowerCase().trim();
+  const cleanPhoneId = String(session.phoneNumberId || session.phone_number_id || "").trim();
+
+  if (EXCLUDED_PHONE_IDS.has(cleanPhoneId)) return null;
+  if (cleanPlatform !== "whatsapp" && cleanPlatform !== "instagram") return null;
+
+  if (cleanPlatform === "whatsapp") {
+    const amstelPhoneId = process.env.WHATSAPP_AMSTELNEST_PHONE_ID || "1265812873275552";
+    const staycationPhoneId = process.env.WHATSAPP_AMBROSE_PHONE_ID || "1413924248459417";
+    const ddPhoneId = process.env.WHATSAPP_CELEBRATION_PHONE_ID || process.env.WHATSAPP_PHONE_ID || "1117204771469353";
+
+    if (cleanPhoneId === amstelPhoneId) return "wa_amstel_nest";
+    if (cleanPhoneId === staycationPhoneId) return "wa_staycation";
+    if (cleanPhoneId === ddPhoneId) return "wa_dd";
+
+    if (cleanBotType === "amstel_nest" || cleanBotType === "amstel" || cleanBotType === "bot2") return "wa_amstel_nest";
+    if (cleanBotType === "staycation" || cleanBotType === "bot3" || cleanBotType === "ambrose") return "wa_staycation";
+    if (cleanBotType === "celebration" || cleanBotType === "digital_diaries" || cleanBotType === "bot1") return "wa_dd";
+    return null;
+  }
+
+  return IG_FOLLOW_UP_BY_PHONE_ID[cleanPhoneId] || IG_FOLLOW_UP_BY_BOT_TYPE[cleanBotType] || null;
+}
+
 class PromptBuilder {
   /**
    * Constructs the complete message array for the LLM call.
@@ -530,7 +618,7 @@ ${isStaycation ? `   - **NEVER invent, fabricate, or hallucinate any discount co
 
 ${botRestrictions}
 
-${customPromptAddition ? `## ADDITIONAL INSTRUCTIONS:\n${customPromptAddition}\n` : ""}
+${this.getFollowUpRuleForPrompt(botType)}${customPromptAddition ? `## ADDITIONAL INSTRUCTIONS:\n${customPromptAddition}\n` : ""}
 
 ${entityStateBlock}## LIVE DATABASE CONTEXT (Real-Time Booking & Business Info):
 ${dynamicContext || "No dynamic real-time data retrieved for this query."}
@@ -711,6 +799,46 @@ Current Time (India): ${currentTime}
 * **Forbidden Digital Diaries**: You are strictly FORBIDDEN from answering questions about Digital Diaries Wadala.
 * **Refusal Rule**: If asked about Digital Diaries, Wadala private screenings, or movie bookings, answer: "I am the Staycation Assistant and only handle Karjat staycation villa bookings. For Wadala movie screening bookings, please contact our Digital Diaries department."`;
   }
+
+  resolveFollowUpBotKey(session) {
+    return resolveFollowUpBotKey(session);
+  }
+
+  getFollowUpTemplate(sessionOrKey) {
+    if (typeof sessionOrKey === "string" && FOLLOW_UP_TEMPLATES[sessionOrKey]) {
+      return FOLLOW_UP_TEMPLATES[sessionOrKey];
+    }
+    const key = resolveFollowUpBotKey(sessionOrKey);
+    return key ? FOLLOW_UP_TEMPLATES[key] : null;
+  }
+
+  getFollowUpRuleForPrompt(botType) {
+    const cleanType = String(botType || "").toLowerCase();
+    if (cleanType === "digital_diaries" || cleanType === "diaries" || cleanType === "bot1" || cleanType === "celebration") {
+      return `## AUTOMATED 4-HOUR FOLLOW-UP REMINDER POLICY:
+- System sends 1 automated follow-up reminder 4 hours after the customer's last message (excluded on collab chats).
+- If a customer says they already booked after receiving it, confirm politely it was an automated check-in reminder and assist if needed.
+- Digital Diaries WA Template: ${FOLLOW_UP_TEMPLATES.wa_dd}
+- Digital Diaries IG Template: ${FOLLOW_UP_TEMPLATES.ig_dd}\n\n`;
+    }
+    if (cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
+      return `## AUTOMATED 4-HOUR FOLLOW-UP REMINDER POLICY:
+- System sends 1 automated follow-up reminder 4 hours after the customer's last message (excluded on collab chats).
+- If a customer says they already booked after receiving it, confirm politely it was an automated check-in reminder and assist if needed.
+- Amstel Nest WA Template: ${FOLLOW_UP_TEMPLATES.wa_amstel_nest}
+- Amstel Nest IG Template: ${FOLLOW_UP_TEMPLATES.ig_amstel_nest}\n\n`;
+    }
+    const igTemplate = this.getFollowUpTemplate({ platform: "instagram", botType: cleanType });
+    const activeLines = igTemplate
+      ? `- Instagram Bot Template: ${igTemplate}`
+      : `- Staycation WA Template: ${FOLLOW_UP_TEMPLATES.wa_staycation}`;
+    return `## AUTOMATED 4-HOUR FOLLOW-UP REMINDER POLICY:
+- System sends 1 automated follow-up reminder 4 hours after the customer's last message (excluded on collab chats).
+- If a customer says they already booked after receiving it, confirm politely it was an automated check-in reminder and assist if needed.
+${activeLines}\n\n`;
+  }
 }
 
 module.exports = new PromptBuilder();
+module.exports.FOLLOW_UP_TEMPLATES = FOLLOW_UP_TEMPLATES;
+module.exports.resolveFollowUpBotKey = resolveFollowUpBotKey;

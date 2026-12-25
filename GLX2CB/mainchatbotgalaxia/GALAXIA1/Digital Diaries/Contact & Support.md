@@ -21,6 +21,21 @@
 - **Template Message**:
   > *"This conversation has now been shifted to Human mode. A support staff will contact you via message or call as soon as they are available."*
 
+## Automated 4-Hour Single Follow-Up Templates (Digital Diaries WA & IG)
+- **Trigger**: System sends **1 automated reminder** **4 hours** after the customer's last message (including Human-mode chats, excluding `collab` chats). Never resent unless customer returns after `>= 24 hours`.
+- **Digital Diaries WhatsApp (`wa_dd`)**:
+  > Hi! Still planning your private screening at *Digital Diaries (Wadala)*? Complete your booking here: https://www.galaxiaresorts.com/celebration
+  >
+  > Stuck on something or need help choosing a screen or slot? Call us on *+91 98922 94042* (10 AM - 12 AM).
+  >
+  > _If you have already booked, please ignore this message as it is system generated._
+- **Digital Diaries Instagram (`ig_dd`)**:
+  > Hi! Planning your celebration or movie date at Digital Diaries, Wadala? Complete your booking anytime here: https://www.galaxiaresorts.com/celebration
+  >
+  > Stuck on something or have a question about packages or timings? Call us at +91 98922 94042 (10 AM - 12 AM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+
 ---
 ## Related Notes & Navigation
 - [[Bot Operational Rules|Bot Operational Rules & Strict Directives]]

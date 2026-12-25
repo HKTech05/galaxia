@@ -6,6 +6,7 @@ const conversationService = require("./ConversationService");
 const knowledgeService = require("./KnowledgeService");
 const dynamicDataService = require("./DynamicDataService");
 const promptBuilder = require("./PromptBuilder");
+const { COLLAB_REGEX } = require("../../utils/helpers");
 
 // Property-specific Instagram bot configuration
 const PROPERTY_BOT_CONFIG = {
@@ -382,8 +383,7 @@ Output ONLY a raw valid JSON object (no markdown, no backticks, no other text) w
     }
 
     // Check Collaboration / Partnership / Promotion Intent (Across All Bots)
-    const collabRegex = /\b(collab|collaborate|collaboration|promotions?|advertising|advertisement|ads?|partnership|sponsor|sponsorship|influencer|tie\s*up|brand\s*collab|pr\s*package)\b/i;
-    if (collabRegex.test(textTrimmed)) {
+    if (COLLAB_REGEX.test(textTrimmed)) {
       const collabMsg = "Thank you for your interest in collaborating with us! For further discussions, please contact us at 9821884042.";
       await conversationService.saveUserMessage(sessionId, textTrimmed, customerPhone, phoneNumberId, botType, platform);
       const savedMsg = await conversationService.saveAssistantMessage(cleanSessionId, collabMsg);

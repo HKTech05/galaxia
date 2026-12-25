@@ -13,6 +13,7 @@ const { sendChatResponse } = require("./utils/whatsapp");
 const { createMessageDeduplicator } = require("./utils/messageDedup");
 const db = require("./services/db");
 const chatbotService = require("./services/ai/ChatbotService");
+const followUpService = require("./services/followUpService");
 const axios = require("axios");
 const fs = require("fs");
 const admin = require("firebase-admin");
@@ -385,6 +386,7 @@ async function processWhatsAppMessage(message, phoneId, userText) {
     if (isAiBot) {
       savedUserMsg = await db.saveMessage(sessionId, "user", userText, false);
     }
+    await followUpService.onUserMessage(sessionId, userText);
     return;
   }
 
@@ -414,6 +416,7 @@ async function processWhatsAppMessage(message, phoneId, userText) {
     // If human mode was caught inside ChatbotService, don't send a reply
     if (aiResult.humanModeSkipped) {
       console.log(`[WhatsApp] Human mode caught by ChatbotService for ${sessionId} — no reply sent.`);
+      await followUpService.onUserMessage(sessionId, userText);
       io.emit("session_updated", await db.getSession(sessionId));
       return;
     }
@@ -461,6 +464,9 @@ async function processWhatsAppMessage(message, phoneId, userText) {
     const updatedSession = await db.getSession(sessionId);
     io.emit("session_updated", updatedSession);
   }
+
+  // Schedule 4-hour single follow-up (after collab tag check so collab chats are skipped)
+  await followUpService.onUserMessage(sessionId, userText);
 
   // 6. Save bot reply to DB (only for non-AI menu bots)
   if (!isAiBot) {
@@ -636,17 +642,8 @@ app.post("/api/chats/:sessionId/send", async (req, res) => {
     // Send via the appropriate platform API
     if (session.platform === "instagram") {
       // Instagram session — send via Instagram Graph API
-      const { sendInstagramText } = require("./utils/instagram");
-      // Determine the correct token for this bot type
-      const igTokenMap = {
-        ambrose_ig: process.env.IG_TOKEN_AMBROSE,
-        amstelnest_ig: process.env.IG_TOKEN_AMSTELNEST,
-        laparaiso_ig: process.env.IG_TOKEN_LAPARAISO,
-        mountview_ig: process.env.IG_TOKEN_MOUNTVIEW,
-        heavenlyvilla_ig: process.env.IG_TOKEN_HEAVENLYVILLA,
-        hillview_ig: process.env.IG_TOKEN_HILLVIEW,
-      };
-      const igToken = igTokenMap[session.bot_type] || process.env.INSTAGRAM_TOKEN;
+      const { sendInstagramText, getTokenForBot } = require("./utils/instagram");
+      const igToken = getTokenForBot(session.bot_type);
       console.log(`[Admin Send] Sending to Instagram user ${session.customer_phone} (bot: ${session.bot_type})`);
       await sendInstagramText(session.customer_phone, message.trim(), igToken);
     } else if (session.platform === "widget" || session.platform === "website" || session.phone_number_id === "widget_id") {
@@ -753,4 +750,5 @@ server.listen(PORT, () => {
   console.log(`Dashboard APIs: http://localhost:${PORT}/api/chats`);
   console.log(`WhatsApp Live: ${WHATSAPP_LIVE}`);
   console.log(`Test widget: http://localhost:${PORT}/widget/index.html`);
+  followUpService.startScheduler({ io, isWhatsappLive: WHATSAPP_LIVE });
 });

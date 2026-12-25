@@ -45,11 +45,17 @@ class ConversationService {
   async updateSessionState(sessionId, updates) {
     const currentState = await this.getSessionState(sessionId);
     const cleanUpdates = {};
-    for (const key of Object.keys(updates)) {
+    for (const key of Object.keys(updates || {})) {
+      if (key === "followUp") continue; // Managed atomically via jsonb_set in followUpService
       if (updates[key] !== null && updates[key] !== undefined) {
         cleanUpdates[key] = updates[key];
       }
     }
+
+    if (Object.keys(cleanUpdates).length === 0) {
+      return currentState;
+    }
+
     const newState = {
       ...currentState,
       ...cleanUpdates
@@ -57,15 +63,34 @@ class ConversationService {
     this.sessionStates[sessionId] = newState;
 
     try {
-      await db.pool.query(
-        `UPDATE chat_sessions SET state = $2::jsonb, updated_at = NOW() WHERE session_id = $1`,
-        [sessionId, JSON.stringify(newState)]
+      const res = await db.pool.query(
+        `UPDATE chat_sessions
+         SET state = COALESCE(state, '{}'::jsonb) || $2::jsonb,
+             updated_at = NOW()
+         WHERE session_id = $1
+         RETURNING state`,
+        [sessionId, JSON.stringify(cleanUpdates)]
       );
+      if (res.rows[0]?.state) {
+        this.sessionStates[sessionId] = {
+          ...newState,
+          ...res.rows[0].state
+        };
+      }
     } catch (dbErr) {
       // Silent catch for offline database
     }
 
-    return newState;
+    return this.sessionStates[sessionId];
+  }
+
+  syncFollowUpCache(sessionId, followUp) {
+    if (this.sessionStates[sessionId]) {
+      this.sessionStates[sessionId] = {
+        ...this.sessionStates[sessionId],
+        followUp
+      };
+    }
   }
 
   loadSummaries() {

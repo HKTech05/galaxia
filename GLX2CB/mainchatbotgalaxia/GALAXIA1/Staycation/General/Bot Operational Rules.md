@@ -359,3 +359,56 @@ See [[../1-Day Stay/Overview & Eligibility|Overview & Eligibility]], [[../1-Day 
 ## 7. Phone Numbers Reference (CRITICAL)
 - **Amstel Nest (Bot 2)**: `tel:+919987734458` (`+91 99877 34458`)
 - **All Other Properties (Bot 3 & Staycation)**: `tel:+918169519564` (`+91 81695 19564`)
+
+---
+
+## 8. Automated 4-Hour Single Follow-Up Templates (All Staycation WA & IG Bots)
+- **Rule**: Sent **once** exactly **4 hours after the customer's last message** across both Bot-mode and Human-mode chats (excluding `collab` sessions). Never resent in the same conversation; a fresh conversation returning after `>= 24 hours` receives 1 follow-up after 4 hours.
+- **Amstel Nest WhatsApp (`amstel_nest`)**:
+  > Hi! Looking to lock in your *Amstel Nest (Karjat)* private pool cottage getaway? Complete your booking online here: https://www.galaxiaresorts.com/staycation/amstel-nest
+  >
+  > Stuck on something or need quick help with dates or cottages? Call our team on *+91 99877 34458* (10 AM - 8 PM).
+  >
+  > _If you have already booked, please ignore this message as it is system generated._
+- **Galaxia Staycation / Ambrose WhatsApp (`staycation`)**:
+  > Hi! Ready to finalize your *Galaxia Staycation (Karjat)* villa or farmhouse stay? Complete your booking here: https://www.galaxiaresorts.com/staycation
+  >
+  > Stuck on something or need help picking a property or dates? Call us on *+91 81695 19564* (10 AM - 8 PM).
+  >
+  > _If you have already booked, please ignore this message as it is system generated._
+- **Amstel Nest Instagram (`amstelnest_ig`)**:
+  > Hi! Still deciding on your Amstel Nest Karjat cottage stay? You can check live availability and complete your booking here: https://www.galaxiaresorts.com/staycation/amstel-nest
+  >
+  > Stuck on something or want help with cottage options? Call us at +91 99877 34458 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+- **Ambrose Villas Instagram (`ambrose_ig`)**:
+  > Hi! Ready to reserve your private pool theme villa at Ambrose Villas, Karjat? Complete your booking directly here: https://www.galaxiaresorts.com/staycation/ambrose
+  >
+  > Stuck on something or need help choosing between Take-1, Alta, Santorini, Cypress, or Bamboosa? Call us at +91 81695 19564 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+- **La Paraiso Instagram (`laparaiso_ig`)**:
+  > Hi! Thinking about booking your private pool villa getaway at La Paraiso, Karjat? Complete your booking here: https://www.galaxiaresorts.com/staycation/la-paraiso
+  >
+  > Stuck on something or need help with dates or stay options? Call us at +91 81695 19564 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+- **Mount View Instagram (`mountview_ig`)**:
+  > Hi! Still planning your stay at Mount View, Karjat (private balcony bathtub and mountain views)? Complete your booking here: https://www.galaxiaresorts.com/staycation/mount-view
+  >
+  > Stuck on something or want quick assistance? Call us at +91 81695 19564 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+- **Heavenly Villa Instagram (`heavenlyvilla_ig`)**:
+  > Hi! Looking to book your romantic private indoor pool escape at Heavenly Villa, Karjat? Complete your booking here: https://www.galaxiaresorts.com/staycation/heavenly-villa
+  >
+  > Stuck on something or need help finalizing your dates? Call us at +91 81695 19564 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)
+- **Hill View Instagram (`hillview_ig`)**:
+  > Hi! Planning your budget mountain-view getaway at Hill View, Karjat? Complete your booking directly here: https://www.galaxiaresorts.com/staycation/hill-view
+  >
+  > Stuck on something or have a quick question? Call us at +91 81695 19564 (10 AM - 8 PM).
+  >
+  > (If you have already booked, please ignore this message as it is system generated.)

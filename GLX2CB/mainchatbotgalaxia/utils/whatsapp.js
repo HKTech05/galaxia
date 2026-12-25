@@ -5,25 +5,51 @@
 
 const axios = require("axios");
 
-function getCreds(botType, fallbackPhoneId) {
-  let phoneId = fallbackPhoneId;
-  let token = process.env.WHATSAPP_TOKEN;
+const OTP_PHONE_ID = "1015208551685641";
 
-  if (botType === "celebration" || botType === "digital_diaries") {
-    phoneId = phoneId || process.env.WHATSAPP_CELEBRATION_PHONE_ID;
-    token = process.env.WHATSAPP_CELEBRATION_TOKEN || token;
-  } else if (botType === "amstel_nest") {
-    phoneId = phoneId || process.env.WHATSAPP_AMSTELNEST_PHONE_ID;
+function getCreds(botType, fallbackPhoneId) {
+  const amstelPhoneId = process.env.WHATSAPP_AMSTELNEST_PHONE_ID || "1265812873275552";
+  const ambrosePhoneId = process.env.WHATSAPP_AMBROSE_PHONE_ID || "1413924248459417";
+  const ddPhoneId = process.env.WHATSAPP_CELEBRATION_PHONE_ID || process.env.WHATSAPP_PHONE_ID || "1117204771469353";
+
+  let phoneId = fallbackPhoneId ? String(fallbackPhoneId) : "";
+  if (phoneId === OTP_PHONE_ID) {
+    throw new Error("[WhatsApp] Refusing to send chatbot message from OTP phone number ID.");
+  }
+
+  let token = process.env.WHATSAPP_TOKEN;
+  const cleanType = String(botType || "").toLowerCase();
+
+  if (phoneId === amstelPhoneId || cleanType === "amstel_nest" || cleanType === "amstel" || cleanType === "bot2") {
+    phoneId = phoneId || amstelPhoneId;
     token = process.env.WHATSAPP_AMSTELNEST_TOKEN || token;
-  } else if (botType === "staycation") {
-    phoneId = phoneId || process.env.WHATSAPP_AMBROSE_PHONE_ID;
-    token = process.env.WHATSAPP_AMBROSE_TOKEN || token;
+  } else if (
+    phoneId === ambrosePhoneId ||
+    cleanType === "staycation" ||
+    cleanType === "bot3" ||
+    cleanType === "ambrose"
+  ) {
+    phoneId = phoneId || ambrosePhoneId;
+    token = process.env.WHATSAPP_AMBROSE_TOKEN || process.env.WHATSAPP_STAYCATION_TOKEN || token;
+  } else if (
+    phoneId === ddPhoneId ||
+    cleanType === "celebration" ||
+    cleanType === "digital_diaries" ||
+    cleanType === "bot1"
+  ) {
+    phoneId = phoneId || ddPhoneId;
+    token = process.env.WHATSAPP_CELEBRATION_TOKEN || token;
   } else {
     phoneId = phoneId || process.env.WHATSAPP_STAYCATION_PHONE_ID || process.env.WHATSAPP_PHONE_ID;
     token = process.env.WHATSAPP_STAYCATION_TOKEN || token;
   }
 
+  if (!phoneId || !token) {
+    throw new Error(`[WhatsApp] Missing credentials for botType=${botType}, phoneId=${phoneId}`);
+  }
+
   return {
+    phoneId,
     url: `https://graph.facebook.com/v21.0/${phoneId}/messages`,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -166,4 +192,4 @@ async function sendChatResponse(to, response, botType = "staycation", phoneId = 
   }
 }
 
-module.exports = { sendChatResponse };
+module.exports = { getCreds, sendChatResponse, sendText };
