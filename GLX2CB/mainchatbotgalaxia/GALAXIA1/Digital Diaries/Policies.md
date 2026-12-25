@@ -7,7 +7,7 @@
 - **Location:** Wadala West, Mumbai. (When asked east or west, it is Wadala WEST.)
 - **Google Maps Location:** https://maps.app.goo.gl/ghU28kHARPrpa4a89 — Always share this link when asked for location/address/directions.
 - **Distance from Stations:** Wadala station: 10 minutes walking distance. Dadar station: 10 minutes by road.
-- **Parking:** Parking is easily available near Digital Diaries. Parking must be done outside the premises — parking inside the premises is NOT allowed.
+- **Parking Policy:** **No parking is available** at Digital Diaries (neither car parking nor bike/two-wheeler parking). Guests **might get parking outside on the road**, with **no surety from our side**. (NEVER promise or assure parking inside or outside.)
 - **Outside Food:** Outside food is **STRICTLY NOT ALLOWED**. We provide a complimentary snack hamper and have an in-house food menu.
 - **Outside Cake:** Bringing your own cake from outside is **STRICTLY NOT ALLOWED**. The Celebration Package includes a 250g cake with custom message. For Movie Time, a 250g cake add-on is available for ₹400.
 - **Age Restriction (STRICTLY ENFORCED — NO EXCEPTIONS):**

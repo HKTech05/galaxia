@@ -20,12 +20,12 @@ Digital Diaries features 4 private cinema screening rooms in Wadala, Mumbai, equ
 
 ## Common Theme Aliases (Customer may use these terms)
 - "Beach theme" / "beach screen" / "sandy" / "sand theme" → **Sandy Screen**
-- "Car theme" / "drive-in" / "parking theme" / "park n watch" → **Park N Watch**
+- "Car theme" / "drive-in" / "park n watch" → **Park N Watch**
 - "Rose theme" / "love nest" / "baywatch" / "roses" / "rose screen" → **Love Nest**
 - "Romantic theme" / "couples screen" / "love theme" / "date night" / "valentine" → **Cine Love**
 - "Big screen" / "large group" / "8 people" / "group booking" → **Cine Love** (only screen for 4+ guests)
 
-**IMPORTANT**: When a customer asks about a "theme" (e.g., "beach theme"), ALWAYS map it to the correct screen name above and provide its details. Do NOT say "we don't have that theme."
+**IMPORTANT**: When a customer asks about a "theme" (e.g., "beach theme"), ALWAYS map it to the correct screen name above and provide its details. Do NOT say "we don't have that theme." Note that **Park N Watch** is an indoor car-theme screening room only — **no parking is available** for customer vehicles (guests might get parking outside on the road, with no surety from our side).
 
 ---
 ## Related Notes & Navigation

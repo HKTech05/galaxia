@@ -327,9 +327,15 @@ class KnowledgeService {
       }
     }
 
+    // Expand synonyms for vehicle parking queries
+    const parkingSynonyms = ["parking", "gaadi", "gadi", "bike", "scooty", "scooter", "two-wheeler", "wheeler", "vehicle"];
+    if (queryTerms.some(t => parkingSynonyms.includes(t))) {
+      if (!queryTerms.includes("parking")) queryTerms.push("parking");
+    }
+
     const propertyTerms = ["amstel", "ambrose", "amara", "amaracouple", "amarafamily", "anand", "kothimbe", "farmhouse", "paraiso", "heavenly", "hill", "mount", "take-1", "alta", "santorini", "bamboosa", "cypress", "1-day", "daycation", "diaries", "wadala", "sandy", "cine love", "park n watch", "love nest"];
     const amenityTerms = ["pool", "gazebo", "induction", "bathtub", "tv", "ac", "wifi", "parking", "kitchen", "utensils", "badminton", "volleyball", "cricket", "rain", "lawn", "inverter", "mud bath"];
-    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "menu", "cuisine", "indian", "chinese", "pdf", "meal", "breakfast", "lunch", "dinner", "1-day", "daycation", "without food", "with food", "saturday", "override", "cctv", "privacy", "camera"];
+    const policyTerms = ["pet", "non-veg", "veg", "deposit", "cancellation", "timing", "check-in", "checkout", "food", "menu", "cuisine", "indian", "chinese", "pdf", "meal", "breakfast", "lunch", "dinner", "1-day", "daycation", "without food", "with food", "saturday", "override", "cctv", "privacy", "camera", "parking"];
 
     const avgdl = 150;
     const k1 = 1.2;

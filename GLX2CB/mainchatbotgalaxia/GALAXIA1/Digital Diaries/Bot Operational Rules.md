@@ -96,6 +96,11 @@ If a customer says any of the following **WITHOUT using explicit family/child wo
   >
   > (If you have already booked, please ignore this message as it is system generated.)
 
+## 10. Parking Policy (CRITICAL — ZERO HALLUCINATION)
+- **No parking is available** at Digital Diaries (neither car parking nor bike/two-wheeler parking).
+- Guests **might get parking outside on the road**, with **no surety from our side**.
+- **Anti-Hallucination Rule**: NEVER claim parking is provided, arranged, or guaranteed anywhere inside or outside the premises, and never promise road parking. Even for *Park N Watch* (an indoor drive-in car-theme screening room), there is **no vehicle parking** provided.
+
 ---
 ## Related Notes & Navigation
 - [[Pricing|Screening Packages & Rates]]

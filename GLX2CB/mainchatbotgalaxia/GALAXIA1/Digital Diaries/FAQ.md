@@ -49,8 +49,8 @@ Yes, for the Movie Time package, balloons setup (₹400) and LED Banner (₹400)
 ### What flavor is the cake?
 The cake is a 250g chocolate cake only. There is no flavor choice. You can add a custom message on the cake during booking on the website.
 
-### What about parking?
-Parking is easily available near Digital Diaries. However, parking must be done outside the premises — parking inside the premises is not allowed.
+### What about parking? / Is car or bike parking available?
+No parking is available at Digital Diaries. Guests might get parking outside on the road, with no surety from our side.
 
 ### Do I need to carry original ID?
 Digital copies (phone screenshots) of Aadhaar card are accepted. Physical original copies are not required. Each adult guest must have their own valid government ID.

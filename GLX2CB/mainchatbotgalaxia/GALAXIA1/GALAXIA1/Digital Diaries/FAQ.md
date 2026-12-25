@@ -40,6 +40,9 @@ The Celebration Package includes: private screening space, snack hamper, 250g Ce
 ### Are balloons and LED banner available for Movie Time?
 Yes, for the Movie Time package, balloons setup (₹400) and LED Banner (₹400) are available as optional add-ons. These are NOT needed for Celebration Package as they are already included.
 
+### What about parking? / Is car or bike parking available?
+No parking is available at Digital Diaries. Guests might get parking outside on the road, with no surety from our side.
+
 ---
 ## Related Notes & Navigation
 - [[Pricing|Screening Packages & Rates]]

@@ -130,6 +130,7 @@ writeFile(`${ddPath}/Policies.md`, `
 # Digital Diaries General Policies
 
 - **CCTV & Privacy:** *Cine Love*, *Sandy Screen*, and *Park N Watch* have CCTV (*Park N Watch* does NOT have CCTV inside the car — CCTV is only in the room where the car is). *Love Nest* does NOT have CCTV (recommended if looking for a screen without CCTV).
+- **Parking Policy:** **No parking is available** at Digital Diaries (neither car parking nor bike/two-wheeler parking). Guests **might get parking outside on the road**, with **no surety from our side**. (NEVER promise or assure parking inside or outside.)
 - **Age limit:** Guests must be 18+ (valid government ID required).
 - **Outside Food:** Strictly prohibited. In-house menu is available.
 - **Booking Policy:** All bookings are non-refundable and non-transferable.
@@ -153,6 +154,9 @@ Yes, unmarried couples are welcome with valid government IDs (18+).
 
 ### What is the extra person charge?
 ₹300 per head above 2 people.
+
+### What about parking? / Is car or bike parking available?
+No parking is available at Digital Diaries. Guests might get parking outside on the road, with no surety from our side.
 `);
 
 
