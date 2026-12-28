@@ -237,7 +237,7 @@ export default function BulkBookingsTab() {
             if (dbOverridePrice) {
                 basePrice = dbOverridePrice;
             } else if (is31Dec) {
-                basePrice = cottageType === "family" ? 20000 : 10000;
+                basePrice = cottageType === "family" ? 16000 : 8000;
             } else if (is14Aug) {
                 basePrice = cottageType === "family" ? 11000 : 7950;
             } else if (is15Aug) {

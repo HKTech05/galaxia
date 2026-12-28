@@ -625,18 +625,18 @@ export default function QuotationPage() {
             let basePrice = 0, extraAdultPrice = 1000, kidsPrice = 500, baseGuests = 2;
             const isDec31 = dateStr === "2026-12-31";
             if (spec.propertyName === "Hill View") { basePrice = isWe ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-            else if (spec.propertyName === "Mount View") { basePrice = isDec31 ? 8000 : (isWe ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (spec.propertyName === "Mount View") { basePrice = isDec31 ? 7000 : (isWe ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
             else if (spec.propertyName === "Heavenly Villa") { basePrice = isDec31 ? 9000 : (isWe ? 4950 : 3950); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
-            else if (spec.propertyName === "La Paraiso") { basePrice = isDec31 ? 17000 : (isWe ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWe) ? 4 : 2; }
+            else if (spec.propertyName === "La Paraiso") { basePrice = isDec31 ? 15000 : (isWe ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWe) ? 4 : 2; }
             else if (spec.propertyName === "Amstel Nest") {
-                if ((spec.villaName || "").toLowerCase().includes("family")) { basePrice = isDec31 ? 20000 : (isSat ? 12000 : isFriSun ? 10000 : 9000); baseGuests = 4; }
-                else { basePrice = isDec31 ? 10000 : (isSat ? 6950 : isFriSun ? 5950 : 4950); baseGuests = 2; }
+                if ((spec.villaName || "").toLowerCase().includes("family")) { basePrice = isDec31 ? 16000 : (isSat ? 12000 : isFriSun ? 10000 : 9000); baseGuests = 4; }
+                else { basePrice = isDec31 ? 8000 : (isSat ? 6950 : isFriSun ? 5950 : 4950); baseGuests = 2; }
                 extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000;
             } else if (spec.propertyName === "Ambrose") {
                 const vn = (spec.villaName || "").toUpperCase();
-                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 26000 : (isSat ? 13000 : isFriSun ? 11500 : 10500); baseGuests = 4; }
+                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 17000 : (isSat ? 13000 : isFriSun ? 11500 : 10500); baseGuests = 4; }
                 else if (vn.includes("CYPRESS")) { basePrice = isDec31 ? 13000 : (isWe ? 6500 : 5500); baseGuests = 2; }
-                else { basePrice = isDec31 ? 20000 : (isSat ? 12500 : isFriSun ? 10500 : 5500); baseGuests = (isDec31 || isWe) ? 4 : 2; }
+                else { basePrice = isDec31 ? 16000 : (isSat ? 12500 : isFriSun ? 10500 : 5500); baseGuests = (isDec31 || isWe) ? 4 : 2; }
                 extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000;
             }
             return { basePrice, extraAdultPrice, kidsPrice, baseGuests };

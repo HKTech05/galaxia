@@ -26,7 +26,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "amstel-nest",
         subSlug: "standard-cottage",
-        basePrice: 10000,
+        basePrice: 8000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "2 persons with meals",
@@ -34,7 +34,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "amstel-nest",
         subSlug: "family-cottage",
-        basePrice: 20000,
+        basePrice: 16000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "upto 4 with meals",
@@ -43,7 +43,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "ambrose",
         subSlug: "take-1",
-        basePrice: 20000,
+        basePrice: 16000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "4 with meals",
@@ -51,7 +51,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "ambrose",
         subSlug: "alta",
-        basePrice: 20000,
+        basePrice: 16000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "4 with meals",
@@ -59,7 +59,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "ambrose",
         subSlug: "santorini",
-        basePrice: 20000,
+        basePrice: 16000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "4 with meals",
@@ -67,7 +67,7 @@ const SUB_TARGETS: SubTarget[] = [
     {
         propertySlug: "ambrose",
         subSlug: "bamboosa",
-        basePrice: 26000,
+        basePrice: 17000,
         extraAdultPrice: 5000,
         kidsPrice: 3000,
         personsLabel: "4 with meals",
@@ -94,7 +94,7 @@ const SUB_TARGETS: SubTarget[] = [
 const PROP_TARGETS: PropTarget[] = [
     {
         propertySlug: "la-paraiso",
-        basePrice: 17000,
+        basePrice: 15000,
         extraAdultPrice: 4000,
         kidsPrice: 2000,
         personsLabel: "Up to 4 persons",
@@ -108,7 +108,7 @@ const PROP_TARGETS: PropTarget[] = [
     },
     {
         propertySlug: "mount-view",
-        basePrice: 8000,
+        basePrice: 7000,
         extraAdultPrice: 3000,
         kidsPrice: 1500,
         personsLabel: "2 persons",

@@ -687,7 +687,7 @@ function CustomerQuoteInner() {
                 basePrice = ov[dateStr] ?? (isWe ? 3000 : 2000);
                 extraAdultPrice = 600; kidsPrice = 400; baseGuests = 2;
             } else if (spec.propertyName === "Mount View") {
-                const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 8000 };
+                const ov: Record<string, number> = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 7000 };
                 basePrice = ov[dateStr] ?? (isWe ? 4000 : 3000);
                 extraAdultPrice = dateStr === "2026-12-31" ? 3000 : 800;
                 kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
@@ -699,7 +699,7 @@ function CustomerQuoteInner() {
                 kidsPrice = dateStr === "2026-12-31" ? 1500 : 500;
                 baseGuests = 2;
             } else if (spec.propertyName === "La Paraiso") {
-                const ov: Record<string, number> = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 17000 };
+                const ov: Record<string, number> = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 15000 };
                 basePrice = ov[dateStr] ?? (isWe ? 7500 : 4950);
                 extraAdultPrice = dateStr === "2026-12-31" ? 4000 : 1200;
                 kidsPrice = dateStr === "2026-12-31" ? 2000 : 800;
@@ -707,11 +707,11 @@ function CustomerQuoteInner() {
             } else if (spec.propertyName === "Amstel Nest") {
                 const isFamily = (spec.villaName || "").toLowerCase().includes("family");
                 if (isFamily) {
-                    const ov: Record<string, number> = { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 20000 };
+                    const ov: Record<string, number> = { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 16000 };
                     basePrice = ov[dateStr] ?? (isSat ? 12000 : isFriSun ? 10000 : 9000);
                     baseGuests = 4;
                 } else {
-                    const ov: Record<string, number> = { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 10000 };
+                    const ov: Record<string, number> = { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 8000 };
                     basePrice = ov[dateStr] ?? (isSat ? 6950 : isFriSun ? 5950 : 4950);
                     baseGuests = 2;
                 }
@@ -721,13 +721,13 @@ function CustomerQuoteInner() {
                 const vn = (spec.villaName || "").toUpperCase();
                 const isNov = dateStr >= "2026-11-08" && dateStr <= "2026-11-13";
                 if (vn.includes("BAMBOOSA")) {
-                    basePrice = dateStr === "2026-12-31" ? 26000 : isNov ? 13000 : (isSat ? 13000 : isFriSun ? 11500 : 10500);
+                    basePrice = dateStr === "2026-12-31" ? 17000 : isNov ? 13000 : (isSat ? 13000 : isFriSun ? 11500 : 10500);
                     baseGuests = 4;
                 } else if (vn.includes("CYPRESS")) {
                     basePrice = dateStr === "2026-12-31" ? 13000 : isNov ? 6500 : (isWe ? 6500 : 5500);
                     baseGuests = 2;
                 } else {
-                    basePrice = dateStr === "2026-12-31" ? 20000 : isNov ? 12500 : (isSat ? 12500 : isFriSun ? 10500 : 5500);
+                    basePrice = dateStr === "2026-12-31" ? 16000 : isNov ? 12500 : (isSat ? 12500 : isFriSun ? 10500 : 5500);
                     baseGuests = (dateStr === "2026-12-31" || isNov || isWe) ? 4 : 2;
                 }
                 extraAdultPrice = dateStr === "2026-12-31" ? 5000 : 2000;
@@ -1463,21 +1463,21 @@ function CustomerQuoteInner() {
                                     if (!saPrice) saPrice = isFamily ? "12,000" : "6,950";
                                     if (dateOverrides === undefined) {
                                         dateOverrides = isFamily
-                                            ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 20000 }
-                                            : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 10000 };
+                                            ? { "2026-08-14": 11000, "2026-08-15": 13500, "2026-10-02": 11000, "2026-10-03": 13000, "2026-12-31": 16000 }
+                                            : { "2026-08-14": 7950, "2026-08-15": 8500, "2026-10-02": 6950, "2026-10-03": 7950, "2026-12-31": 8000 };
                                     }
                                 } else if (slug === "hill-view") {
                                     if (!wdPrice) wdPrice = "2,000"; if (!wePrice) wePrice = "3,000"; if (!saPrice) saPrice = "3,000";
                                     if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 4950, "2026-08-15": 4950, "2026-10-02": 4000, "2026-10-03": 4000 };
                                 } else if (slug === "mount-view") {
                                     if (!wdPrice) wdPrice = "3,000"; if (!wePrice) wePrice = "4,000"; if (!saPrice) saPrice = "4,000";
-                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 8000 };
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5000, "2026-10-03": 5000, "2026-12-31": 7000 };
                                 } else if (slug === "heavenly-villa") {
                                     if (!wdPrice) wdPrice = "3,950"; if (!wePrice) wePrice = "4,950"; if (!saPrice) saPrice = "4,950";
                                     if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 5950, "2026-08-15": 5950, "2026-10-02": 5950, "2026-10-03": 5950, "2026-12-31": 9000 };
                                 } else if (slug === "la-paraiso") {
                                     if (!wdPrice) wdPrice = "4,950"; if (!wePrice) wePrice = "7,500"; if (!saPrice) saPrice = "7,500";
-                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 17000 };
+                                    if (dateOverrides === undefined) dateOverrides = { "2026-08-14": 8500, "2026-08-15": 9500, "2026-10-02": 8500, "2026-10-03": 9500, "2026-12-31": 15000 };
                                 } else if (slug === "amara-farms") {
                                     if (!wdPrice) wdPrice = isFamily ? "4,800" : "2,400";
                                     if (!wePrice) wePrice = isFamily ? "7,200" : "3,600";
@@ -1486,13 +1486,13 @@ function CustomerQuoteInner() {
                                 } else if (slug === "ambrose") {
                                     if (activeVUpper.includes("BAMBOOSA")) {
                                         if (!wdPrice) wdPrice = "10,500"; if (!wePrice) wePrice = "11,500"; if (!saPrice) saPrice = "13,000";
-                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 13000, "2026-11-09": 13000, "2026-11-10": 13000, "2026-11-11": 13000, "2026-11-12": 13000, "2026-11-13": 13000, "2026-12-31": 26000 };
+                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 13000, "2026-11-09": 13000, "2026-11-10": 13000, "2026-11-11": 13000, "2026-11-12": 13000, "2026-11-13": 13000, "2026-12-31": 17000 };
                                     } else if (activeVUpper.includes("CYPRESS")) {
                                         if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "6,500"; if (!saPrice) saPrice = "6,500";
                                         if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 6500, "2026-11-09": 6500, "2026-11-10": 6500, "2026-11-11": 6500, "2026-11-12": 6500, "2026-11-13": 6500, "2026-12-31": 13000 };
                                     } else {
                                         if (!wdPrice) wdPrice = "5,500"; if (!wePrice) wePrice = "10,500"; if (!saPrice) saPrice = "12,500";
-                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 12500, "2026-11-09": 12500, "2026-11-10": 12500, "2026-11-11": 12500, "2026-11-12": 12500, "2026-11-13": 12500, "2026-12-31": 20000 };
+                                        if (dateOverrides === undefined) dateOverrides = { "2026-11-08": 12500, "2026-11-09": 12500, "2026-11-10": 12500, "2026-11-11": 12500, "2026-11-12": 12500, "2026-11-13": 12500, "2026-12-31": 16000 };
                                     }
                                 }
 

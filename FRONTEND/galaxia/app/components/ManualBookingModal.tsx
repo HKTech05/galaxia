@@ -380,23 +380,23 @@ export default function ManualBookingModal({ isOpen, onClose, onSuccess, propert
             // Priority 3: Hardcoded fallback (safety net — only if API fails)
             const isDec31 = dateStr === "2026-12-31";
             if (propName.includes("Hill View")) { basePrice = isWeekend ? 3000 : 2000; extraAdultPrice = 600; kidsPrice = 400; }
-            else if (propName.includes("Mount View")) { basePrice = isDec31 ? 8000 : (isWeekend ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
+            else if (propName.includes("Mount View")) { basePrice = isDec31 ? 7000 : (isWeekend ? 4000 : 3000); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
             else if (propName.includes("Heavenly")) { basePrice = isDec31 ? 9000 : (isWeekend ? 4950 : 3950); extraAdultPrice = isDec31 ? 3000 : 800; kidsPrice = isDec31 ? 1500 : 500; }
-            else if (propName.includes("La Paraiso")) { basePrice = isDec31 ? 17000 : (isWeekend ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWeekend) ? 4 : 2; }
+            else if (propName.includes("La Paraiso")) { basePrice = isDec31 ? 15000 : (isWeekend ? 7500 : 4950); extraAdultPrice = isDec31 ? 4000 : 1200; kidsPrice = isDec31 ? 2000 : 800; baseGuests = (isDec31 || isWeekend) ? 4 : 2; }
             else if (propName.includes("Amstel")) {
                 if (villaName === "Family Cottage") {
-                    basePrice = isDec31 ? 20000 : (isSaturday ? 12000 : (day === 0 || day === 5) ? 10000 : 9000);
+                    basePrice = isDec31 ? 16000 : (isSaturday ? 12000 : (day === 0 || day === 5) ? 10000 : 9000);
                     extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 4;
                 } else {
-                    basePrice = isDec31 ? 10000 : (isSaturday ? 6950 : (day === 0 || day === 5) ? 5950 : 4950);
+                    basePrice = isDec31 ? 8000 : (isSaturday ? 6950 : (day === 0 || day === 5) ? 5950 : 4950);
                     extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 2;
                 }
             }
             else if (propName.includes("Ambrose")) {
                 const vn = (villaName || "").toUpperCase();
-                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 26000 : (isSaturday ? 13000 : isWeekend ? 11500 : 10500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 4; }
+                if (vn.includes("BAMBOOSA")) { basePrice = isDec31 ? 17000 : (isSaturday ? 13000 : isWeekend ? 11500 : 10500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 4; }
                 else if (vn.includes("CYPRESS")) { basePrice = isDec31 ? 13000 : (isWeekend ? 6500 : 5500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = 2; }
-                else { basePrice = isDec31 ? 20000 : (isSaturday ? 12500 : (day === 0 || day === 5) ? 10500 : 5500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = (isDec31 || isSaturday) ? 4 : 2; }
+                else { basePrice = isDec31 ? 16000 : (isSaturday ? 12500 : (day === 0 || day === 5) ? 10500 : 5500); extraAdultPrice = isDec31 ? 5000 : 2000; kidsPrice = isDec31 ? 3000 : 1000; baseGuests = (isDec31 || isSaturday) ? 4 : 2; }
             }
         }
 
